@@ -13,8 +13,9 @@ deployable modular monolith and splits only if a real need appears.
 Status: in-flight — the revival is stalled after the foundation (schema, security, app shell)
 landed; most domain modules and API endpoints are still planned.
 
-Non-negotiables: one primary role per account (`CUSTOMER` or `PROVIDER`, extensible later), and
-booking addresses are snapshotted so later profile edits never rewrite history.
+Non-negotiables: one role per account (`CUSTOMER`, `PROVIDER`, or `ADMIN` — admins are
+provisioned, never signed up), and booking addresses are snapshotted so later profile edits never
+rewrite history.
 
 ## Sources of Truth
 

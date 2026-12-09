@@ -17,6 +17,8 @@ dependencies {
     runtimeOnly(libs.flyway.database.postgresql)
     runtimeOnly(libs.postgresql)
 
+    // Compile-time access to PSQLException so schema tests can assert the violated constraint.
+    testImplementation(libs.postgresql)
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.spring.security.test)
     testImplementation(libs.spring.boot.starter.webmvc.test)
