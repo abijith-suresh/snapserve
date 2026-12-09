@@ -7,6 +7,7 @@ on:
 
 jobs:
   format-check:
+    name: Backend format
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -18,6 +19,7 @@ jobs:
       - run: ./gradlew spotlessCheck
 
   build:
+    name: Backend build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,6 +31,7 @@ jobs:
       - run: ./gradlew build -x test -x spotlessCheck
 
   test:
+    name: Backend test
     runs-on: ubuntu-latest
     needs: build
     steps:
