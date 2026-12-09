@@ -2,8 +2,11 @@ package com.snapserve.shared.exception;
 
 import com.snapserve.shared.logging.RequestIdFilter;
 import java.net.URI;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -11,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -19,6 +23,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.exc.InvalidFormatException;
 
 /** Turns every failure into an {@code application/problem+json} response. */
 @RestControllerAdvice
@@ -28,7 +34,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   @ExceptionHandler(ApiException.class)
   ResponseEntity<Object> handleApiException(ApiException exception, WebRequest request) {
-    return problem(exception, exception.status(), exception.getMessage(), request);
+    var problem = ProblemDetail.forStatusAndDetail(exception.status(), exception.getMessage());
+    if (!exception.fieldErrors().isEmpty()) {
+      problem.setProperty("fieldErrors", new LinkedHashMap<>(exception.fieldErrors()));
+    }
+    return handleExceptionInternal(
+        exception, problem, new HttpHeaders(), exception.status(), request);
   }
 
   @ExceptionHandler(AuthenticationException.class)
@@ -64,6 +75,45 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         .forEach(error -> fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage()));
     problem.setProperty("fieldErrors", fieldErrors);
     return handleExceptionInternal(exception, problem, headers, status, request);
+  }
+
+  /**
+   * Unreadable bodies are a 400. When Jackson can name the offending field (a wrong type, or a
+   * value outside an enum), it is reported in {@code fieldErrors} like a validation failure.
+   */
+  @Override
+  protected ResponseEntity<Object> handleHttpMessageNotReadable(
+      HttpMessageNotReadableException exception,
+      HttpHeaders headers,
+      HttpStatusCode status,
+      WebRequest request) {
+    var problem =
+        ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Request body could not be read");
+    if (exception.getMostSpecificCause() instanceof JacksonException jackson) {
+      var field =
+          jackson.getPath().stream()
+              .map(JacksonException.Reference::getPropertyName)
+              .filter(Objects::nonNull)
+              .reduce((parent, child) -> parent + "." + child);
+      if (field.isPresent()) {
+        problem.setDetail("Request validation failed");
+        problem.setProperty("fieldErrors", Map.of(field.get(), invalidValueMessage(jackson)));
+      }
+    }
+    return handleExceptionInternal(exception, problem, headers, status, request);
+  }
+
+  private static String invalidValueMessage(JacksonException exception) {
+    if (exception instanceof InvalidFormatException invalid
+        && invalid.getTargetType() != null
+        && invalid.getTargetType().isEnum()) {
+      var allowed =
+          Arrays.stream(invalid.getTargetType().getEnumConstants())
+              .map(Object::toString)
+              .collect(Collectors.joining(", "));
+      return "Must be one of: " + allowed;
+    }
+    return "Has an invalid value";
   }
 
   @Override

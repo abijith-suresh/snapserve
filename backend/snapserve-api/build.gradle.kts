@@ -27,6 +27,15 @@ dependencies {
     testImplementation(libs.testcontainers.postgresql)
 }
 
+// The committed OpenAPI snapshot the frontend client is generated from. OpenApiSpecExportTest
+// rewrites it on every test run; CI fails when the committed copy differs.
+val openApiSnapshot = rootProject.layout.projectDirectory.file("frontend/src/shared/api/generated/openapi.json")
+
+tasks.test {
+    systemProperty("snapserve.openapi.output", openApiSnapshot.asFile.absolutePath)
+    outputs.file(openApiSnapshot)
+}
+
 tasks.jar {
     // Only the executable boot jar is shipped; the plain jar would break the Dockerfile's *.jar copy.
     enabled = false

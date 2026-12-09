@@ -21,10 +21,26 @@ server:
 security:
   jwt:
     secret: ${JWT_SECRET}
+    access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
 
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  auth:
+    refresh-token-ttl: ${REFRESH_TOKEN_TTL:14d}
+    refresh-cookie-secure: ${REFRESH_COOKIE_SECURE:true}
+  # First admin, created at startup only while no admin exists. Leave ADMIN_EMAIL unset to skip.
+  admin:
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+    display-name: ${ADMIN_NAME:SnapServe admin}
+
+springdoc:
+  paths-to-match: /api/**
+  # Errors are documented per operation with the ApiProblem schema, not inferred from the advice.
+  override-with-generic-response: false
+  writer-with-order-by-keys: true
+  writer-with-default-pretty-printer: true
 
 management:
   endpoints:
