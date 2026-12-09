@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { useViewerRole } from '@/app/navigation'
 import { SERVICE_CATEGORIES } from '@/features/catalog/categories'
 import { Wordmark } from './wordmark'
 
@@ -7,6 +8,7 @@ const linkClass =
 
 export function SiteFooter() {
   const year = new Date().getFullYear()
+  const isGuest = useViewerRole() === 'guest'
 
   return (
     <footer className="mt-auto border-t bg-muted/50">
@@ -40,21 +42,25 @@ export function SiteFooter() {
                 Find a pro
               </Link>
             </li>
-            <li>
-              <Link to="/become-a-pro" className={linkClass}>
-                Become a pro
-              </Link>
-            </li>
-            <li>
-              <Link to="/login" className={linkClass}>
-                Log in
-              </Link>
-            </li>
-            <li>
-              <Link to="/signup" className={linkClass}>
-                Sign up
-              </Link>
-            </li>
+            {isGuest ? (
+              <>
+                <li>
+                  <Link to="/become-a-pro" className={linkClass}>
+                    Become a pro
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/login" className={linkClass}>
+                    Log in
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/signup" className={linkClass}>
+                    Sign up
+                  </Link>
+                </li>
+              </>
+            ) : null}
           </ul>
         </nav>
       </div>

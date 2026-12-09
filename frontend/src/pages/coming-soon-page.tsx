@@ -10,7 +10,7 @@ interface ComingSoonPageProps {
   description: string
 }
 
-/** Stands in for account pages until sign-up and sign-in land (#12). */
+/** Stands in for a page whose feature has not landed yet. */
 export function ComingSoonPage({ pageTitle, icon, title, description }: ComingSoonPageProps) {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-5 py-16 sm:px-8">

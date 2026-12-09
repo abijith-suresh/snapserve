@@ -43,6 +43,10 @@ is `FIXED` or `HOURLY`. A **booking** is the appointment request and its state.
   `http://localhost:8080` (override with `VITE_API_PROXY_TARGET`), so the browser never makes
   cross-origin calls.
 - Strict TypeScript is non-negotiable; never relax compiler settings to get code through.
+- The frontend calls the API only through the generated client in `frontend/src/shared/api/`.
+  After changing an endpoint or DTO, run `bun run api:generate` and commit the regenerated
+  `openapi.json` and `schema.ts`; CI fails when they are stale.
+- The access token lives in memory only. Never put tokens in `localStorage` or `sessionStorage`.
 
 ## Changelog
 

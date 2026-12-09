@@ -10,6 +10,7 @@ bun install
 bun run dev         # Vite dev server on http://localhost:5173
 bun run lint        # Biome (CI mode)
 bun run type-check  # TypeScript, strict
+bun run test        # Vitest + Testing Library, API stubbed with MSW
 bun run build       # type-check and production build
 ```
 
@@ -21,9 +22,11 @@ bun run build       # type-check and production build
 - `src/components/states/`: empty, error and loading patterns.
 - `src/app/`: router, theme provider and role-aware navigation.
 - `src/pages/`: route components.
+- `src/features/auth/`: log in, sign up, route guards and the account menu.
+- `src/shared/api/`: the API client (`client.ts`), the in-memory session (`session.ts`) and the
+  generated OpenAPI spec and types (`generated/`, never edited by hand).
 
 In development, `/dev/style-guide` shows every token and component in both themes. The route is
 not registered in production builds.
 
-Sign-in, pro search and booking are not built yet; their pages are placeholders until those
-features land.
+Pro search and booking are not built yet; their pages are placeholders until those features land.

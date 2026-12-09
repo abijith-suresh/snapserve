@@ -1,10 +1,6 @@
-/**
- * Role-aware navigation for the app shell.
- *
- * Accounts have exactly one role. Until sign-in lands (#12) every visitor is
- * a guest; the other entries describe where each role's nav is headed and
- * are only rendered once a real session supplies that role.
- */
+import { type AccountRole, useSession } from '@/shared/api/session'
+
+/** Role-aware navigation for the app shell. Accounts have exactly one role. */
 export type ViewerRole = 'guest' | 'customer' | 'provider' | 'admin'
 
 export interface NavItem {
@@ -33,11 +29,18 @@ const NAV_BY_ROLE: Record<ViewerRole, NavItem[]> = {
   ],
 }
 
+const VIEWER_ROLE: Record<AccountRole, ViewerRole> = {
+  CUSTOMER: 'customer',
+  PROVIDER: 'provider',
+  ADMIN: 'admin',
+}
+
 export function navFor(role: ViewerRole): NavItem[] {
   return NAV_BY_ROLE[role]
 }
 
-/** Placeholder until #12 provides a real session. */
+/** The signed-in account's role, or `guest` (also while the session is still being restored). */
 export function useViewerRole(): ViewerRole {
-  return 'guest'
+  const session = useSession()
+  return session.status === 'authenticated' ? VIEWER_ROLE[session.account.role] : 'guest'
 }
