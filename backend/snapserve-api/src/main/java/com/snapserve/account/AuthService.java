@@ -39,6 +39,7 @@ public class AuthService {
   private final JwtEncoder jwtEncoder;
   private final JwtProperties jwtProperties;
   private final AuthProperties authProperties;
+  private final LoginThrottle throttle;
   private final Clock clock;
 
   AuthService(
@@ -47,14 +48,17 @@ public class AuthService {
       RefreshTokenFamilyRepository families,
       JwtEncoder jwtEncoder,
       JwtProperties jwtProperties,
-      AuthProperties authProperties) {
+      AuthProperties authProperties,
+      LoginThrottle throttle,
+      Clock clock) {
     this.accounts = accounts;
     this.tokens = tokens;
     this.families = families;
     this.jwtEncoder = jwtEncoder;
     this.jwtProperties = jwtProperties;
     this.authProperties = authProperties;
-    this.clock = Clock.systemUTC();
+    this.throttle = throttle;
+    this.clock = clock;
   }
 
   /** Where a session was started from; stored on the token family for the account's records. */
@@ -86,19 +90,24 @@ public class AuthService {
   }
 
   /**
-   * @throws ApiException 401 with one message for unknown email and wrong password; 403 for a
-   *     suspended account, only once the password is proven correct
+   * @throws ApiException 429 while the account or client IP is throttled (even for a correct
+   *     password); 401 with one message for unknown email and wrong password; 403 for a suspended
+   *     account, only once the password is proven correct
    */
   @Transactional
   public Session login(String email, String password, ClientInfo client) {
-    var standing =
-        accounts
-            .authenticate(email, password)
-            .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS));
-    if (standing.suspended()) {
+    var key = AccountService.normalizeEmail(email);
+    throttle.check(key, client.ipAddress());
+    var standing = accounts.authenticate(email, password);
+    if (standing.isEmpty()) {
+      throttle.recordFailure(key, client.ipAddress());
+      throw new ApiException(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS);
+    }
+    throttle.recordSuccess(key);
+    if (standing.get().suspended()) {
       throw new ApiException(HttpStatus.FORBIDDEN, SUSPENDED);
     }
-    return startSession(standing.account(), client);
+    return startSession(standing.get().account(), client);
   }
 
   /**

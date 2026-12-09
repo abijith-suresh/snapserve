@@ -75,6 +75,25 @@
               }
             },
             "description" : "The account is suspended"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Too many failed attempts for this account or IP; refused even with the right password until Retry-After passes",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Seconds until another attempt is allowed",
+                "schema" : {
+                  "type" : "integer"
+                },
+                "style" : "simple"
+              }
+            }
           }
         },
         "summary" : "Log in and start a session",

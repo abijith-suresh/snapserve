@@ -38,8 +38,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     if (!exception.fieldErrors().isEmpty()) {
       problem.setProperty("fieldErrors", new LinkedHashMap<>(exception.fieldErrors()));
     }
-    return handleExceptionInternal(
-        exception, problem, new HttpHeaders(), exception.status(), request);
+    var headers = new HttpHeaders();
+    if (exception instanceof TooManyRequestsException throttled) {
+      headers.set(HttpHeaders.RETRY_AFTER, Long.toString(throttled.retryAfterSeconds()));
+    }
+    return handleExceptionInternal(exception, problem, headers, exception.status(), request);
   }
 
   @ExceptionHandler(AuthenticationException.class)

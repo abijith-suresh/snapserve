@@ -45,6 +45,30 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Email')).not.toHaveAttribute('aria-invalid')
   })
 
+  it('tells the person how long to wait when throttled', async () => {
+    server.use(
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json(
+          { status: 429, detail: 'Too many failed login attempts. Try again later.' },
+          {
+            status: 429,
+            headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '840' },
+          }
+        )
+      )
+    )
+    anonymous()
+    const { user } = renderApp('/login')
+
+    await user.type(await screen.findByLabelText('Email'), 'asha@example.com')
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many attempts. Try again in 14 minutes.'
+    )
+  })
+
   it('disables the button while logging in', async () => {
     let release = (): void => undefined
     server.use(
