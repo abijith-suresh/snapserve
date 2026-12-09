@@ -73,10 +73,6 @@ class RefreshToken {
     return id;
   }
 
-  Instant expiresAt() {
-    return expiresAt;
-  }
-
   /** Revocation wins over reuse, and reuse over expiry: a replayed token always trips reuse. */
   Status statusAt(Instant now) {
     if (family.isRevoked()) {
@@ -101,13 +97,5 @@ class RefreshToken {
     }
     rotatedAt = at;
     replacedById = successor.id;
-  }
-
-  boolean isRotated() {
-    return rotatedAt != null;
-  }
-
-  UUID replacedById() {
-    return replacedById;
   }
 }

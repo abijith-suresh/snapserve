@@ -62,10 +62,11 @@ class RefreshTokenTest {
   }
 
   @Test
-  void revocationKeepsTheFirstReason() {
+  void revocationIsIdempotent() {
+    var token = token();
     family.revoke(RevocationReason.LOGOUT, T0);
     family.revoke(RevocationReason.REUSE_DETECTED, T0.plusSeconds(1));
-    assertThat(family.revokedReason()).isEqualTo(RevocationReason.LOGOUT);
+    assertThat(token.statusAt(T0.plusSeconds(2))).isEqualTo(Status.REVOKED);
   }
 
   private RefreshToken token() {

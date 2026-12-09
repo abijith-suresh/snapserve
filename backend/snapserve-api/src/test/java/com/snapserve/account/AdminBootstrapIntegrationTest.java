@@ -39,7 +39,7 @@ class AdminBootstrapIntegrationTest {
 
   @Test
   void firstAdminExistsAfterStartupAndCanLogIn() throws Exception {
-    assertThat(accountRepository.countByRole(AccountRole.ADMIN)).isOne();
+    assertThat(adminCount()).isOne();
     mockMvc
         .perform(
             post("/api/v1/auth/login")
@@ -73,7 +73,7 @@ class AdminBootstrapIntegrationTest {
     new AdminBootstrap(accounts, other).run(new DefaultApplicationArguments());
     new AdminBootstrap(accounts, adminProperties()).run(new DefaultApplicationArguments());
 
-    assertThat(accountRepository.countByRole(AccountRole.ADMIN)).isOne();
+    assertThat(adminCount()).isOne();
     assertThat(accountRepository.findByEmail("second-admin@snapserve.test")).isEmpty();
     assertThat(output.getAll()).contains("An admin account already exists");
   }
@@ -85,7 +85,7 @@ class AdminBootstrapIntegrationTest {
     new AdminBootstrap(accounts, new AdminProperties("", "", "Admin"))
         .run(new DefaultApplicationArguments());
 
-    assertThat(accountRepository.countByRole(AccountRole.ADMIN)).isOne();
+    assertThat(adminCount()).isOne();
     assertThat(output.getAll()).contains("ADMIN_EMAIL is not set");
   }
 
@@ -101,6 +101,10 @@ class AdminBootstrapIntegrationTest {
   void passwordIsNeverLogged(CapturedOutput output) throws Exception {
     new AdminBootstrap(accounts, adminProperties()).run(new DefaultApplicationArguments());
     assertThat(output.getAll()).doesNotContain(ADMIN_PASSWORD);
+  }
+
+  private long adminCount() {
+    return jdbc.queryForObject("SELECT count(*) FROM accounts WHERE role = 'ADMIN'", Long.class);
   }
 
   private void bootstrap(AdminProperties properties) throws Exception {

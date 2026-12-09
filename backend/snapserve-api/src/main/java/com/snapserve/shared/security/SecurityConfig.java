@@ -9,7 +9,6 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -25,10 +24,13 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 
 @Configuration
 @EnableMethodSecurity
@@ -37,14 +39,23 @@ public class SecurityConfig {
   /** The JWT claim holding the account's single role, e.g. {@code CUSTOMER}. */
   public static final String ROLE_CLAIM = "role";
 
+  /**
+   * Auth endpoints authenticate with the refresh cookie or credentials, never a bearer token. An
+   * expired access token sent along must not get a refresh or logout rejected.
+   */
+  static final String AUTH_PATH_PREFIX = "/api/v1/auth/";
+
   @Bean
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
       JwtAuthenticationConverter jwtAuthenticationConverter,
-      ProblemDetailSecurityHandlers problemHandlers)
+      ProblemDetailSecurityHandlers problemHandlers,
+      CorsConfigurationSource corsSource,
+      ProblemCorsProcessor corsProcessor)
       throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
-        .cors(Customizer.withDefaults())
+        // CORS runs in our own filter (below) so rejections are problem+json.
+        .cors(AbstractHttpConfigurer::disable)
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(authorization ->
@@ -66,10 +77,29 @@ public class SecurityConfig {
                 .accessDeniedHandler(problemHandlers))
         .oauth2ResourceServer(oauth2 ->
             oauth2
+                .bearerTokenResolver(bearerTokenResolver())
                 .authenticationEntryPoint(problemHandlers)
                 .accessDeniedHandler(problemHandlers)
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
+        .addFilterBefore(corsFilter(corsSource, corsProcessor), CorsFilter.class)
         .build();
+  }
+
+  /** Ignores the Authorization header on auth endpoints; elsewhere behaves as the default. */
+  static BearerTokenResolver bearerTokenResolver() {
+    var standard = new DefaultBearerTokenResolver();
+    return request ->
+        request.getRequestURI().startsWith(request.getContextPath() + AUTH_PATH_PREFIX)
+            ? null
+            : standard.resolve(request);
+  }
+
+  /** Rejected cross-origin requests get a problem+json 403 instead of an empty body. */
+  private static CorsFilter corsFilter(
+      CorsConfigurationSource source, ProblemCorsProcessor processor) {
+    var filter = new CorsFilter(source);
+    filter.setCorsProcessor(processor);
+    return filter;
   }
 
   @Bean

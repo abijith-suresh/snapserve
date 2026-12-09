@@ -23,7 +23,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -47,6 +52,7 @@ class AuthIntegrationTest {
   @Autowired MockMvc mockMvc;
   @Autowired JdbcTemplate jdbc;
   @Autowired JwtDecoder jwtDecoder;
+  @Autowired JwtEncoder jwtEncoder;
 
   @Nested
   class Register {
@@ -297,6 +303,44 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void logoutAfterReuseKeepsTheReuseReason() throws Exception {
+      var first = refreshToken(register("Asha", uniqueEmail(), PASSWORD, "CUSTOMER").andReturn());
+      var second = refreshToken(refresh(first).andReturn());
+      refresh(first);
+
+      mockMvc
+          .perform(post("/api/v1/auth/logout").cookie(new Cookie(COOKIE, second)))
+          .andExpect(status().isNoContent());
+      assertThat(revokedReason(second)).isEqualTo("REUSE_DETECTED");
+    }
+
+    @Test
+    void clientAddressIgnoresForwardedHeadersByDefault() throws Exception {
+      var result =
+          mockMvc
+              .perform(
+                  post("/api/v1/auth/register")
+                      .header("X-Forwarded-For", "203.0.113.9")
+                      .contentType(MediaType.APPLICATION_JSON)
+                      .content(
+                          """
+                          {"displayName": "Asha", "email": "%s", "password": "%s", "role": "CUSTOMER"}
+                          """
+                              .formatted(uniqueEmail(), PASSWORD)))
+              .andExpect(status().isCreated())
+              .andReturn();
+      assertThat(
+              jdbc.queryForObject(
+                  """
+                  SELECT f.ip_address FROM refresh_token_families f
+                  JOIN refresh_tokens t ON t.family_id = f.id WHERE t.token_hash = ?
+                  """,
+                  String.class,
+                  SecureTokens.hash(refreshToken(result))))
+          .isEqualTo("127.0.0.1");
+    }
+
+    @Test
     void reuseRevokesOnlyThatFamily() throws Exception {
       var email = uniqueEmail();
       var phone = refreshToken(register("Asha", email, PASSWORD, "CUSTOMER").andReturn());
@@ -403,6 +447,86 @@ class AuthIntegrationTest {
     }
   }
 
+  /**
+   * The SPA may still hold an expired access token when it refreshes or logs out. Auth endpoints
+   * must ignore the Authorization header entirely, or the session could never be renewed or ended.
+   */
+  @Nested
+  class StaleBearerOnAuthEndpoints {
+
+    @Test
+    void refreshSucceedsWithAnExpiredOrGarbageBearer() throws Exception {
+      var signup = register("Asha", uniqueEmail(), PASSWORD, "CUSTOMER").andReturn();
+      var token = refreshToken(signup);
+
+      for (var stale : new String[] {expiredBearer(signup), "Bearer garbage"}) {
+        var result =
+            mockMvc
+                .perform(
+                    post("/api/v1/auth/refresh")
+                        .header(HttpHeaders.AUTHORIZATION, stale)
+                        .cookie(new Cookie(COOKIE, token)))
+                .andExpect(status().isOk())
+                .andReturn();
+        token = refreshToken(result);
+      }
+    }
+
+    @Test
+    void logoutRevokesWithAnExpiredOrGarbageBearer() throws Exception {
+      for (var garbage : new boolean[] {false, true}) {
+        var signup = register("Asha", uniqueEmail(), PASSWORD, "CUSTOMER").andReturn();
+        var token = refreshToken(signup);
+        var stale = garbage ? "Bearer garbage" : expiredBearer(signup);
+
+        mockMvc
+            .perform(
+                post("/api/v1/auth/logout")
+                    .header(HttpHeaders.AUTHORIZATION, stale)
+                    .cookie(new Cookie(COOKIE, token)))
+            .andExpect(status().isNoContent())
+            .andExpect(clearsCookie());
+        assertThat(revokedReason(token)).isEqualTo("LOGOUT");
+      }
+    }
+
+    @Test
+    void loginAndRegisterIgnoreAStaleBearer() throws Exception {
+      var email = uniqueEmail();
+      mockMvc
+          .perform(
+              post("/api/v1/auth/register")
+                  .header(HttpHeaders.AUTHORIZATION, "Bearer garbage")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      """
+                      {"displayName": "Asha", "email": "%s", "password": "%s", "role": "CUSTOMER"}
+                      """
+                          .formatted(email, PASSWORD)))
+          .andExpect(status().isCreated());
+      mockMvc
+          .perform(
+              post("/api/v1/auth/login")
+                  .header(HttpHeaders.AUTHORIZATION, "Bearer garbage")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      """
+                      {"email": "%s", "password": "%s"}
+                      """
+                          .formatted(email, PASSWORD)))
+          .andExpect(status().isOk());
+    }
+
+    @Test
+    void otherEndpointsStillRejectAnExpiredBearer() throws Exception {
+      var signup = register("Asha", uniqueEmail(), PASSWORD, "CUSTOMER").andReturn();
+      assertProblem(
+          mockMvc.perform(
+              get("/api/v1/me").header(HttpHeaders.AUTHORIZATION, expiredBearer(signup))),
+          401);
+    }
+  }
+
   @Nested
   class Me {
 
@@ -431,6 +555,23 @@ class AuthIntegrationTest {
     void refreshCookieIsNotAnAccessToken() throws Exception {
       var token = refreshToken(register("Asha", uniqueEmail(), PASSWORD, "CUSTOMER").andReturn());
       assertProblem(mockMvc.perform(get("/api/v1/me").cookie(new Cookie(COOKIE, token))), 401);
+    }
+
+    @Test
+    void signedTokenWithANonAccountSubjectIsProblem401() throws Exception {
+      var now = Instant.now();
+      var claims =
+          JwtClaimsSet.builder()
+              .subject("not-a-uuid")
+              .issuedAt(now)
+              .expiresAt(now.plusSeconds(60))
+              .claim("role", "CUSTOMER")
+              .build();
+      assertProblem(
+              mockMvc.perform(
+                  get("/api/v1/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + encode(claims))),
+              401)
+          .andExpect(jsonPath("$.detail").value("Authentication is required"));
     }
 
     @Test
@@ -517,6 +658,34 @@ class AuthIntegrationTest {
 
   private static String body(MvcResult result) throws Exception {
     return result.getResponse().getContentAsString();
+  }
+
+  private String revokedReason(String rawToken) {
+    return jdbc.queryForObject(
+        """
+        SELECT f.revoked_reason FROM refresh_token_families f
+        JOIN refresh_tokens t ON t.family_id = f.id WHERE t.token_hash = ?
+        """,
+        String.class,
+        SecureTokens.hash(rawToken));
+  }
+
+  /** A correctly signed access token for the signed-up account that expired a minute ago. */
+  private String expiredBearer(MvcResult signup) throws Exception {
+    var past = Instant.now().minusSeconds(3600);
+    var claims =
+        JwtClaimsSet.builder()
+            .subject(JsonPath.read(body(signup), "$.account.id"))
+            .issuedAt(past)
+            .expiresAt(Instant.now().minusSeconds(60))
+            .claim("role", "CUSTOMER")
+            .build();
+    return "Bearer " + encode(claims);
+  }
+
+  private String encode(JwtClaimsSet claims) {
+    var header = JwsHeader.with(MacAlgorithm.HS512).build();
+    return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
   }
 
   private int count(String table, UUID accountId) {

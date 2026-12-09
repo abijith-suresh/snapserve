@@ -75,6 +75,16 @@ never logged. Optional: `JWT_ACCESS_TOKEN_TTL` (default `15m`), `REFRESH_TOKEN_T
 `14d`) and `REFRESH_COOKIE_SECURE` (default `true`; browsers accept Secure cookies from
 `http://localhost`).
 
+Auth endpoints (`/api/v1/auth/**`) ignore any `Authorization` header, so an expired access token
+never blocks a refresh or logout; the web app does not send one there.
+
+Each session records the client IP. By default the API takes it from the TCP connection and ignores
+`X-Forwarded-*`, which any client can forge. Only the `prod` profile trusts those headers
+(`server.forward-headers-strategy: framework`), because in production the API belongs behind the
+Compose nginx, which overwrites them with what it saw. That proxy is not in `docker-compose.yml`
+yet, which still publishes the API's port 8080 directly; until it lands, the IPs recorded in a
+prod-profile deployment can be spoofed.
+
 ### Typed API client
 
 The OpenAPI spec is committed at `frontend/src/shared/api/generated/openapi.json`, with TypeScript

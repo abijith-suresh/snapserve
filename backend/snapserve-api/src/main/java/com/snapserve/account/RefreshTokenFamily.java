@@ -80,10 +80,6 @@ class RefreshTokenFamily {
     return revokedAt != null;
   }
 
-  RevocationReason revokedReason() {
-    return revokedReason;
-  }
-
   /** Ends the session. Idempotent: the first revocation's time and reason are kept. */
   void revoke(RevocationReason reason, Instant at) {
     if (revokedAt == null) {

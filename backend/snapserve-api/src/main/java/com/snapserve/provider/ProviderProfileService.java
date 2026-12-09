@@ -19,9 +19,4 @@ public class ProviderProfileService {
   public void createEmptyProfile(UUID accountId) {
     profiles.save(new ProviderProfile(accountId));
   }
-
-  @Transactional(readOnly = true)
-  public boolean hasProfile(UUID accountId) {
-    return profiles.existsById(accountId);
-  }
 }

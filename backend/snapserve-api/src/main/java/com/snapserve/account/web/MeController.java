@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -51,14 +52,23 @@ class MeController {
               mediaType = ApiProblem.MEDIA_TYPE,
               schema = @Schema(implementation = ApiProblem.class)))
   AccountResponse me(@AuthenticationPrincipal Jwt jwt) {
-    var standing =
-        accounts
-            .find(UUID.fromString(jwt.getSubject()))
-            .orElseThrow(
-                () -> new ApiException(HttpStatus.UNAUTHORIZED, "Authentication is required"));
+    var standing = accountId(jwt).flatMap(accounts::find).orElseThrow(MeController::unauthorized);
     if (standing.suspended()) {
       throw new ApiException(HttpStatus.FORBIDDEN, "This account is suspended");
     }
     return AccountResponse.from(standing.account());
+  }
+
+  /** A validly signed token whose subject is not an account id is still not a session. */
+  private static Optional<UUID> accountId(Jwt jwt) {
+    try {
+      return Optional.of(UUID.fromString(jwt.getSubject()));
+    } catch (IllegalArgumentException | NullPointerException e) {
+      return Optional.empty();
+    }
+  }
+
+  private static ApiException unauthorized() {
+    return new ApiException(HttpStatus.UNAUTHORIZED, "Authentication is required");
   }
 }
