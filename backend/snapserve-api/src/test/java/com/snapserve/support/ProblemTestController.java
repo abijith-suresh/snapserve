@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Test-only endpoints that provoke each error path. Lives in test sources only. */
 @RestController
 @RequestMapping("/api/v1/test")
-class ProblemTestController {
+public class ProblemTestController {
 
   private static final Logger log = LoggerFactory.getLogger(ProblemTestController.class);
 

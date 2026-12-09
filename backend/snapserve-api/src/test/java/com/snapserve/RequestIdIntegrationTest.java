@@ -4,21 +4,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.OutputStreamAppender;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.snapserve.shared.security.JwtProperties;
 import com.snapserve.support.PostgresTestConfig;
+import com.snapserve.support.ProblemTestController;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.logback.StructuredLogEncoder;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -31,13 +36,13 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @ActiveProfiles({"test", "prod"})
 @Import(PostgresTestConfig.class)
-@ExtendWith(OutputCaptureExtension.class)
 class RequestIdIntegrationTest {
 
   private static final String HEADER = "X-Request-Id";
 
   @Autowired MockMvc mockMvc;
   @Autowired JwtProperties jwtProperties;
+  @Autowired Environment environment;
 
   @Test
   void inboundIdIsEchoed() throws Exception {
@@ -92,16 +97,34 @@ class RequestIdIntegrationTest {
   }
 
   @Test
-  void jsonLogLineContainsRequestId(CapturedOutput output) throws Exception {
-    mockMvc.perform(
-        get("/api/v1/test/ok").header(HEADER, "log-line-1").header("Authorization", bearer()));
-    var line =
-        output
-            .getAll()
-            .lines()
-            .filter(l -> l.contains("ok endpoint reached"))
-            .findFirst()
-            .orElseThrow();
+  void prodProfileEnablesStructuredConsoleLogging() {
+    assertThat(environment.getProperty("logging.structured.format.console")).isEqualTo("ecs");
+  }
+
+  @Test
+  void ecsLogLineContainsRequestId() throws Exception {
+    // Attach our own ECS appender so the check does not depend on how the shared test JVM
+    // initialised logging; the prod profile wiring is asserted separately above.
+    var logger = (Logger) LoggerFactory.getLogger(ProblemTestController.class);
+    var out = new ByteArrayOutputStream();
+    var encoder = new StructuredLogEncoder();
+    encoder.setContext(logger.getLoggerContext());
+    encoder.setFormat("ecs");
+    encoder.start();
+    var appender = new OutputStreamAppender<ILoggingEvent>();
+    appender.setContext(logger.getLoggerContext());
+    appender.setEncoder(encoder);
+    appender.setOutputStream(out);
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      mockMvc.perform(
+          get("/api/v1/test/ok").header(HEADER, "log-line-1").header("Authorization", bearer()));
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
+    var line = out.toString(StandardCharsets.UTF_8).strip();
     assertThat(line)
         .startsWith("{")
         .contains("\"requestId\":\"log-line-1\"")
