@@ -1,5 +1,6 @@
 package com.snapserve.shared.exception;
 
+import com.snapserve.shared.logging.RequestIdFilter;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -73,6 +74,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       HttpStatusCode statusCode,
       WebRequest request) {
     var response = super.handleExceptionInternal(exception, body, headers, statusCode, request);
+    if (response != null && response.getBody() instanceof ProblemDetail problem) {
+      var requestId = RequestIdFilter.currentRequestId();
+      if (requestId != null) {
+        problem.setProperty("requestId", requestId);
+      }
+    }
     if (response != null
         && response.getBody() instanceof ProblemDetail problem
         && problem.getInstance() == null

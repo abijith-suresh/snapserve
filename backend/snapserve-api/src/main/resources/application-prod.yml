@@ -1,0 +1,5 @@
+# Production/Compose profile: one JSON object per log line (ECS format, includes MDC such as requestId).
+logging:
+  structured:
+    format:
+      console: ecs
