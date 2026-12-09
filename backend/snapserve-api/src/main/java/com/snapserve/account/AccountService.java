@@ -105,6 +105,32 @@ public class AccountService {
     return accounts.findById(id).map(AccountService::standing);
   }
 
+  /** The name and phone shown on a profile; empty when there is no such account. */
+  @Transactional(readOnly = true)
+  public Optional<Contact> contact(UUID id) {
+    return accounts
+        .findById(id)
+        .map(account -> new Contact(account.displayName(), account.phone()));
+  }
+
+  /**
+   * Replaces an account's display name and phone. Surrounding whitespace is dropped; a blank phone
+   * clears it.
+   *
+   * @throws IllegalArgumentException when there is no such account
+   */
+  @Transactional
+  public Contact updateContact(UUID id, String displayName, String phone) {
+    var account =
+        accounts.findById(id).orElseThrow(() -> new IllegalArgumentException("No account " + id));
+    var strippedPhone = phone == null || phone.isBlank() ? null : phone.strip();
+    account.updateContact(displayName.strip(), strippedPhone);
+    return new Contact(account.displayName(), account.phone());
+  }
+
+  /** The name and phone shown on a profile. */
+  public record Contact(String displayName, String phone) {}
+
   /** An account and whether it may currently use SnapServe. */
   public record Standing(AccountSummary account, boolean suspended) {}
 

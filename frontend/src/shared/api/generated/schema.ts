@@ -78,6 +78,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active service categories, in display order */
+        get: operations["listCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active cities pros can serve, in display order */
+        get: operations["listCities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -88,6 +122,59 @@ export interface paths {
         /** The signed-in account */
         get: operations["getMe"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/me/offerings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in pro's services, active ones first */
+        get: operations["listMyOfferings"];
+        put?: never;
+        /** Add a service */
+        post: operations["createMyOffering"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/me/offerings/{offeringId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit, pause or resume one of the signed-in pro's services */
+        patch: operations["updateMyOffering"];
+        trace?: never;
+    };
+    "/api/v1/providers/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in pro's profile and onboarding status */
+        get: operations["getMyProviderProfile"];
+        /** Replace the signed-in pro's profile, name and phone included */
+        put: operations["updateMyProviderProfile"];
         post?: never;
         delete?: never;
         options?: never;
@@ -153,12 +240,158 @@ export interface components {
             /** @enum {string} */
             tokenType: "Bearer";
         };
+        /** @description A service category */
+        Category: {
+            /** @example Leaks, taps, drains, fittings */
+            description?: string;
+            /** Format: uuid */
+            id: string;
+            /** @example Plumbing */
+            name: string;
+            /** @example plumbing */
+            slug: string;
+        };
+        /** @description A city pros can serve */
+        City: {
+            /** Format: uuid */
+            id: string;
+            /** @example Bengaluru */
+            name: string;
+            /** @example bengaluru */
+            slug: string;
+            /** @example Karnataka */
+            state?: string;
+        };
+        /** @description A new service. FIXED needs durationMinutes; HOURLY needs minimumDurationMinutes. Durations are 30-minute steps from 30 to 1440. Amounts are INR. */
+        CreateOfferingRequest: {
+            /**
+             * Format: uuid
+             * @description An active category from GET /api/v1/categories
+             */
+            categoryId: string;
+            description?: string;
+            /**
+             * Format: int32
+             * @description FIXED only
+             * @example 60
+             */
+            durationMinutes?: number;
+            /**
+             * Format: int32
+             * @description HOURLY only
+             * @example 120
+             */
+            minimumDurationMinutes?: number;
+            /**
+             * @description Fixed price, or hourly rate for HOURLY; above 0, at most 1000000
+             * @example 499
+             */
+            price: number;
+            /** @enum {string} */
+            pricingType: "FIXED" | "HOURLY";
+            /**
+             * @description Unique among the pro's services, ignoring case
+             * @example Fix a leaking tap
+             */
+            title: string;
+        };
         /** @description Log in with email and password */
         LoginRequest: {
             /** @example asha@example.com */
             email: string;
             /** Format: password */
             password: string;
+        };
+        /** @description One of the signed-in pro's services */
+        Offering: {
+            /** @description False while paused */
+            active: boolean;
+            category: components["schemas"]["Category"];
+            /** Format: date-time */
+            createdAt: string;
+            /** @example INR */
+            currency: string;
+            description?: string;
+            /**
+             * Format: int32
+             * @description Set for FIXED
+             * @example 60
+             */
+            durationMinutes?: number;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description Set for HOURLY
+             * @example 120
+             */
+            minimumDurationMinutes?: number;
+            /**
+             * @description Fixed price, or hourly rate for HOURLY
+             * @example 499
+             */
+            price: number;
+            /** @enum {string} */
+            pricingType: "FIXED" | "HOURLY";
+            /** @example Fix a leaking tap */
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @description How far the pro has got with set-up */
+        OnboardingStatus: {
+            /** @description Onboarding was finished once. It stays true even if every service is paused later */
+            complete: boolean;
+            /** @description At least one active service */
+            hasActiveOffering: boolean;
+            /** @description Name, headline, bio, phone and at least one city are set */
+            profileComplete: boolean;
+        };
+        /** @description The signed-in pro's own profile */
+        ProviderProfile: {
+            /** @description Unset until onboarding */
+            bio?: string;
+            /** @description Cities served, in display order */
+            cities: components["schemas"]["City"][];
+            /** @example Ravi Kumar */
+            displayName: string;
+            /** @description Unset until onboarding */
+            headline?: string;
+            /**
+             * Format: uuid
+             * @description The pro's account id
+             */
+            id: string;
+            onboarding: components["schemas"]["OnboardingStatus"];
+            /**
+             * @description Unset until onboarding
+             * @example +91 98765 43210
+             */
+            phone?: string;
+            /** @description Whether customers can find the profile: it has an active service */
+            publiclyVisible: boolean;
+            /** Format: int32 */
+            yearsExperience?: number;
+        };
+        /** @description A pro's profile, replaced as a whole */
+        ProviderProfileRequest: {
+            bio: string;
+            /** @description Active cities from GET /api/v1/cities; at least one */
+            cityIds: string[];
+            /** @example Ravi Kumar */
+            displayName: string;
+            /** @example Licensed plumber for leaks, fittings and bathroom repairs */
+            headline: string;
+            /**
+             * @description Digits, spaces, brackets and dashes, with an optional leading +
+             * @example +91 98765 43210
+             */
+            phone: string;
+            /**
+             * Format: int32
+             * @example 8
+             */
+            yearsExperience?: number;
         };
         /** @description Sign up as a customer or a pro */
         RegisterRequest: {
@@ -179,6 +412,21 @@ export interface components {
              * @enum {string}
              */
             role: "CUSTOMER" | "PROVIDER";
+        };
+        /** @description Changes to a service; omitted fields stay as they are. Switching pricingType drops the old type's duration, so send the new one's. An empty description clears it. Set active to false to pause the service and true to resume it. */
+        UpdateOfferingRequest: {
+            active?: boolean;
+            /** Format: uuid */
+            categoryId?: string;
+            description?: string;
+            /** Format: int32 */
+            durationMinutes?: number;
+            /** Format: int32 */
+            minimumDurationMinutes?: number;
+            price?: number;
+            /** @enum {string} */
+            pricingType?: "FIXED" | "HOURLY";
+            title?: string;
         };
     };
     responses: never;
@@ -348,6 +596,46 @@ export interface operations {
             };
         };
     };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The categories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+        };
+    };
+    listCities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cities */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["City"][];
+                };
+            };
+        };
+    };
     getMe: {
         parameters: {
             query?: never;
@@ -376,6 +664,264 @@ export interface operations {
                 };
             };
             /** @description The account is suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    listMyOfferings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The services */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offering"][];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not a pro, a suspended account, or another pro's service */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    createMyOffering: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOfferingRequest"];
+            };
+        };
+        responses: {
+            /** @description The new service */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offering"];
+                };
+            };
+            /** @description Invalid input; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not a pro, a suspended account, or another pro's service */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The pro already has a service with this title; fieldErrors.title is set */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    updateMyOffering: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offeringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOfferingRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated service */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offering"];
+                };
+            };
+            /** @description Invalid input; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not a pro, a suspended account, or another pro's service */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such service */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The pro already has another service with this title */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    getMyProviderProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderProfile"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not a pro, a suspended account, or another pro's service */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    updateMyProviderProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderProfile"];
+                };
+            };
+            /** @description Invalid input, or a city that isn't listed; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not a pro, a suspended account, or another pro's service */
             403: {
                 headers: {
                     [name: string]: unknown;
