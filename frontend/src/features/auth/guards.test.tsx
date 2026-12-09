@@ -54,6 +54,36 @@ describe('route guards', () => {
     ).toBeInTheDocument()
   })
 
+  it('offers a retry when the session check gets no answer', async () => {
+    server.use(http.post('*/api/v1/auth/refresh', () => HttpResponse.error(), { once: true }))
+    const { user } = renderApp('/bookings')
+    await restoreSession()
+
+    expect(
+      await screen.findByRole('heading', { name: 'We couldn’t check your session' })
+    ).toBeInTheDocument()
+
+    server.use(http.post('*/api/v1/auth/refresh', () => HttpResponse.json(authResponse())))
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('heading', { name: 'Your bookings' })).toBeInTheDocument()
+  })
+
+  it('stays signed in when logout gets no answer', async () => {
+    server.use(http.post('*/api/v1/auth/logout', () => HttpResponse.error()))
+    startSession(authResponse({ role: 'PROVIDER', displayName: 'Ravi Kumar' }))
+    const { user, router } = renderApp('/pro/dashboard')
+
+    const banner = screen.getByRole('banner')
+    await user.click(within(banner).getByRole('button', { name: /Account menu/ }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Log out' }))
+
+    expect(
+      await screen.findByText('Couldn’t log out. Check your connection and try again.')
+    ).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/pro/dashboard')
+  })
+
   it('shows the account menu and logs out', async () => {
     let loggedOut = false
     server.use(

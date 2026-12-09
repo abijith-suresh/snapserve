@@ -9,9 +9,11 @@ export type AuthResponse = components['schemas']['AuthResponse']
  * Who is using the app. `loading` lasts until the first silent refresh settles on page load.
  * `expired` marks a session that ended under the person (refresh failed), so login can say so;
  * `logged-out` marks one they ended themselves, so guarded pages send them home, not to login.
+ * `unreachable` means the check on page load got no answer from the API; it can be retried.
  */
 export type Session =
   | { status: 'loading' }
+  | { status: 'unreachable' }
   | { status: 'anonymous'; reason?: 'expired' | 'logged-out' }
   | { status: 'authenticated'; account: Account }
 
@@ -44,6 +46,16 @@ export function endSession(options: { loggedOut?: boolean } = {}) {
   accessToken = null
   if (options.loggedOut) set({ status: 'anonymous', reason: 'logged-out' })
   else set(wasLive ? { status: 'anonymous', reason: 'expired' } : { status: 'anonymous' })
+}
+
+/** The page-load session check is (re)starting. */
+export function markSessionChecking() {
+  set({ status: 'loading' })
+}
+
+/** The page-load session check got no answer; the person can retry. */
+export function markSessionUnreachable() {
+  set({ status: 'unreachable' })
 }
 
 /** Test seam: back to the state of a fresh page load. */

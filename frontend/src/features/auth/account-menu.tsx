@@ -22,10 +22,18 @@ const HOME_LABEL: Record<Account['role'], string> = {
   ADMIN: 'Admin overview',
 }
 
-/** Logs out of this device. Guarded pages then send the person home (see RequireRole). */
+/**
+ * Logs out of this device. Guarded pages then send the person home (see RequireRole). If the API
+ * can't be reached they stay signed in and are told to try again.
+ */
 export function useLogout() {
   return async () => {
-    await logout()
+    try {
+      await logout()
+    } catch {
+      toast.error('Couldn’t log out. Check your connection and try again.')
+      return
+    }
     toast.success('Logged out')
   }
 }
