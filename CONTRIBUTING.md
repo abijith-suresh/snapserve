@@ -39,8 +39,9 @@ is `FIXED` or `HOURLY`. A **booking** is the appointment request and its state.
   repositories or entities.
 - Flyway owns schema changes; Hibernate never owns the schema.
 - CORS lives in the security configuration; never add `@CrossOrigin` to controllers.
-- Vite serves on 5173 while the API's default allowed CORS origin is `http://localhost:3000`. Set
-  `CORS_ALLOWED_ORIGINS` or run Vite on 3000 before calling the API from the browser.
+- The frontend calls the API at the relative path `/api/v1`. In development Vite proxies `/api` to
+  `http://localhost:8080` (override with `VITE_API_PROXY_TARGET`), so the browser never makes
+  cross-origin calls.
 - Strict TypeScript is non-negotiable; never relax compiler settings to get code through.
 
 ## Changelog
