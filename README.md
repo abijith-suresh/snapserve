@@ -39,8 +39,8 @@ schema generation is disabled with `ddl-auto=validate`. The first migration crea
 marketplace tables and deliberately installs no PostgreSQL extensions, so it can run on managed
 PostgreSQL services with restricted permissions.
 
-MVP decisions: the product is booking-first; a user has one primary role (`CUSTOMER` or
-`PROVIDER`, extensible later); professionals self-publish without an approval workflow; an offering
+MVP decisions: the product is booking-first; an account has exactly one role (`CUSTOMER`,
+`PROVIDER` or `ADMIN`); professionals self-publish without an approval workflow; an offering
 is `FIXED` or `HOURLY`; booking addresses are snapshotted so later profile edits do not change
 historical appointments; email notifications come later, after the booking domain emits events.
 
@@ -65,8 +65,10 @@ Bookings move through:
 ```text
 REQUESTED -> CONFIRMED -> COMPLETED
      |            |
-     v            v
-  DECLINED     CANCELLED
+     |            v
+     |         CANCELLED
+     v
+  DECLINED | CANCELLED | EXPIRED
 ```
 
 Only the customer can create a request. Only the selected professional can confirm or decline one.
