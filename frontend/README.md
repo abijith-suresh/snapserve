@@ -1,56 +1,29 @@
-# Frontend
+# SnapServe web app
 
-React 19 + TypeScript + Tailwind CSS v4 + shadcn/ui + React Router v8
+The React single-page app for SnapServe. See the root `README.md` for the product and architecture,
+and `CONTRIBUTING.md` for how to work in this repo.
 
-## Development
+## Commands
 
 ```bash
-# Install dependencies
 bun install
-
-# Run dev server
-bun dev
-
-# Build for production
-bun run build
+bun run dev         # Vite dev server on http://localhost:5173
+bun run lint        # Biome (CI mode)
+bun run type-check  # TypeScript, strict
+bun run build       # type-check and production build
 ```
 
-Dev server runs at: http://localhost:5173/
+## Where things live
 
-## Structure
+- `src/index.css`: design tokens (colour, radius, elevation, type scale) for light and dark themes.
+- `src/components/ui/`: shadcn/ui components adapted to the tokens.
+- `src/components/layout/`: the app shell (header, footer, theme toggle).
+- `src/components/states/`: empty, error and loading patterns.
+- `src/app/`: router, theme provider and role-aware navigation.
+- `src/pages/`: route components.
 
-```
-src/
-├── components/ui/     # shadcn/ui components
-├── features/
-│   ├── auth/         # Auth store
-│   ├── customer/     # Customer features
-│   └── specialist/   # Specialist features
-├── lib/
-│   └── utils.ts      # Utility functions
-├── pages/            # Page components
-├── routes/           # Route components
-└── shared/
-    └── types/        # TypeScript types
-```
+In development, `/dev/style-guide` shows every token and component in both themes. The route is
+not registered in production builds.
 
-## Tech Stack
-
-- **React 19** - UI library
-- **TypeScript** - Type safety
-- **Tailwind CSS v4** - Styling
-- **shadcn/ui** - UI components
-- **React Router v8** - Routing
-- **Zustand** - State management
-- **TanStack Query** - Server state
-- **React Hook Form** - Form handling
-- **Zod** - Schema validation
-
-## Current Features
-
-- Landing page
-- Login page (mock auth)
-- Signup page
-- 404 page
-- Protected routes for customer/specialist
-- Basic dashboards
+Sign-in, pro search and booking are not built yet; their pages are placeholders until those
+features land.

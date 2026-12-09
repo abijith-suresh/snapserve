@@ -1,33 +1,215 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * SnapServe design tokens.
+ *
+ * Palette: warm paper neutrals, one confident accent (indigo), and a marigold
+ * signal colour used sparingly for "waiting on someone" states.
+ * Every foreground/background pair below meets WCAG AA (4.5:1 for text).
+ */
+:root,
+.light {
+  --paper: #fbfaf7;
+  --ink: #22201c;
+  --sand: #f2efe9;
+  --stone: #6a6358;
+  --line: #e4dfd5;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+
+  --primary: #3a3fb0;
+  --primary-hover: #2e3290;
+  --primary-foreground: #ffffff;
+  --secondary: var(--sand);
+  --secondary-foreground: var(--ink);
+  --muted: var(--sand);
+  --muted-foreground: var(--stone);
+  --accent: #ecebf9;
+  --accent-foreground: #262a80;
+  --feature: #3a3fb0;
+  --feature-foreground: #ffffff;
+
+  --signal: #f0b23a;
+  --signal-soft: #fcefd2;
+  --signal-foreground: #5c3d00;
+  --success: #24724a;
+  --success-soft: #e1f1e7;
+  --destructive: #b8322a;
+  --destructive-soft: #fae6e3;
+
+  --border: var(--line);
+  --input: #938b7e;
+  --ring: #3a3fb0;
+
+  --radius: 0.75rem;
+
+  --shadow-color: 32 24 12;
+  --shadow-xs: 0 1px 2px rgb(var(--shadow-color) / 0.06);
+  --shadow-sm: 0 1px 2px rgb(var(--shadow-color) / 0.05), 0 2px 6px rgb(var(--shadow-color) / 0.05);
+  --shadow-md:
+    0 2px 4px rgb(var(--shadow-color) / 0.04), 0 10px 24px -6px rgb(var(--shadow-color) / 0.12);
+  --shadow-lg:
+    0 4px 8px rgb(var(--shadow-color) / 0.04), 0 24px 48px -12px rgb(var(--shadow-color) / 0.18);
+
+  color-scheme: light;
+}
+
+.dark {
+  --paper: #171614;
+  --ink: #eeeae2;
+  --sand: #24221f;
+  --stone: #aaa296;
+  --line: #34312c;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #1e1c1a;
+  --card-foreground: var(--ink);
+  --popover: #221f1c;
+  --popover-foreground: var(--ink);
+
+  --primary: #aeb1ff;
+  --primary-hover: #c6c8ff;
+  --primary-foreground: #14164a;
+  --secondary: var(--sand);
+  --secondary-foreground: var(--ink);
+  --muted: var(--sand);
+  --muted-foreground: var(--stone);
+  --accent: #2a2a4a;
+  --accent-foreground: #dcdcff;
+  --feature: #25275f;
+  --feature-foreground: #eeedff;
+
+  --signal: #f2b84b;
+  --signal-soft: #3a2e17;
+  --signal-foreground: #f7d592;
+  --success: #7fd3a2;
+  --success-soft: #173326;
+  --destructive: #ff8a7f;
+  --destructive-soft: #3d1c19;
+
+  --border: var(--line);
+  --input: #6f685e;
+  --ring: #aeb1ff;
+
+  --shadow-color: 0 0 0;
+  --shadow-xs: 0 1px 2px rgb(var(--shadow-color) / 0.3);
+  --shadow-sm: 0 1px 2px rgb(var(--shadow-color) / 0.3), 0 2px 6px rgb(var(--shadow-color) / 0.2);
+  --shadow-md:
+    0 2px 4px rgb(var(--shadow-color) / 0.25), 0 10px 24px -6px rgb(var(--shadow-color) / 0.45);
+  --shadow-lg:
+    0 4px 8px rgb(var(--shadow-color) / 0.25), 0 24px 48px -12px rgb(var(--shadow-color) / 0.6);
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-feature: var(--feature);
+  --color-feature-foreground: var(--feature-foreground);
+  --color-signal: var(--signal);
+  --color-signal-soft: var(--signal-soft);
+  --color-signal-foreground: var(--signal-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Radius hierarchy: controls < cards < panels. Pills use rounded-full. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 12px);
+
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+}
+
+/*
+ * Type scale: a 1.25 (major third) ratio from a 16px base. Display sizes are
+ * fluid so the hero reads well from 360px phones to wide desktops.
+ */
 @theme {
-  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
-  --color-primary: oklch(0.45 0.15 160);
-  --color-primary-foreground: oklch(0.99 0 0);
-  --color-secondary: oklch(0.95 0.02 160);
-  --color-secondary-foreground: oklch(0.2 0.05 160);
-  --color-muted: oklch(0.95 0.01 160);
-  --color-muted-foreground: oklch(0.45 0.05 160);
-  --color-accent: oklch(0.95 0.02 170);
-  --color-accent-foreground: oklch(0.2 0.05 170);
-  --color-destructive: oklch(0.577 0.245 27.325);
-  --color-border: oklch(0.9 0.01 160);
-  --color-input: oklch(0.9 0.01 160);
-  --color-ring: oklch(0.45 0.15 160);
-  --color-background: oklch(1 0 0);
-  --color-foreground: oklch(0.141 0.005 285.823);
-  --color-card: oklch(1 0 0);
-  --color-card-foreground: oklch(0.141 0.005 285.823);
-  --color-popover: oklch(1 0 0);
-  --color-popover-foreground: oklch(0.141 0.005 285.823);
+  --text-display: clamp(2.5rem, 1.55rem + 4.2vw, 4.75rem);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.035em;
+  --text-headline: clamp(1.875rem, 1.45rem + 1.9vw, 2.75rem);
+  --text-headline--line-height: 1.08;
+  --text-headline--letter-spacing: -0.025em;
+  --text-title: 1.5625rem;
+  --text-title--line-height: 1.2;
+  --text-title--letter-spacing: -0.015em;
+  --text-lead: 1.1875rem;
+  --text-lead--line-height: 1.55;
 }
 
 @layer base {
   * {
-    border-color: var(--color-border);
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
   }
   body {
-    background-color: var(--color-background);
-    color: var(--color-foreground);
+    @apply bg-background font-sans text-foreground antialiased;
+    font-optical-sizing: auto;
   }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    @apply bg-primary text-primary-foreground;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Sonner ships unlayered styles with a system font stack; use the app font instead. */
+[data-sonner-toaster][data-sonner-toaster] {
+  font-family: var(--font-sans);
 }
