@@ -8,6 +8,7 @@ import {
   SprayCan,
   Sprout,
   WashingMachine,
+  Wrench,
 } from 'lucide-react'
 
 /**
@@ -55,4 +56,9 @@ export const SERVICE_CATEGORIES: ServiceCategory[] = [
 
 export function findCategory(slug: string | null | undefined): ServiceCategory | undefined {
   return SERVICE_CATEGORIES.find((category) => category.slug === slug)
+}
+
+/** The artwork for a category from the API; categories added later get a generic tool. */
+export function categoryIcon(slug: string | null | undefined): LucideIcon {
+  return findCategory(slug)?.icon ?? Wrench
 }

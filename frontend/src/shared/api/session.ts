@@ -40,6 +40,12 @@ export function startSession(auth: AuthResponse) {
   set({ status: 'authenticated', account: auth.account })
 }
 
+/** The signed-in account changed (e.g. a new display name); the token stays as it is. */
+export function updateSessionAccount(changes: Partial<Pick<Account, 'displayName'>>) {
+  if (session.status !== 'authenticated') return
+  set({ status: 'authenticated', account: { ...session.account, ...changes } })
+}
+
 /** Ends the session locally. A session that was live is marked expired unless the person chose to leave. */
 export function endSession(options: { loggedOut?: boolean } = {}) {
   const wasLive = session.status === 'authenticated'

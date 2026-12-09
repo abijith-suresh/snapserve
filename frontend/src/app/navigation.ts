@@ -19,6 +19,7 @@ const NAV_BY_ROLE: Record<ViewerRole, NavItem[]> = {
   ],
   provider: [
     { label: 'Dashboard', to: '/pro/dashboard' },
+    { label: 'Services', to: '/pro/services' },
     { label: 'Bookings', to: '/pro/bookings' },
     { label: 'My profile', to: '/pro/profile' },
   ],
