@@ -1,12 +1,10 @@
 package com.snapserve.shared.security;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -33,7 +31,10 @@ public class SecurityConfig {
 
   @Bean
   SecurityFilterChain securityFilterChain(
-      HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
+      HttpSecurity http,
+      JwtAuthenticationConverter jwtAuthenticationConverter,
+      ProblemDetailSecurityHandlers problemHandlers)
+      throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
         .cors(Customizer.withDefaults())
         .sessionManagement(
@@ -51,8 +52,15 @@ public class SecurityConfig {
                 .permitAll()
                 .anyRequest()
                 .authenticated())
-        .oauth2ResourceServer(
-            oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
+        .exceptionHandling(exceptions ->
+            exceptions
+                .authenticationEntryPoint(problemHandlers)
+                .accessDeniedHandler(problemHandlers))
+        .oauth2ResourceServer(oauth2 ->
+            oauth2
+                .authenticationEntryPoint(problemHandlers)
+                .accessDeniedHandler(problemHandlers)
+                .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
         .build();
   }
 
@@ -71,18 +79,12 @@ public class SecurityConfig {
   }
 
   @Bean
-  CorsConfigurationSource corsConfigurationSource(
-      @Value("${app.cors.allowed-origins:http://localhost:3000}") String allowedOrigins) {
+  CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
     var configuration = new CorsConfiguration();
-    configuration.setAllowedOriginPatterns(
-        Arrays.stream(allowedOrigins.split(","))
-            .map(String::trim)
-            .filter(origin -> !origin.isBlank())
-            .toList());
+    configuration.setAllowedOrigins(properties.allowedOrigins());
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
     configuration.setExposedHeaders(List.of("Location"));
-    configuration.setAllowCredentials(true);
     configuration.setMaxAge(3600L);
 
     var source = new UrlBasedCorsConfigurationSource();

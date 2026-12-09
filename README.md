@@ -93,8 +93,12 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Vite serves the frontend on `http://localhost:5173`. The API's default allowed CORS origin is
-`http://localhost:3000`, so set `CORS_ALLOWED_ORIGINS` to match, or run Vite on port 3000.
+Vite serves the frontend on `http://localhost:5173` and proxies `/api` to `http://localhost:8080`
+(set `VITE_API_PROXY_TARGET` to change the target), so no CORS setup is needed in development.
+`CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`) only matters for direct cross-origin calls.
+
+Backend tests start a PostgreSQL container with Testcontainers, so a running Docker-compatible
+engine is required for `./gradlew test`.
 
 ## Build and test
 

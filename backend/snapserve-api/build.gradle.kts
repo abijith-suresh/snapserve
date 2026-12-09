@@ -17,10 +17,24 @@ dependencies {
     runtimeOnly(libs.flyway.database.postgresql)
     runtimeOnly(libs.postgresql)
 
-    compileOnly(libs.lombok)
-    annotationProcessor(libs.lombok)
-
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.spring.security.test)
-    testRuntimeOnly(libs.h2)
+    testImplementation(libs.spring.boot.starter.webmvc.test)
+    testImplementation(libs.spring.boot.testcontainers)
+    testImplementation(libs.testcontainers.junit.jupiter)
+    testImplementation(libs.testcontainers.postgresql)
+}
+
+tasks.jar {
+    // Only the executable boot jar is shipped; the plain jar would break the Dockerfile's *.jar copy.
+    enabled = false
+}
+
+spotless {
+    java {
+        googleJavaFormat()
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
 }
