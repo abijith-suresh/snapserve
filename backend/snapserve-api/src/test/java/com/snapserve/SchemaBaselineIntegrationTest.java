@@ -5,11 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.snapserve.support.PostgresTestConfig;
-import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
+import org.postgresql.util.PSQLException;
+import org.postgresql.util.ServerErrorMessage;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -32,6 +33,7 @@ class SchemaBaselineIntegrationTest {
   private static final String UNIQUE_VIOLATION = "23505";
 
   private static final UUID PLUMBING = UUID.fromString("10000000-0000-4000-8000-000000000001");
+  private static final long FIVE_MIB = 5L * 1024 * 1024;
 
   @Autowired JdbcTemplate jdbc;
 
@@ -41,18 +43,24 @@ class SchemaBaselineIntegrationTest {
         .containsExactly("plpgsql");
   }
 
+  // --- accounts and profiles ------------------------------------------------------------------
+
   @Test
   void accountHasExactlyOneRoleFromTheAllowedSet() {
     assertThatCode(() -> account("ADMIN")).doesNotThrowAnyException();
-    assertViolation(CHECK_VIOLATION, () -> account("SUPERUSER"));
-    assertViolation(NOT_NULL_VIOLATION, () -> account(null));
+    assertViolation(CHECK_VIOLATION, "accounts_role_check", () -> account("SUPERUSER"));
+    assertNotNullViolation("role", () -> account(null));
   }
 
   @Test
   void emailIsUniqueIgnoringCase() {
     String email = "dup-" + UUID.randomUUID() + "@example.com";
     insertAccount(email, "CUSTOMER");
-    assertViolation(UNIQUE_VIOLATION, () -> insertAccount(email.toUpperCase(), "PROVIDER"));
+
+    assertViolation(
+        UNIQUE_VIOLATION,
+        "accounts_email_lower_key",
+        () -> insertAccount(email.toUpperCase(), "PROVIDER"));
   }
 
   @Test
@@ -62,13 +70,68 @@ class SchemaBaselineIntegrationTest {
 
     assertViolation(
         FOREIGN_KEY_VIOLATION,
+        "provider_profiles_account_fkey",
         () ->
             jdbc.update("INSERT INTO provider_profiles (account_id) VALUES (?)", customerAccount));
     assertViolation(
         FOREIGN_KEY_VIOLATION,
+        "customer_profiles_account_fkey",
         () ->
             jdbc.update("INSERT INTO customer_profiles (account_id) VALUES (?)", providerAccount));
   }
+
+  @Test
+  void accountWithAProfileCannotChangeRole() {
+    UUID provider = provider();
+    UUID customer = customer();
+
+    assertViolation(
+        FOREIGN_KEY_VIOLATION,
+        "provider_profiles_account_fkey",
+        () -> jdbc.update("UPDATE accounts SET role = 'CUSTOMER' WHERE id = ?", provider));
+    assertViolation(
+        FOREIGN_KEY_VIOLATION,
+        "customer_profiles_account_fkey",
+        () -> jdbc.update("UPDATE accounts SET role = 'ADMIN' WHERE id = ?", customer));
+  }
+
+  // --- media ----------------------------------------------------------------------------------
+
+  @Test
+  void accountPhotoMustBeMediaItOwns() {
+    UUID owner = account("CUSTOMER");
+    UUID other = account("CUSTOMER");
+    UUID media = media(owner, 1024);
+
+    assertViolation(
+        FOREIGN_KEY_VIOLATION, "accounts_photo_media_fkey", () -> setPhoto(other, media));
+    assertThatCode(() -> setPhoto(owner, media)).doesNotThrowAnyException();
+  }
+
+  @Test
+  void deletingThePhotoMediaClearsOnlyTheAccountsPhoto() {
+    UUID owner = account("CUSTOMER");
+    UUID media = media(owner, 1024);
+    setPhoto(owner, media);
+
+    jdbc.update("DELETE FROM media WHERE id = ?", media);
+
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT photo_media_id IS NULL FROM accounts WHERE id = ?", Boolean.class, owner))
+        .isTrue();
+  }
+
+  @Test
+  void mediaIsAtMostFiveMebibytes() {
+    UUID owner = account("PROVIDER");
+
+    assertThatCode(() -> media(owner, FIVE_MIB)).doesNotThrowAnyException();
+    assertViolation(CHECK_VIOLATION, "media_size_check", () -> media(owner, FIVE_MIB + 1));
+    assertViolation(CHECK_VIOLATION, "media_size_check", () -> media(owner, 0));
+  }
+
+  // --- bookings -------------------------------------------------------------------------------
 
   @Test
   void bookingIsRejectedWhenItsProviderDoesNotOwnTheOffering() {
@@ -78,7 +141,10 @@ class SchemaBaselineIntegrationTest {
     UUID offering = fixedOffering(owner);
 
     assertThatCode(() -> booking(customer, owner, offering)).doesNotThrowAnyException();
-    assertViolation(FOREIGN_KEY_VIOLATION, () -> booking(customer, otherProvider, offering));
+    assertViolation(
+        FOREIGN_KEY_VIOLATION,
+        "bookings_offering_provider_fkey",
+        () -> booking(customer, otherProvider, offering));
   }
 
   @Test
@@ -86,7 +152,10 @@ class SchemaBaselineIntegrationTest {
     UUID provider = provider();
     UUID offering = fixedOffering(provider);
 
-    assertViolation(FOREIGN_KEY_VIOLATION, () -> booking(provider(), provider, offering));
+    assertViolation(
+        FOREIGN_KEY_VIOLATION,
+        "bookings_customer_id_fkey",
+        () -> booking(provider(), provider, offering));
   }
 
   @Test
@@ -125,8 +194,8 @@ class SchemaBaselineIntegrationTest {
     UUID customer = customer();
     UUID provider = provider();
     UUID offering = fixedOffering(provider);
-    assertViolation(
-        NOT_NULL_VIOLATION,
+    assertNotNullViolation(
+        "offering_title",
         () ->
             jdbc.update(
                 """
@@ -151,39 +220,57 @@ class SchemaBaselineIntegrationTest {
 
     assertViolation(
         CHECK_VIOLATION,
+        "bookings_time_range_check",
         () -> booking(customer, provider, offering, "REQUESTED", "2030-01-01 12:00Z"));
   }
 
   @Test
-  void cancelledBookingRecordsWhoCancelledAndProvidersGiveAReason() {
-    UUID customer = customer();
+  void expiredBookingRecordsWhenItExpired() {
     UUID provider = provider();
-    UUID offering = fixedOffering(provider);
-    UUID booking = booking(customer, provider, offering, "CONFIRMED", "2030-01-01 11:00Z");
+    UUID booking = booking(customer(), provider, fixedOffering(provider), "REQUESTED");
 
     assertViolation(
         CHECK_VIOLATION,
+        "bookings_status_timestamps_check",
+        () -> jdbc.update("UPDATE bookings SET status = 'EXPIRED' WHERE id = ?", booking));
+    assertThatCode(() ->
+            jdbc.update(
+                "UPDATE bookings SET status = 'EXPIRED', expired_at = now() WHERE id = ?", booking))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void completedBookingMustHaveBeenConfirmed() {
+    UUID provider = provider();
+    UUID booking = booking(customer(), provider, fixedOffering(provider), "COMPLETED");
+
+    assertViolation(
+        CHECK_VIOLATION,
+        "bookings_status_timestamps_check",
+        () -> jdbc.update("UPDATE bookings SET confirmed_at = NULL WHERE id = ?", booking));
+  }
+
+  @Test
+  void cancelledBookingRecordsWhoCancelledAndProvidersGiveAReason() {
+    UUID provider = provider();
+    UUID booking = booking(customer(), provider, fixedOffering(provider), "CONFIRMED");
+
+    assertViolation(
+        CHECK_VIOLATION,
+        "bookings_cancellation_check",
         () -> jdbc.update("UPDATE bookings SET status = 'CANCELLED' WHERE id = ?", booking));
     assertViolation(
         CHECK_VIOLATION,
-        () ->
-            jdbc.update(
-                """
-                UPDATE bookings SET status = 'CANCELLED', cancelled_at = now(),
-                    cancelled_by = 'PROVIDER'
-                WHERE id = ?
-                """,
-                booking));
-    assertThatCode(() ->
-            jdbc.update(
-                """
-                UPDATE bookings SET status = 'CANCELLED', cancelled_at = now(),
-                    cancelled_by = 'PROVIDER', cancellation_reason = 'Unwell'
-                WHERE id = ?
-                """,
-                booking))
-        .doesNotThrowAnyException();
+        "bookings_provider_cancellation_reason_check",
+        () -> providerCancels(booking, null));
+    assertViolation(
+        CHECK_VIOLATION,
+        "bookings_provider_cancellation_reason_check",
+        () -> providerCancels(booking, "   "));
+    assertThatCode(() -> providerCancels(booking, "Unwell")).doesNotThrowAnyException();
   }
+
+  // --- reviews --------------------------------------------------------------------------------
 
   @Test
   void reviewMustMatchItsBookingsCustomerAndProvider() {
@@ -191,9 +278,16 @@ class SchemaBaselineIntegrationTest {
     UUID provider = provider();
     UUID booking = booking(customer, provider, fixedOffering(provider));
 
-    assertViolation(FOREIGN_KEY_VIOLATION, () -> review(booking, customer(), provider));
-    assertViolation(FOREIGN_KEY_VIOLATION, () -> review(booking, customer, provider()));
-    assertThatCode(() -> review(booking, customer, provider)).doesNotThrowAnyException();
+    assertViolation(
+        FOREIGN_KEY_VIOLATION,
+        "reviews_booking_parties_fkey",
+        () -> review(booking, customer(), provider, "Great work"));
+    assertViolation(
+        FOREIGN_KEY_VIOLATION,
+        "reviews_booking_parties_fkey",
+        () -> review(booking, customer, provider(), "Great work"));
+    assertThatCode(() -> review(booking, customer, provider, "Great work"))
+        .doesNotThrowAnyException();
   }
 
   @Test
@@ -201,20 +295,23 @@ class SchemaBaselineIntegrationTest {
     UUID customer = customer();
     UUID provider = provider();
     UUID booking = booking(customer, provider, fixedOffering(provider));
-    review(booking, customer, provider);
+    review(booking, customer, provider, "Great work");
 
-    assertViolation(UNIQUE_VIOLATION, () -> review(booking, customer, provider));
+    assertViolation(
+        UNIQUE_VIOLATION,
+        "reviews_booking_key",
+        () -> review(booking, customer, provider, "Again"));
   }
 
   @Test
-  void reviewHasAtMostOneReplyFromItsOwnProvider() {
+  void reviewCommentIsOptionalButNotBlank() {
     UUID customer = customer();
     UUID provider = provider();
-    UUID review = review(booking(customer, provider, fixedOffering(provider)), customer, provider);
+    UUID booking = booking(customer, provider, fixedOffering(provider));
 
-    assertViolation(FOREIGN_KEY_VIOLATION, () -> reply(review, provider()));
-    reply(review, provider);
-    assertViolation(UNIQUE_VIOLATION, () -> reply(review, provider));
+    assertViolation(
+        CHECK_VIOLATION, "reviews_comment_check", () -> review(booking, customer, provider, " "));
+    assertThatCode(() -> review(booking, customer, provider, null)).doesNotThrowAnyException();
   }
 
   @Test
@@ -225,6 +322,7 @@ class SchemaBaselineIntegrationTest {
 
     assertViolation(
         CHECK_VIOLATION,
+        "reviews_rating_check",
         () ->
             jdbc.update(
                 "INSERT INTO reviews (booking_id, customer_id, provider_id, rating) VALUES (?, ?, ?, 6)",
@@ -234,16 +332,51 @@ class SchemaBaselineIntegrationTest {
   }
 
   @Test
+  void reviewHasAtMostOneNonBlankReplyFromItsOwnProvider() {
+    UUID customer = customer();
+    UUID provider = provider();
+    UUID review =
+        review(booking(customer, provider, fixedOffering(provider)), customer, provider, "Good");
+
+    assertViolation(
+        FOREIGN_KEY_VIOLATION,
+        "review_replies_review_provider_fkey",
+        () -> reply(review, provider(), "Thank you"));
+    assertViolation(
+        CHECK_VIOLATION, "review_replies_body_check", () -> reply(review, provider, "  "));
+    reply(review, provider, "Thank you");
+    assertViolation(
+        UNIQUE_VIOLATION, "review_replies_pkey", () -> reply(review, provider, "Thanks again"));
+  }
+
+  // --- offerings and working hours ------------------------------------------------------------
+
+  @Test
   void offeringDurationMatchesItsPricingTypeInThirtyMinuteSteps() {
     UUID provider = provider();
 
     assertThatCode(() -> offering(provider, "FIXED", 90, null, "INR")).doesNotThrowAnyException();
     assertThatCode(() -> offering(provider, "HOURLY", null, 120, "INR")).doesNotThrowAnyException();
-    assertViolation(CHECK_VIOLATION, () -> offering(provider, "FIXED", null, null, "INR"));
-    assertViolation(CHECK_VIOLATION, () -> offering(provider, "HOURLY", null, null, "INR"));
-    assertViolation(CHECK_VIOLATION, () -> offering(provider, "HOURLY", 60, null, "INR"));
-    assertViolation(CHECK_VIOLATION, () -> offering(provider, "FIXED", 45, null, "INR"));
-    assertViolation(CHECK_VIOLATION, () -> offering(provider, "HOURLY", null, 50, "INR"));
+    assertViolation(
+        CHECK_VIOLATION,
+        "service_offerings_duration_check",
+        () -> offering(provider, "FIXED", null, null, "INR"));
+    assertViolation(
+        CHECK_VIOLATION,
+        "service_offerings_duration_check",
+        () -> offering(provider, "HOURLY", null, null, "INR"));
+    assertViolation(
+        CHECK_VIOLATION,
+        "service_offerings_duration_check",
+        () -> offering(provider, "HOURLY", 60, null, "INR"));
+    assertViolation(
+        CHECK_VIOLATION,
+        "service_offerings_duration_step_check",
+        () -> offering(provider, "FIXED", 45, null, "INR"));
+    assertViolation(
+        CHECK_VIOLATION,
+        "service_offerings_minimum_duration_step_check",
+        () -> offering(provider, "HOURLY", null, 50, "INR"));
   }
 
   @Test
@@ -251,7 +384,10 @@ class SchemaBaselineIntegrationTest {
     UUID provider = provider();
     insertOffering(provider, "Tap repair");
 
-    assertViolation(UNIQUE_VIOLATION, () -> insertOffering(provider, "TAP REPAIR"));
+    assertViolation(
+        UNIQUE_VIOLATION,
+        "service_offerings_provider_title_key",
+        () -> insertOffering(provider, "TAP REPAIR"));
     assertThatCode(() -> insertOffering(provider(), "Tap repair")).doesNotThrowAnyException();
   }
 
@@ -259,9 +395,12 @@ class SchemaBaselineIntegrationTest {
   void currencyIsAThreeLetterUppercaseCode() {
     UUID provider = provider();
 
-    assertViolation(CHECK_VIOLATION, () -> offering(provider, "FIXED", 60, null, "inr"));
-    assertViolation(CHECK_VIOLATION, () -> offering(provider, "FIXED", 60, null, "IN"));
-    assertViolation(CHECK_VIOLATION, () -> offering(provider, "FIXED", 60, null, "IN1"));
+    for (String currency : List.of("inr", "IN", "IN1")) {
+      assertViolation(
+          CHECK_VIOLATION,
+          "service_offerings_currency_check",
+          () -> offering(provider, "FIXED", 60, null, currency));
+    }
     assertThat(
             jdbc.queryForObject(
                 "SELECT currency FROM service_offerings WHERE id = ?",
@@ -275,10 +414,21 @@ class SchemaBaselineIntegrationTest {
     UUID provider = provider();
 
     assertThatCode(() -> workingHours(provider, 1, "09:00", "13:00")).doesNotThrowAnyException();
-    assertViolation(CHECK_VIOLATION, () -> workingHours(provider, 8, "09:00", "13:00"));
-    assertViolation(CHECK_VIOLATION, () -> workingHours(provider, 2, "13:00", "09:00"));
-    assertViolation(CHECK_VIOLATION, () -> workingHours(provider, 3, "09:15", "13:00"));
+    assertViolation(
+        CHECK_VIOLATION,
+        "working_hours_day_check",
+        () -> workingHours(provider, 8, "09:00", "13:00"));
+    assertViolation(
+        CHECK_VIOLATION,
+        "working_hours_range_check",
+        () -> workingHours(provider, 2, "13:00", "09:00"));
+    assertViolation(
+        CHECK_VIOLATION,
+        "working_hours_boundary_check",
+        () -> workingHours(provider, 3, "09:15", "13:00"));
   }
+
+  // --- reference data and indexes -------------------------------------------------------------
 
   @Test
   void defaultCategoriesAndCitiesAreSeeded() {
@@ -345,6 +495,24 @@ class SchemaBaselineIntegrationTest {
     return id;
   }
 
+  private UUID media(UUID owner, long sizeBytes) {
+    UUID id = UUID.randomUUID();
+    jdbc.update(
+        """
+        INSERT INTO media (id, owner_account_id, storage_key, content_type, size_bytes)
+        VALUES (?, ?, ?, 'image/png', ?)
+        """,
+        id,
+        owner,
+        "photos/" + id + ".png",
+        sizeBytes);
+    return id;
+  }
+
+  private void setPhoto(UUID account, UUID media) {
+    jdbc.update("UPDATE accounts SET photo_media_id = ? WHERE id = ?", media, account);
+  }
+
   private UUID fixedOffering(UUID provider) {
     return offering(provider, "FIXED", 60, null, "INR");
   }
@@ -386,10 +554,17 @@ class SchemaBaselineIntegrationTest {
   }
 
   private UUID booking(UUID customer, UUID provider, UUID offering) {
-    return booking(customer, provider, offering, "COMPLETED", "2030-01-01 11:00Z");
+    return booking(customer, provider, offering, "COMPLETED");
   }
 
-  /** A one-hour booking starting 2030-01-01 10:00Z with the given status and end. */
+  private UUID booking(UUID customer, UUID provider, UUID offering, String status) {
+    return booking(customer, provider, offering, status, "2030-01-01 11:00Z");
+  }
+
+  /**
+   * A one-hour booking starting 2030-01-01 10:00Z with the given status and end, carrying the
+   * status timestamps a CONFIRMED or COMPLETED booking needs.
+   */
   private UUID booking(
       UUID customer, UUID provider, UUID offering, String status, String scheduledEnd) {
     UUID id = UUID.randomUUID();
@@ -417,25 +592,38 @@ class SchemaBaselineIntegrationTest {
     return id;
   }
 
-  private UUID review(UUID booking, UUID customer, UUID provider) {
+  private void providerCancels(UUID booking, String reason) {
+    jdbc.update(
+        """
+        UPDATE bookings SET status = 'CANCELLED', cancelled_at = now(),
+            cancelled_by = 'PROVIDER', cancellation_reason = ?
+        WHERE id = ?
+        """,
+        reason,
+        booking);
+  }
+
+  private UUID review(UUID booking, UUID customer, UUID provider, String comment) {
     UUID id = UUID.randomUUID();
     jdbc.update(
         """
         INSERT INTO reviews (id, booking_id, customer_id, provider_id, rating, comment)
-        VALUES (?, ?, ?, ?, 5, 'Great work')
+        VALUES (?, ?, ?, ?, 5, ?)
         """,
         id,
         booking,
         customer,
-        provider);
+        provider,
+        comment);
     return id;
   }
 
-  private void reply(UUID review, UUID provider) {
+  private void reply(UUID review, UUID provider, String body) {
     jdbc.update(
-        "INSERT INTO review_replies (review_id, provider_id, body) VALUES (?, ?, 'Thank you')",
+        "INSERT INTO review_replies (review_id, provider_id, body) VALUES (?, ?, ?)",
         review,
-        provider);
+        provider,
+        body);
   }
 
   private void workingHours(UUID provider, int dayOfWeek, String start, String end) {
@@ -450,18 +638,42 @@ class SchemaBaselineIntegrationTest {
         end);
   }
 
-  private static void assertViolation(String sqlState, ThrowingCallable statement) {
+  // --- assertions -----------------------------------------------------------------------------
+
+  /** Asserts the statement fails with the given SQLState on the named constraint. */
+  private static void assertViolation(
+      String sqlState, String constraint, ThrowingCallable statement) {
     assertThatThrownBy(statement)
         .isInstanceOf(DataIntegrityViolationException.class)
-        .satisfies(e -> assertThat(sqlStateOf(e)).isEqualTo(sqlState));
+        .satisfies(e -> {
+          PSQLException cause = psqlCause(e);
+          assertThat(cause.getSQLState()).isEqualTo(sqlState);
+          assertThat(serverMessage(cause).getConstraint()).isEqualTo(constraint);
+        });
   }
 
-  private static String sqlStateOf(Throwable throwable) {
+  /** Asserts the statement fails with a NOT NULL violation on the named column. */
+  private static void assertNotNullViolation(String column, ThrowingCallable statement) {
+    assertThatThrownBy(statement)
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .satisfies(e -> {
+          PSQLException cause = psqlCause(e);
+          assertThat(cause.getSQLState()).isEqualTo(NOT_NULL_VIOLATION);
+          assertThat(serverMessage(cause).getColumn()).isEqualTo(column);
+        });
+  }
+
+  private static PSQLException psqlCause(Throwable throwable) {
     for (Throwable t = throwable; t != null; t = t.getCause()) {
-      if (t instanceof SQLException sqlException) {
-        return sqlException.getSQLState();
+      if (t instanceof PSQLException psqlException) {
+        return psqlException;
       }
     }
-    return null;
+    throw new AssertionError("No PSQLException in cause chain", throwable);
+  }
+
+  private static ServerErrorMessage serverMessage(PSQLException exception) {
+    assertThat(exception.getServerErrorMessage()).isNotNull();
+    return exception.getServerErrorMessage();
   }
 }

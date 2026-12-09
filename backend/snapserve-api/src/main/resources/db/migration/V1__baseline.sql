@@ -31,7 +31,6 @@ CREATE TABLE accounts (
 );
 
 CREATE UNIQUE INDEX accounts_email_lower_key ON accounts (lower(email));
-CREATE INDEX accounts_role_idx ON accounts (role);
 
 CREATE TABLE refresh_token_families (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -66,6 +65,7 @@ CREATE TABLE refresh_tokens (
 );
 
 CREATE INDEX refresh_tokens_family_idx ON refresh_tokens (family_id);
+CREATE INDEX refresh_tokens_expires_idx ON refresh_tokens (expires_at);
 
 CREATE TABLE password_reset_tokens (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -79,6 +79,7 @@ CREATE TABLE password_reset_tokens (
 );
 
 CREATE INDEX password_reset_tokens_account_idx ON password_reset_tokens (account_id);
+CREATE INDEX password_reset_tokens_expires_idx ON password_reset_tokens (expires_at);
 
 -- ---------------------------------------------------------------------------------------------
 -- Media
@@ -95,14 +96,21 @@ CREATE TABLE media (
     CONSTRAINT media_content_type_check CHECK (
         content_type IN ('image/jpeg', 'image/png', 'image/webp')
     ),
-    CONSTRAINT media_size_check CHECK (size_bytes > 0)
+    -- Uploads are capped at 5 MiB.
+    CONSTRAINT media_size_check CHECK (size_bytes BETWEEN 1 AND 5242880),
+    -- Target of the (photo_media_id, id) FK from accounts.
+    CONSTRAINT media_id_owner_key UNIQUE (id, owner_account_id)
 );
 
 CREATE INDEX media_owner_idx ON media (owner_account_id);
 
+-- An account's photo must be media it owns. Deleting the media clears only photo_media_id.
 ALTER TABLE accounts
     ADD CONSTRAINT accounts_photo_media_fkey
-    FOREIGN KEY (photo_media_id) REFERENCES media (id) ON DELETE SET NULL;
+    FOREIGN KEY (photo_media_id, id) REFERENCES media (id, owner_account_id)
+    ON DELETE SET NULL (photo_media_id);
+
+CREATE INDEX accounts_photo_media_idx ON accounts (photo_media_id) WHERE photo_media_id IS NOT NULL;
 
 -- ---------------------------------------------------------------------------------------------
 -- Catalog (admin-managed reference data)
@@ -191,7 +199,7 @@ CREATE TABLE provider_profiles (
     account_role VARCHAR(16) NOT NULL DEFAULT 'PROVIDER',
     headline VARCHAR(160),
     bio TEXT,
-    years_experience SMALLINT,
+    years_experience INTEGER,
     onboarding_completed_at TIMESTAMPTZ,
     verified_at TIMESTAMPTZ,
     verified_by UUID REFERENCES accounts (id),
@@ -268,7 +276,7 @@ CREATE INDEX service_offerings_category_active_idx ON service_offerings (categor
 CREATE TABLE working_hours (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     provider_id UUID NOT NULL REFERENCES provider_profiles (account_id) ON DELETE CASCADE,
-    day_of_week SMALLINT NOT NULL,
+    day_of_week INTEGER NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,
     CONSTRAINT working_hours_day_check CHECK (day_of_week BETWEEN 1 AND 7),
@@ -346,7 +354,7 @@ CREATE TABLE bookings (
         AND (cancelled_by IS NULL) = (cancelled_at IS NULL)
     ),
     CONSTRAINT bookings_provider_cancellation_reason_check CHECK (
-        cancelled_by IS DISTINCT FROM 'PROVIDER' OR cancellation_reason IS NOT NULL
+        cancelled_by IS DISTINCT FROM 'PROVIDER' OR coalesce(btrim(cancellation_reason), '') <> ''
     ),
     CONSTRAINT bookings_status_timestamps_check CHECK (
         (status <> 'CONFIRMED' OR confirmed_at IS NOT NULL)
@@ -372,7 +380,7 @@ CREATE TABLE reviews (
     booking_id UUID NOT NULL,
     customer_id UUID NOT NULL,
     provider_id UUID NOT NULL,
-    rating SMALLINT NOT NULL,
+    rating INTEGER NOT NULL,
     comment TEXT,
     hidden_at TIMESTAMPTZ,
     hidden_by UUID REFERENCES accounts (id),
@@ -385,6 +393,7 @@ CREATE TABLE reviews (
     -- Target of the (review_id, provider_id) FK from review_replies.
     CONSTRAINT reviews_id_provider_key UNIQUE (id, provider_id),
     CONSTRAINT reviews_rating_check CHECK (rating BETWEEN 1 AND 5),
+    CONSTRAINT reviews_comment_check CHECK (comment IS NULL OR btrim(comment) <> ''),
     CONSTRAINT reviews_hidden_check CHECK (hidden_by IS NULL OR hidden_at IS NOT NULL)
 );
 
@@ -398,6 +407,7 @@ CREATE TABLE review_replies (
     body TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT review_replies_body_check CHECK (btrim(body) <> ''),
     CONSTRAINT review_replies_review_provider_fkey FOREIGN KEY (review_id, provider_id)
         REFERENCES reviews (id, provider_id) ON DELETE CASCADE
 );
