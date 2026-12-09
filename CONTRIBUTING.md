@@ -5,8 +5,7 @@ app under `frontend/`.
 
 ## Setup
 
-- JDK 25 for Gradle. If your default JDK differs, point `JAVA_HOME` at a JDK 25 install or the
-  backend build fails resolving `compileJava`.
+- Any JDK 17+ to launch Gradle; it downloads the JDK 25 toolchain automatically (foojay resolver). No `JAVA_HOME` setup needed.
 - Bun for the frontend and root scripts.
 - Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` and `JWT_SECRET`, then start PostgreSQL
   with Docker Compose.

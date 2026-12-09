@@ -11,14 +11,14 @@ const mockSpecialists = [
 export default function BrowseSpecialists() {
   return (
     <div>
-      <h1 className="text-3xl font-bold mb-6">Browse Specialists</h1>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <h1 className="mb-6 font-bold text-3xl">Browse Specialists</h1>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {mockSpecialists.map((specialist) => (
           <Card key={specialist.id}>
             <CardContent className="p-4">
               <h3 className="font-semibold text-lg">{specialist.name}</h3>
               <p className="text-slate-600">{specialist.title}</p>
-              <p className="text-sm text-slate-500 mb-3">Rating: {specialist.rating}/5</p>
+              <p className="mb-3 text-slate-500 text-sm">Rating: {specialist.rating}/5</p>
               <Link to={`/specialists/${specialist.id}`}>
                 <Button variant="outline" size="sm">
                   View Profile
