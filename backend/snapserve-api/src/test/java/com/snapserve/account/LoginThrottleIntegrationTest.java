@@ -1,5 +1,6 @@
 package com.snapserve.account;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -11,7 +12,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -194,6 +201,57 @@ class LoginThrottleIntegrationTest {
     login(email, "wrong password", ip);
 
     login(email, PASSWORD, ip).andExpect(status().isTooManyRequests());
+  }
+
+  @Test
+  void concurrentBadLoginsOnOneAccountNeverExceedTheLimit() throws Exception {
+    var email = signUp();
+
+    // Distinct IPs, so only the account limit is in play.
+    var statuses = concurrently(50, i -> login(email, "wrong password", newIp()));
+
+    assertThat(statuses.stream().filter(code -> code == 401)).hasSize(3);
+    assertThat(statuses.stream().filter(code -> code == 429)).hasSize(47);
+  }
+
+  @Test
+  void concurrentBadLoginsFromOneIpNeverExceedTheLimit() throws Exception {
+    var ip = newIp();
+
+    // Distinct accounts, so only the IP limit is in play.
+    var statuses = concurrently(50, i -> login(uniqueEmail(), "wrong password", ip));
+
+    assertThat(statuses.stream().filter(code -> code == 401)).hasSize(5);
+    assertThat(statuses.stream().filter(code -> code == 429)).hasSize(45);
+  }
+
+  private interface Attempt {
+    ResultActions run(int index) throws Exception;
+  }
+
+  /** Fires {@code count} attempts at the same instant and returns their status codes. */
+  private List<Integer> concurrently(int count, Attempt attempt) throws Exception {
+    var pool = Executors.newFixedThreadPool(count);
+    try {
+      var start = new CountDownLatch(1);
+      var results = new ArrayList<Future<Integer>>();
+      for (int i = 0; i < count; i++) {
+        var index = i;
+        results.add(
+            pool.submit(() -> {
+              start.await();
+              return attempt.run(index).andReturn().getResponse().getStatus();
+            }));
+      }
+      start.countDown();
+      var statuses = new ArrayList<Integer>();
+      for (var result : results) {
+        statuses.add(result.get(60, TimeUnit.SECONDS));
+      }
+      return statuses;
+    } finally {
+      pool.shutdownNow();
+    }
   }
 
   private String signUp() throws Exception {

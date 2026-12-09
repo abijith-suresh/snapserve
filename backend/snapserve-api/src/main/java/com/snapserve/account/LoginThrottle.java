@@ -37,36 +37,50 @@ class LoginThrottle {
   }
 
   /**
-   * @throws TooManyRequestsException while the account or the IP is locked out
+   * Reserves a login attempt before the password is checked. Reserving and counting happen under
+   * one lock per table, so concurrent attempts cannot all slip past the limit while the slow
+   * password check runs: failures plus attempts in flight never exceed it. Every successful
+   * reservation must be settled with {@link #recordFailure}, {@link #recordSuccess} or {@link
+   * #release}.
+   *
+   * @throws TooManyRequestsException while the account or the IP is locked out or fully reserved
    */
-  void check(String account, String ip) {
+  void acquire(String account, String ip) {
     var now = clock.instant();
-    var wait = longest(accounts.lockRemaining(account, now), ips.lockRemaining(ip, now));
-    if (wait.isPresent()) {
-      throw new TooManyRequestsException(MESSAGE, wait.get());
+    var refused = accounts.tryAcquire(account, now, properties);
+    if (refused.isEmpty()) {
+      refused = ips.tryAcquire(ip, now, properties);
+      if (refused.isPresent()) {
+        accounts.release(account);
+      }
+    }
+    if (refused.isPresent()) {
+      throw new TooManyRequestsException(MESSAGE, refused.get());
     }
   }
 
+  /** Settles a reservation as a failed attempt. */
   void recordFailure(String account, String ip) {
     var now = clock.instant();
     accounts.recordFailure(account, now, properties);
     ips.recordFailure(ip, now, properties);
   }
 
-  /** A successful login clears the account's failures; the IP's count stands. */
-  void recordSuccess(String account) {
-    accounts.reset(account);
+  /** Settles a reservation as a success: the account's failures are cleared; the IP's stand. */
+  void recordSuccess(String account, String ip) {
+    accounts.clear(account);
+    ips.release(ip);
   }
 
-  private static Optional<Duration> longest(Optional<Duration> a, Optional<Duration> b) {
-    if (a.isPresent() && b.isPresent()) {
-      return a.get().compareTo(b.get()) >= 0 ? a : b;
-    }
-    return a.isPresent() ? a : b;
+  /** Gives a reservation back when the attempt ended without a verdict (an unexpected error). */
+  void release(String account, String ip) {
+    accounts.release(account);
+    ips.release(ip);
   }
 
   private static final class Entry {
     final Deque<Instant> failures = new ArrayDeque<>();
+    int pending;
     Instant lockedUntil;
   }
 
@@ -86,28 +100,31 @@ class LoginThrottle {
           };
     }
 
-    synchronized Optional<Duration> lockRemaining(String key, Instant now) {
-      var entry = entries.get(key);
-      if (entry == null || entry.lockedUntil == null) {
-        return Optional.empty();
+    /** Empty when an attempt was reserved; otherwise how long the caller must wait. */
+    synchronized Optional<Duration> tryAcquire(
+        String key, Instant now, LoginThrottleProperties props) {
+      var entry = entries.computeIfAbsent(key, k -> new Entry());
+      if (entry.lockedUntil != null) {
+        if (entry.lockedUntil.isAfter(now)) {
+          return Optional.of(Duration.between(now, entry.lockedUntil));
+        }
+        entry.lockedUntil = null;
       }
-      if (!entry.lockedUntil.isAfter(now)) {
-        entries.remove(key);
-        return Optional.empty();
+      prune(entry, now, props);
+      if (entry.failures.size() + entry.pending >= limit) {
+        // In-flight attempts may still fail and lock the key, so wait out a full lockout.
+        return Optional.of(props.lockout());
       }
-      return Optional.of(Duration.between(now, entry.lockedUntil));
+      entry.pending++;
+      return Optional.empty();
     }
 
     synchronized void recordFailure(String key, Instant now, LoginThrottleProperties props) {
       var entry = entries.computeIfAbsent(key, k -> new Entry());
-      if (entry.lockedUntil != null && entry.lockedUntil.isAfter(now)) {
-        return;
+      if (entry.pending > 0) {
+        entry.pending--;
       }
-      entry.lockedUntil = null;
-      var cutoff = now.minus(props.window());
-      while (!entry.failures.isEmpty() && !entry.failures.peekFirst().isAfter(cutoff)) {
-        entry.failures.removeFirst();
-      }
+      prune(entry, now, props);
       entry.failures.addLast(now);
       if (entry.failures.size() >= limit) {
         entry.failures.clear();
@@ -115,8 +132,33 @@ class LoginThrottle {
       }
     }
 
-    synchronized void reset(String key) {
-      entries.remove(key);
+    synchronized void release(String key) {
+      var entry = entries.get(key);
+      if (entry != null && entry.pending > 0) {
+        entry.pending--;
+      }
+    }
+
+    synchronized void clear(String key) {
+      var entry = entries.get(key);
+      if (entry == null) {
+        return;
+      }
+      entry.failures.clear();
+      entry.lockedUntil = null;
+      if (entry.pending > 0) {
+        entry.pending--;
+      }
+      if (entry.pending == 0) {
+        entries.remove(key);
+      }
+    }
+
+    private static void prune(Entry entry, Instant now, LoginThrottleProperties props) {
+      var cutoff = now.minus(props.window());
+      while (!entry.failures.isEmpty() && !entry.failures.peekFirst().isAfter(cutoff)) {
+        entry.failures.removeFirst();
+      }
     }
   }
 }

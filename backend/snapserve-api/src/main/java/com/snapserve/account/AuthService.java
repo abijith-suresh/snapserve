@@ -7,6 +7,7 @@ import com.snapserve.shared.security.SecurityConfig;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -97,13 +98,19 @@ public class AuthService {
   @Transactional
   public Session login(String email, String password, ClientInfo client) {
     var key = AccountService.normalizeEmail(email);
-    throttle.check(key, client.ipAddress());
-    var standing = accounts.authenticate(email, password);
+    throttle.acquire(key, client.ipAddress());
+    Optional<AccountService.Standing> standing;
+    try {
+      standing = accounts.authenticate(email, password);
+    } catch (RuntimeException e) {
+      throttle.release(key, client.ipAddress());
+      throw e;
+    }
     if (standing.isEmpty()) {
       throttle.recordFailure(key, client.ipAddress());
       throw new ApiException(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS);
     }
-    throttle.recordSuccess(key);
+    throttle.recordSuccess(key, client.ipAddress());
     if (standing.get().suspended()) {
       throw new ApiException(HttpStatus.FORBIDDEN, SUSPENDED);
     }
