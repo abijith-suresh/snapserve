@@ -25,11 +25,12 @@ boundaries inside that application:
 | --- | --- |
 | `shared` | Security, CORS, API errors, OpenAPI and cross-cutting concerns |
 | `account` | Sign-up, login, sessions (access + refresh tokens), customer profiles, first-admin bootstrap |
-| `provider` | Professional profile, offerings, availability |
+| `catalog` | Service categories and cities (reference data) |
+| `provider` | Professional profile, onboarding, offerings, availability |
 | `booking` | Request, accept, decline, cancel, and complete flows |
 | `review` | Reviews attached to completed bookings |
 
-`shared`, `account` and the start of `provider` exist so far; the other modules are planned
+`shared`, `account`, `catalog` and `provider` (profile, onboarding and offerings) exist so far; the other modules are planned
 packages under `backend/snapserve-api/src/main/java/com/snapserve`. Modules expose use cases to each other through
 application services rather than reaching into another module's repositories or persistence models.
 
@@ -47,18 +48,28 @@ historical appointments; email notifications come later, after the booking domai
 
 Base path `/api/v1`; identifiers are UUIDs; timestamps are ISO-8601 UTC; errors use Spring's
 `application/problem+json` shape including the request path. These endpoints are the contract
-target for the next slices; auth and `/me` are built.
+target for the next slices; rows marked built exist.
 
 | Area | Endpoints | Access |
 | --- | --- | --- |
 | Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` | Public (built) |
 | Account | `GET /me` | Authenticated (built) |
-| Professionals | `GET /professionals`, `GET /professionals/{id}` | Public |
-| Offerings | `POST /professionals/me/offerings`, `PATCH /professionals/me/offerings/{id}` | Provider |
-| Availability | `GET/PUT /professionals/me/availability` | Provider |
+| Catalog | `GET /categories`, `GET /cities` | Public (built) |
+| Pro profile | `GET/PUT /providers/me/profile` | Provider (built) |
+| Offerings | `GET/POST /providers/me/offerings`, `PATCH /providers/me/offerings/{id}` | Provider (built) |
+| Professionals | `GET /providers`, `GET /providers/{id}` | Public |
+| Availability | `GET/PUT /providers/me/availability` | Provider |
 | Bookings | `POST /bookings`, `GET /bookings`, `GET /bookings/{id}` | Authenticated |
 | Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | Role-dependent |
-| Reviews | `POST /bookings/{id}/review`, `GET /professionals/{id}/reviews` | Role-dependent/public |
+| Reviews | `POST /bookings/{id}/review`, `GET /providers/{id}/reviews` | Role-dependent/public |
+
+A pro's onboarding is complete once the profile (name, headline, bio, phone, at least one city)
+and at least one active offering are in place. It is recorded once in
+`provider_profiles.onboarding_completed_at` and never undone; a pro whose offerings are all paused
+is simply not publicly visible. Offerings are `FIXED` (price and duration) or `HOURLY` (rate and
+minimum duration), with durations in 30-minute steps, positive INR amounts, a title unique per pro
+ignoring case, and an active category. Only the owning pro can change an offering; another pro gets
+403.
 
 ### Sessions
 
