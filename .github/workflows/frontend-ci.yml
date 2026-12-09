@@ -1,13 +1,13 @@
 name: Frontend CI
 
 on:
+  push:
+    branches: [main]
   pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend-ci.yml'
 
 jobs:
   lint:
+    name: Frontend lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -19,6 +19,7 @@ jobs:
         working-directory: frontend
 
   type-check:
+    name: Frontend type-check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,6 +31,7 @@ jobs:
         working-directory: frontend
 
   build:
+    name: Frontend build
     runs-on: ubuntu-latest
     needs: [lint, type-check]
     steps:

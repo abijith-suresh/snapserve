@@ -111,50 +111,50 @@ function Navbar() {
   const [open, setOpen] = useState<boolean>(false)
   return (
     <nav
-      className="bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-slate-100"
+      className="sticky top-0 z-50 border-slate-100 border-b bg-white/80 backdrop-blur-md"
       style={{ fontFamily: "'Manrope', sans-serif" }}
     >
-      <div className="max-w-7xl mx-auto px-6 flex items-center justify-between h-16">
-        <Link to="/" className="text-xl font-extrabold text-slate-900">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
+        <Link to="/" className="font-extrabold text-slate-900 text-xl">
           Snap<span className="text-emerald-600">Serve</span>
         </Link>
-        <div className="hidden md:flex items-center gap-8">
+        <div className="hidden items-center gap-8 md:flex">
           <Link
             to="/specialists"
-            className="text-slate-500 text-sm font-medium hover:text-slate-900 transition-colors"
+            className="font-medium text-slate-500 text-sm transition-colors hover:text-slate-900"
           >
             Browse Services
           </Link>
           <Link
             to="/login"
-            className="text-slate-500 text-sm font-medium hover:text-slate-900 transition-colors"
+            className="font-medium text-slate-500 text-sm transition-colors hover:text-slate-900"
           >
             Login
           </Link>
           <Link
             to="/signup"
-            className="bg-emerald-600 text-white text-sm font-semibold rounded-full px-5 py-2 hover:bg-emerald-700 transition-colors"
+            className="rounded-full bg-emerald-600 px-5 py-2 font-semibold text-sm text-white transition-colors hover:bg-emerald-700"
           >
             Get Started
           </Link>
         </div>
         <button className="md:hidden" onClick={() => setOpen(!open)} aria-label="Toggle menu">
           {open ? (
-            <X className="w-5 h-5 text-slate-900" />
+            <X className="h-5 w-5 text-slate-900" />
           ) : (
-            <Menu className="w-5 h-5 text-slate-900" />
+            <Menu className="h-5 w-5 text-slate-900" />
           )}
         </button>
       </div>
       {open && (
-        <div className="md:hidden border-t border-slate-100 bg-white px-6 py-4 flex flex-col gap-4">
-          <Link to="/specialists" className="text-slate-500 text-sm font-medium">
+        <div className="flex flex-col gap-4 border-slate-100 border-t bg-white px-6 py-4 md:hidden">
+          <Link to="/specialists" className="font-medium text-slate-500 text-sm">
             Browse Services
           </Link>
-          <Link to="/login" className="text-slate-500 text-sm font-medium">
+          <Link to="/login" className="font-medium text-slate-500 text-sm">
             Login
           </Link>
-          <Link to="/signup" className="text-sm font-semibold text-emerald-600">
+          <Link to="/signup" className="font-semibold text-emerald-600 text-sm">
             Get Started
           </Link>
         </div>
@@ -165,21 +165,21 @@ function Navbar() {
 
 function HeroSection() {
   return (
-    <section className="py-16 md:py-24 min-h-[85vh] flex items-center">
-      <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+    <section className="flex min-h-[85vh] items-center py-16 md:py-24">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-16 px-6 lg:grid-cols-2">
         <div>
-          <span className="inline-flex items-center gap-2 bg-emerald-50 text-emerald-600 text-xs font-semibold rounded-full px-3 py-1 mb-6">
-            <CheckCircle className="w-3.5 h-3.5" />
+          <span className="mb-6 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-600 text-xs">
+            <CheckCircle className="h-3.5 w-3.5" />
             Trusted by 12,000+ homeowners
           </span>
           <h1
-            className="text-4xl md:text-5xl font-extrabold text-slate-900 leading-tight"
+            className="font-extrabold text-4xl text-slate-900 leading-tight md:text-5xl"
             style={{ fontFamily: "'Manrope', sans-serif" }}
           >
             Home services you can actually trust.
           </h1>
           <p
-            className="text-lg text-slate-500 mt-4 max-w-md"
+            className="mt-4 max-w-md text-lg text-slate-500"
             style={{ fontFamily: "'Manrope', sans-serif" }}
           >
             Connect with verified professionals for every home need. Book instantly, pay
@@ -188,13 +188,13 @@ function HeroSection() {
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
               to="/signup"
-              className="bg-emerald-600 text-white rounded-full px-8 py-3 text-sm font-semibold hover:bg-emerald-700 transition-colors"
+              className="rounded-full bg-emerald-600 px-8 py-3 font-semibold text-sm text-white transition-colors hover:bg-emerald-700"
             >
               Get Started
             </Link>
             <Link
               to="/specialists"
-              className="border border-slate-200 text-slate-700 rounded-full px-8 py-3 text-sm font-medium hover:bg-slate-50 transition-colors"
+              className="rounded-full border border-slate-200 px-8 py-3 font-medium text-slate-700 text-sm transition-colors hover:bg-slate-50"
             >
               Browse Services
             </Link>
@@ -202,25 +202,25 @@ function HeroSection() {
           <div className="mt-8 flex items-center gap-6">
             {['Verified Pros', 'Instant Booking', 'Satisfaction Guaranteed'].map((item) => (
               <span key={item} className="flex items-center gap-1.5 text-slate-500 text-sm">
-                <CheckCircle className="w-4 h-4 text-emerald-600" />
+                <CheckCircle className="h-4 w-4 text-emerald-600" />
                 {item}
               </span>
             ))}
           </div>
         </div>
-        <div className="bg-gradient-to-br from-emerald-50 to-teal-50 rounded-3xl p-6">
+        <div className="rounded-3xl bg-gradient-to-br from-emerald-50 to-teal-50 p-6">
           <div className="grid grid-cols-3 gap-3">
             {services.slice(0, 6).map((s) => (
               <div
                 key={s.label}
-                className="bg-white rounded-2xl shadow-sm p-4 flex flex-col items-center gap-2 border border-slate-100"
+                className="flex flex-col items-center gap-2 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
               >
                 <div
-                  className={`w-10 h-10 rounded-xl ${s.iconBg} flex items-center justify-center`}
+                  className={`h-10 w-10 rounded-xl ${s.iconBg} flex items-center justify-center`}
                 >
-                  <s.icon className="w-5 h-5" />
+                  <s.icon className="h-5 w-5" />
                 </div>
-                <span className="text-slate-700 text-xs font-medium">{s.label}</span>
+                <span className="font-medium text-slate-700 text-xs">{s.label}</span>
               </div>
             ))}
           </div>
@@ -232,25 +232,25 @@ function HeroSection() {
 
 function ServicesSection() {
   return (
-    <section className="py-20 bg-slate-50">
-      <div className="max-w-7xl mx-auto px-6">
+    <section className="bg-slate-50 py-20">
+      <div className="mx-auto max-w-7xl px-6">
         <h2
-          className="text-2xl font-bold text-slate-900"
+          className="font-bold text-2xl text-slate-900"
           style={{ fontFamily: "'Manrope', sans-serif" }}
         >
           Our Services
         </h2>
-        <p className="text-slate-500 mt-1 mb-8">Find an expert for every home need.</p>
+        <p className="mt-1 mb-8 text-slate-500">Find an expert for every home need.</p>
         <div className="flex gap-4 overflow-x-auto pb-4 [&::-webkit-scrollbar]:hidden">
           {services.map((s) => (
             <div
               key={s.label}
-              className="min-w-[180px] bg-white rounded-2xl border border-slate-100 shadow-sm p-6 flex flex-col items-center gap-3 hover:shadow-md hover:border-emerald-200 transition-all shrink-0 cursor-pointer"
+              className="flex min-w-[180px] shrink-0 cursor-pointer flex-col items-center gap-3 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm transition-all hover:border-emerald-200 hover:shadow-md"
             >
               <div className={`rounded-xl p-3 ${s.iconBg}`}>
-                <s.icon className="w-6 h-6" />
+                <s.icon className="h-6 w-6" />
               </div>
-              <span className="text-slate-700 text-sm font-medium">{s.label}</span>
+              <span className="font-medium text-slate-700 text-sm">{s.label}</span>
             </div>
           ))}
         </div>
@@ -276,24 +276,24 @@ function WhySection() {
   ]
   return (
     <section className="py-20">
-      <div className="max-w-7xl mx-auto px-6">
+      <div className="mx-auto max-w-7xl px-6">
         <h2
-          className="text-2xl font-bold text-slate-900 mb-12 text-center"
+          className="mb-12 text-center font-bold text-2xl text-slate-900"
           style={{ fontFamily: "'Manrope', sans-serif" }}
         >
           Why SnapServe
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-3">
           {reasons.map((r) => (
             <div key={r.title}>
-              <CheckCircle className="w-8 h-8 text-emerald-600 mb-4" />
+              <CheckCircle className="mb-4 h-8 w-8 text-emerald-600" />
               <h3
-                className="text-lg font-bold text-slate-900"
+                className="font-bold text-lg text-slate-900"
                 style={{ fontFamily: "'Manrope', sans-serif" }}
               >
                 {r.title}
               </h3>
-              <p className="text-slate-500 text-sm mt-2 leading-relaxed">{r.desc}</p>
+              <p className="mt-2 text-slate-500 text-sm leading-relaxed">{r.desc}</p>
             </div>
           ))}
         </div>
@@ -304,17 +304,17 @@ function WhySection() {
 
 function StatsSection() {
   return (
-    <section className="border-y border-slate-100 py-16">
-      <div className="max-w-7xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-8">
+    <section className="border-slate-100 border-y py-16">
+      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 px-6 md:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="text-center">
             <p
-              className="text-4xl font-extrabold text-emerald-600"
+              className="font-extrabold text-4xl text-emerald-600"
               style={{ fontFamily: "'Manrope', sans-serif" }}
             >
               {s.value}
             </p>
-            <p className="text-slate-500 text-sm mt-1">{s.label}</p>
+            <p className="mt-1 text-slate-500 text-sm">{s.label}</p>
           </div>
         ))}
       </div>
@@ -324,31 +324,31 @@ function StatsSection() {
 
 function HowItWorksSection() {
   return (
-    <section className="py-20 bg-slate-50">
-      <div className="max-w-7xl mx-auto px-6">
+    <section className="bg-slate-50 py-20">
+      <div className="mx-auto max-w-7xl px-6">
         <h2
-          className="text-2xl font-bold text-slate-900 mb-16 text-center"
+          className="mb-16 text-center font-bold text-2xl text-slate-900"
           style={{ fontFamily: "'Manrope', sans-serif" }}
         >
           How It Works
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
+        <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
           {steps.map((step) => (
             <div key={step.number} className="relative text-center">
               <span
-                className="text-[6rem] font-extrabold text-emerald-50 leading-none absolute top-0 left-1/2 -translate-x-1/2 select-none pointer-events-none"
+                className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 select-none font-extrabold text-[6rem] text-emerald-50 leading-none"
                 style={{ fontFamily: "'Manrope', sans-serif" }}
               >
                 {step.number}
               </span>
               <div className="relative pt-16">
                 <h3
-                  className="text-xl font-bold text-slate-900"
+                  className="font-bold text-slate-900 text-xl"
                   style={{ fontFamily: "'Manrope', sans-serif" }}
                 >
                   {step.title}
                 </h3>
-                <p className="text-slate-500 text-sm mt-2 leading-relaxed">{step.description}</p>
+                <p className="mt-2 text-slate-500 text-sm leading-relaxed">{step.description}</p>
               </div>
             </div>
           ))}
@@ -361,35 +361,35 @@ function HowItWorksSection() {
 function SpecialistsSection() {
   return (
     <section className="py-20">
-      <div className="max-w-7xl mx-auto px-6">
+      <div className="mx-auto max-w-7xl px-6">
         <h2
-          className="text-2xl font-bold text-slate-900 mb-12 text-center"
+          className="mb-12 text-center font-bold text-2xl text-slate-900"
           style={{ fontFamily: "'Manrope', sans-serif" }}
         >
           Top Specialists
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {specialists.map((sp) => (
             <div
               key={sp.name}
-              className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6"
+              className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm"
             >
-              <div className="w-14 h-14 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white font-bold text-lg flex items-center justify-center mb-4">
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 font-bold text-lg text-white">
                 {sp.initials}
               </div>
               <h3 className="font-bold text-slate-900">{sp.name}</h3>
               <p className="text-slate-500 text-sm">{sp.title}</p>
-              <div className="flex items-center gap-0.5 mt-3">
+              <div className="mt-3 flex items-center gap-0.5">
                 {[1, 2, 3, 4, 5].map((i) => (
-                  <Star key={i} className="w-4 h-4 fill-yellow-400 text-yellow-400" />
+                  <Star key={i} className="h-4 w-4 fill-yellow-400 text-yellow-400" />
                 ))}
-                <span className="text-slate-500 text-sm ml-1.5">
+                <span className="ml-1.5 text-slate-500 text-sm">
                   {sp.rating} ({sp.reviews})
                 </span>
               </div>
               <Link
                 to="/signup"
-                className="mt-4 block text-center border border-emerald-600 text-emerald-600 rounded-xl py-2 w-full text-sm font-semibold hover:bg-emerald-50 transition-colors"
+                className="mt-4 block w-full rounded-xl border border-emerald-600 py-2 text-center font-semibold text-emerald-600 text-sm transition-colors hover:bg-emerald-50"
               >
                 Book Now
               </Link>
@@ -403,26 +403,26 @@ function SpecialistsSection() {
 
 function TestimonialsSection() {
   return (
-    <section className="py-20 bg-slate-50">
-      <div className="max-w-7xl mx-auto px-6">
+    <section className="bg-slate-50 py-20">
+      <div className="mx-auto max-w-7xl px-6">
         <h2
-          className="text-2xl font-bold text-slate-900 mb-12 text-center"
+          className="mb-12 text-center font-bold text-2xl text-slate-900"
           style={{ fontFamily: "'Manrope', sans-serif" }}
         >
           What Our Customers Say
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {testimonials.map((t) => (
             <div
               key={t.author}
-              className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6"
+              className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm"
             >
-              <div className="flex items-center gap-0.5 mb-4">
+              <div className="mb-4 flex items-center gap-0.5">
                 {[1, 2, 3, 4, 5].map((i) => (
-                  <Star key={i} className="w-4 h-4 fill-yellow-400 text-yellow-400" />
+                  <Star key={i} className="h-4 w-4 fill-yellow-400 text-yellow-400" />
                 ))}
               </div>
-              <p className="text-slate-600 text-sm italic leading-relaxed mb-4">"{t.quote}"</p>
+              <p className="mb-4 text-slate-600 text-sm italic leading-relaxed">"{t.quote}"</p>
               <p className="font-semibold text-slate-900 text-sm">{t.author}</p>
               <p className="text-slate-400 text-xs">{t.role}</p>
             </div>
@@ -436,31 +436,31 @@ function TestimonialsSection() {
 function HomeFooter() {
   return (
     <footer className="bg-slate-900 py-12" style={{ fontFamily: "'Manrope', sans-serif" }}>
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-          <Link to="/" className="text-white font-extrabold text-xl">
+      <div className="mx-auto max-w-7xl px-6">
+        <div className="flex flex-col items-center justify-between gap-6 md:flex-row">
+          <Link to="/" className="font-extrabold text-white text-xl">
             SnapServe
           </Link>
           <div className="flex items-center gap-8">
             <Link
               to="/specialists"
-              className="text-slate-300 text-sm hover:text-white transition-colors"
+              className="text-slate-300 text-sm transition-colors hover:text-white"
             >
               Browse Services
             </Link>
-            <Link to="/login" className="text-slate-300 text-sm hover:text-white transition-colors">
+            <Link to="/login" className="text-slate-300 text-sm transition-colors hover:text-white">
               Login
             </Link>
             <Link
               to="/signup"
-              className="text-slate-300 text-sm hover:text-white transition-colors"
+              className="text-slate-300 text-sm transition-colors hover:text-white"
             >
               Sign Up
             </Link>
           </div>
         </div>
-        <div className="mt-8 pt-8 border-t border-slate-800">
-          <p className="text-slate-500 text-xs text-center">
+        <div className="mt-8 border-slate-800 border-t pt-8">
+          <p className="text-center text-slate-500 text-xs">
             &copy; 2024 SnapServe. All rights reserved.
           </p>
         </div>

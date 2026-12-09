@@ -10,7 +10,7 @@ so the code can be split later only if there is a real need.
 
 ## Stack
 
-- Java 25, Spring Boot 4.1.1, Spring MVC, Spring Security JWT
+- Java 25, Spring Boot 4.2.0, Spring MVC, Spring Security JWT
 - PostgreSQL with Flyway migrations and Spring Data JPA
 - React, TypeScript, Vite, Bun, Tailwind CSS
 - Docker Compose for local PostgreSQL and the API

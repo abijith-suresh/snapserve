@@ -10,9 +10,9 @@ export default function SpecialistProfile() {
     <div>
       <Link
         to="/specialists"
-        className="inline-flex items-center text-sm text-slate-600 hover:text-slate-900 mb-4"
+        className="mb-4 inline-flex items-center text-slate-600 text-sm hover:text-slate-900"
       >
-        <ArrowLeft className="h-4 w-4 mr-1" />
+        <ArrowLeft className="mr-1 h-4 w-4" />
         Back to Browse
       </Link>
 
