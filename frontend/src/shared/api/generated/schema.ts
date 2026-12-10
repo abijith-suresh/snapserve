@@ -78,6 +78,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in account's bookings, latest start first
+         * @description A customer's own requests, or a pro's bookings.
+         */
+        get: operations["listMyBookings"];
+        put?: never;
+        /**
+         * Ask a pro for a time slot
+         * @description Customers only. The booking starts REQUESTED and keeps a copy of the service, the price and the address. The start is checked again while the pro is locked, so one slot can never be booked twice.
+         */
+        post: operations["requestBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bookings/{bookingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the signed-in account's bookings */
+        get: operations["getBooking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -123,6 +164,26 @@ export interface paths {
         get: operations["getMe"];
         /** Replace the signed-in account's name and phone */
         put: operations["updateMe"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in customer's saved service address
+         * @description Customers only. Saved when they book with saveAddress set; every field is unset until then. Bookings keep their own copy, so changing it never changes a booking.
+         */
+        get: operations["getMyAddress"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -410,6 +471,85 @@ export interface components {
             /** @enum {string} */
             tokenType: "Bearer";
         };
+        BookedCategory: {
+            /** @example Cleaning */
+            name: string;
+            /** @example cleaning */
+            slug: string;
+        };
+        /** @description The service as it was when booked */
+        BookedService: {
+            category: components["schemas"]["BookedCategory"];
+            /** @example INR */
+            currency: string;
+            /**
+             * Format: uuid
+             * @description The live service, which may have changed since
+             */
+            offeringId: string;
+            /** @enum {string} */
+            pricingType: "FIXED" | "HOURLY";
+            /** @example Deep clean a kitchen */
+            title: string;
+            /**
+             * @description Fixed price, or hourly rate for HOURLY
+             * @example 350
+             */
+            unitPrice: number;
+        };
+        /** @description A booking. The service, price and address are as they were when it was made; later edits to the pro's service or the customer's profile don't change them. */
+        Booking: {
+            address: components["schemas"]["ServiceAddress"];
+            /** Format: date-time */
+            createdAt: string;
+            customer: components["schemas"]["BookingCustomer"];
+            /**
+             * Format: int32
+             * @example 120
+             */
+            durationMinutes: number;
+            /** Format: uuid */
+            id: string;
+            /** @description The customer's note to the pro */
+            note?: string;
+            price: components["schemas"]["BookingPrice"];
+            pro: components["schemas"]["BookingPro"];
+            /** Format: date-time */
+            scheduledEnd: string;
+            /** Format: date-time */
+            scheduledStart: string;
+            service: components["schemas"]["BookedService"];
+            /** @enum {string} */
+            status: "REQUESTED" | "CONFIRMED" | "DECLINED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
+            /**
+             * @description IANA zone to show times in
+             * @example Asia/Kolkata
+             */
+            timeZone: string;
+        };
+        BookingCustomer: {
+            displayName: string;
+            /** Format: uuid */
+            id: string;
+        };
+        BookingPrice: {
+            /**
+             * @description The fixed price, or the hourly rate times the hours booked
+             * @example 700
+             */
+            amount: number;
+            /** @example INR */
+            currency: string;
+            /** @description True for hourly work: the final bill depends on the time taken */
+            estimate: boolean;
+        };
+        BookingPro: {
+            displayName: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Where the photo loads from; unset means show initials */
+            photoUrl?: string;
+        };
         /** @description A service category */
         Category: {
             /** @example Leaks, taps, drains, fittings */
@@ -441,6 +581,45 @@ export interface components {
             slug: string;
             /** @example Karnataka */
             state?: string;
+        };
+        /** @description A booking request. The start must be one of the pro's free slots for this length (GET /api/v1/providers/{providerId}/slots). */
+        CreateBookingRequest: {
+            /** @example Flat 4B, Lake View Apartments */
+            addressLine1: string;
+            /** @example Near the metro station */
+            addressLine2?: string;
+            /**
+             * @description One of the cities the pro works in, by name
+             * @example Kochi
+             */
+            city: string;
+            /**
+             * Format: int32
+             * @description How long to book. Required for HOURLY: at least the service's minimum, in 30-minute steps up to 720. Optional for FIXED, and must match its length.
+             * @example 120
+             */
+            durationMinutes?: number;
+            /** @description Anything the pro should know */
+            note?: string;
+            /**
+             * Format: uuid
+             * @description One of the pro's active services
+             */
+            offeringId: string;
+            /**
+             * @description 6-digit PIN code
+             * @example 682001
+             */
+            postalCode: string;
+            /** Format: uuid */
+            providerId: string;
+            /** @description Also save this address on the profile for next time */
+            saveAddress?: boolean;
+            /**
+             * Format: date-time
+             * @description A free slot's start, in UTC
+             */
+            start: string;
         };
         /** @description A new service. FIXED needs durationMinutes; HOURLY needs minimumDurationMinutes. Durations are 30-minute steps from 30 to 720. Amounts are INR, with two decimals. */
         CreateOfferingRequest: {
@@ -526,6 +705,32 @@ export interface components {
             hasActiveOffering: boolean;
             /** @description Name, headline, bio, phone and at least one city are set */
             profileComplete: boolean;
+        };
+        PageResponseBooking: {
+            /** @description This page's items */
+            items: components["schemas"]["Booking"][];
+            /**
+             * Format: int32
+             * @description Page number, from 0
+             * @example 0
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description Page size asked for
+             * @example 12
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description Items across every page
+             */
+            totalItems: number;
+            /**
+             * Format: int32
+             * @description Number of pages
+             */
+            totalPages: number;
         };
         PageResponseProviderCard: {
             /** @description This page's items */
@@ -807,6 +1012,23 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        /** @description A customer's saved service address */
+        SavedAddress: {
+            /** @example Kochi */
+            city?: string;
+            /** @example Flat 4B, Lake View Apartments */
+            line1?: string;
+            line2?: string;
+            /** @example 682001 */
+            postalCode?: string;
+        };
+        /** @description Where the job is */
+        ServiceAddress: {
+            city: string;
+            line1: string;
+            line2?: string;
+            postalCode: string;
+        };
         SlotDay: {
             /**
              * Format: date
@@ -1087,6 +1309,176 @@ export interface operations {
             };
         };
     };
+    listMyBookings: {
+        parameters: {
+            query?: {
+                /** @description Page number, from 0 */
+                page?: number;
+                /** @description Page size, 1 to 50; default 10 */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of bookings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseBooking"];
+                };
+            };
+            /** @description A bad page or size; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The account is suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    requestBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBookingRequest"];
+            };
+        };
+        responses: {
+            /** @description The new booking request */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"];
+                };
+            };
+            /** @description Invalid input, a length that doesn't fit the service, or a city the pro doesn't work in; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not a customer, or a suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such pro or service, or the pro isn't listed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The time is no longer free (fieldErrors.start), the service is paused (fieldErrors.offeringId), or the pro takes no bookings */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    getBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The booking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The account is suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such booking, or the account is neither its customer nor its pro */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     listCategories: {
         parameters: {
             query?: never;
@@ -1194,6 +1586,44 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The account is suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    getMyAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved address */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAddress"];
                 };
             };
             /** @description Missing, invalid or expired access token */
