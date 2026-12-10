@@ -194,6 +194,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search listed pros
+         * @description Only pros who finished onboarding, have an active service and aren't suspended are listed. Filters combine.
+         */
+        get: operations["searchProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers/me/offerings": {
         parameters: {
             query?: never;
@@ -258,6 +278,63 @@ export interface paths {
         get: operations["getMyWorkingHours"];
         /** Replace the signed-in pro's whole week of working hours */
         put: operations["replaceMyWorkingHours"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A listed pro's public page */
+        get: operations["getProvider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{providerId}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A listed pro's reviews, newest first
+         * @description Hidden reviews are left out.
+         */
+        get: operations["listProviderReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/{providerId}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A listed pro's free start times over the next 30 days
+         * @description Starts are on 30-minute boundaries, at least 2 hours from now. The whole job fits in the pro's working hours and overlaps no requested or confirmed booking.
+         */
+        get: operations["listProviderSlots"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -450,6 +527,79 @@ export interface components {
             /** @description Name, headline, bio, phone and at least one city are set */
             profileComplete: boolean;
         };
+        PageResponseProviderCard: {
+            /** @description This page's items */
+            items: components["schemas"]["ProviderCard"][];
+            /**
+             * Format: int32
+             * @description Page number, from 0
+             * @example 0
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description Page size asked for
+             * @example 12
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description Items across every page
+             */
+            totalItems: number;
+            /**
+             * Format: int32
+             * @description Number of pages
+             */
+            totalPages: number;
+        };
+        PageResponseReview: {
+            /** @description This page's items */
+            items: components["schemas"]["Review"][];
+            /**
+             * Format: int32
+             * @description Page number, from 0
+             * @example 0
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description Page size asked for
+             * @example 12
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description Items across every page
+             */
+            totalItems: number;
+            /**
+             * Format: int32
+             * @description Number of pages
+             */
+            totalPages: number;
+        };
+        /** @description A listed pro, as a search result */
+        ProviderCard: {
+            /** @description Categories of the pro's active services, in display order */
+            categories: components["schemas"]["Category"][];
+            /** @description Cities served, in display order */
+            cities: components["schemas"]["City"][];
+            /** @example Ravi Kumar */
+            displayName: string;
+            /** @example Licensed plumber for leaks */
+            headline: string;
+            /** Format: uuid */
+            id: string;
+            /** @description Where the photo loads from; unset means show initials */
+            photoUrl?: string;
+            rating: components["schemas"]["Rating"];
+            startingPrice: components["schemas"]["StartingPrice"];
+            /** @description Marked Verified by an admin */
+            verified: boolean;
+            /** Format: int32 */
+            yearsExperience?: number;
+        };
         /** @description The signed-in pro's own profile */
         ProviderProfile: {
             /** @description Unset until onboarding */
@@ -498,6 +648,112 @@ export interface components {
              */
             yearsExperience?: number;
         };
+        ProviderSlots: {
+            /** @description False when the pro has set no working hours */
+            bookable: boolean;
+            /** @description Days with at least one free start, in order */
+            days: components["schemas"]["SlotDay"][];
+            /**
+             * Format: int32
+             * @example 60
+             */
+            durationMinutes: number;
+            /**
+             * @description IANA zone the dates are in
+             * @example Asia/Kolkata
+             */
+            timeZone: string;
+        };
+        /** @description One of a pro's active services */
+        PublicOffering: {
+            category: components["schemas"]["Category"];
+            /** @example INR */
+            currency: string;
+            description?: string;
+            /**
+             * Format: int32
+             * @description Set for FIXED
+             * @example 60
+             */
+            durationMinutes?: number;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description Set for HOURLY
+             * @example 120
+             */
+            minimumDurationMinutes?: number;
+            /**
+             * @description Fixed price, or hourly rate for HOURLY
+             * @example 499
+             */
+            price: number;
+            /** @enum {string} */
+            pricingType: "FIXED" | "HOURLY";
+            /** @example Fix a leaking tap */
+            title: string;
+        };
+        /** @description A listed pro's public page */
+        PublicProvider: {
+            bio: string;
+            /** @description Whether the pro has working hours, so slots can be offered */
+            bookable: boolean;
+            /** @description Cities served, in display order */
+            cities: components["schemas"]["City"][];
+            /** @example Ravi Kumar */
+            displayName: string;
+            headline: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the pro joined
+             */
+            memberSince: string;
+            /** @description Active services, in the order the pro added them */
+            offerings: components["schemas"]["PublicOffering"][];
+            /** @description Where the photo loads from; unset means show initials */
+            photoUrl?: string;
+            rating: components["schemas"]["RatingSummary"];
+            /**
+             * @description IANA zone to show times in
+             * @example Asia/Kolkata
+             */
+            timeZone: string;
+            /** @description Marked Verified by an admin */
+            verified: boolean;
+            /** Format: int32 */
+            yearsExperience?: number;
+        };
+        /** @description Average of the pro's visible reviews */
+        Rating: {
+            /**
+             * @description 1 to 5, two decimals; unset with no reviews
+             * @example 4.75
+             */
+            average?: number;
+            /**
+             * Format: int64
+             * @example 12
+             */
+            count: number;
+        };
+        /** @description Visible reviews: the average and the spread */
+        RatingSummary: {
+            /**
+             * @description 1 to 5, two decimals; unset with no reviews
+             * @example 4.75
+             */
+            average?: number;
+            /**
+             * Format: int64
+             * @example 12
+             */
+            count: number;
+            /** @description From 5 stars down to 1 */
+            distribution: components["schemas"]["StarCount"][];
+        };
         /** @description Sign up as a customer or a pro */
         RegisterRequest: {
             /** @example Asha Rao */
@@ -517,6 +773,61 @@ export interface components {
              * @enum {string}
              */
             role: "CUSTOMER" | "PROVIDER";
+        };
+        /** @description A customer's review of a completed job */
+        Review: {
+            /**
+             * @description First name and initial
+             * @example Asha R.
+             */
+            authorName: string;
+            comment?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @example 5
+             */
+            rating: number;
+            /** @description The pro's public reply, if any */
+            reply?: components["schemas"]["ReviewReply"];
+        };
+        ReviewReply: {
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SlotDay: {
+            /**
+             * Format: date
+             * @description Local date in timeZone
+             */
+            date: string;
+            /** @description Start times, in UTC */
+            starts: string[];
+        };
+        StarCount: {
+            /**
+             * Format: int64
+             * @example 9
+             */
+            count: number;
+            /**
+             * Format: int32
+             * @example 5
+             */
+            stars: number;
+        };
+        /** @description The pro's lowest active price, within the searched category if there is one: a fixed price, or an hourly rate */
+        StartingPrice: {
+            /** @example 499 */
+            amount: number;
+            /** @example INR */
+            currency: string;
+            /** @enum {string} */
+            pricingType: "FIXED" | "HOURLY";
         };
         /** @description The name and phone on the signed-in account, replaced as a whole */
         UpdateMeRequest: {
@@ -1088,6 +1399,54 @@ export interface operations {
             };
         };
     };
+    searchProviders: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Category slug
+                 * @example plumbing
+                 */
+                category?: string;
+                /**
+                 * @description City slug
+                 * @example kochi
+                 */
+                city?: string;
+                /** @description Keywords. Every word must appear in the pro's name, headline or a service title */
+                q?: string;
+                /** @description Default RECOMMENDED */
+                sort?: "RECOMMENDED" | "RATING" | "REVIEWS" | "PRICE_LOW" | "PRICE_HIGH";
+                /** @description Page number, from 0 */
+                page?: number;
+                /** @description Page size, 1 to 48; default 12 */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of pros */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseProviderCard"];
+                };
+            };
+            /** @description An unknown category or city, over-long keywords, or a bad page; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     listMyOfferings: {
         parameters: {
             query?: never;
@@ -1435,6 +1794,128 @@ export interface operations {
             };
             /** @description Another save changed the hours at the same moment */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    getProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pro */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicProvider"];
+                };
+            };
+            /** @description No such pro, or the pro isn't listed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    listProviderReviews: {
+        parameters: {
+            query?: {
+                /** @description Page number, from 0 */
+                page?: number;
+                /** @description Page size, 1 to 20; default 5 */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reviews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseReview"];
+                };
+            };
+            /** @description A bad page or size; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such pro, or the pro isn't listed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    listProviderSlots: {
+        parameters: {
+            query: {
+                /**
+                 * @description How long the job takes, in minutes
+                 * @example 60
+                 */
+                durationMinutes: number;
+            };
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Free start times, by day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderSlots"];
+                };
+            };
+            /** @description A duration that isn't a 30-minute step up to 12 hours; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such pro, or the pro isn't listed */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
