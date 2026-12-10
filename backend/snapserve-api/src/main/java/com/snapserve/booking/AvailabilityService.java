@@ -68,7 +68,7 @@ public class AvailabilityService {
     var zone = workingHours.zone();
     var hours = workingHours.hours(providerId);
     if (hours.isEmpty()) {
-      return new Availability(zone, durationMinutes, false, List.of());
+      return new Availability(zone, durationMinutes, false, 0, List.of());
     }
     var now = clock.instant();
     var busy =
@@ -81,6 +81,7 @@ public class AvailabilityService {
         zone,
         durationMinutes,
         true,
+        SlotFinder.longestStretchMinutes(hours),
         byDay.entrySet().stream().map(e -> new Day(e.getKey(), e.getValue())).toList());
   }
 
@@ -107,9 +108,15 @@ public class AvailabilityService {
 
   /**
    * Free start times grouped by local date; only dates with at least one slot are listed. {@code
-   * bookable} is false when the pro has no working hours at all.
+   * bookable} is false when the pro has no working hours at all. {@code longestStretchMinutes} lets
+   * callers tell "booked up" from "no stretch of working hours is long enough".
    */
-  public record Availability(ZoneId zone, int durationMinutes, boolean bookable, List<Day> days) {}
+  public record Availability(
+      ZoneId zone,
+      int durationMinutes,
+      boolean bookable,
+      int longestStretchMinutes,
+      List<Day> days) {}
 
   public record Day(LocalDate date, List<Instant> starts) {}
 }

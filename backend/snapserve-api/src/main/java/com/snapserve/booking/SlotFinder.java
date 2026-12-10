@@ -102,6 +102,18 @@ public final class SlotFinder {
         && free(start, end, busy.stream().sorted(Comparator.comparing(Busy::start)).toList());
   }
 
+  /**
+   * The longest unbroken run of working time on any weekday, in minutes, with touching ranges
+   * joined. A job longer than this never fits, however empty the diary.
+   */
+  public static int longestStretchMinutes(List<Range> hours) {
+    return stretchesByDay(hours).stream()
+        .flatMap(List::stream)
+        .mapToInt(stretch -> stretch.end() - stretch.start())
+        .max()
+        .orElse(0);
+  }
+
   /** The instant for a wall-clock time, or null when the zone skips or repeats it. */
   private static Instant instant(LocalDateTime time, ZoneId zone) {
     var offsets = zone.getRules().getValidOffsets(time);

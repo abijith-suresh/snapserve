@@ -75,6 +75,13 @@ class ProviderSlotsController {
           boolean bookable,
       @Schema(
               requiredMode = RequiredMode.REQUIRED,
+              description =
+                  "The longest unbroken run of working hours on any day, in minutes; a longer job"
+                      + " never fits",
+              example = "480")
+          int longestStretchMinutes,
+      @Schema(
+              requiredMode = RequiredMode.REQUIRED,
               description = "Days with at least one free start, in order")
           List<SlotDay> days) {
 
@@ -83,6 +90,7 @@ class ProviderSlotsController {
           availability.zone().getId(),
           availability.durationMinutes(),
           availability.bookable(),
+          availability.longestStretchMinutes(),
           availability.days().stream().map(d -> new SlotDay(d.date(), d.starts())).toList());
     }
   }
