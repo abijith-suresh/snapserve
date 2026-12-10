@@ -3,10 +3,13 @@ package com.snapserve.account;
 import com.snapserve.media.MediaService;
 import com.snapserve.shared.exception.ApiException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -114,6 +117,13 @@ public class AccountService {
   @Transactional(readOnly = true)
   public Optional<Standing> find(UUID id) {
     return accounts.findById(id).map(AccountService::standing);
+  }
+
+  /** Display names by account id, in one query; unknown ids are left out. */
+  @Transactional(readOnly = true)
+  public Map<UUID, String> displayNames(Collection<UUID> ids) {
+    return accounts.findAllById(new HashSet<>(ids)).stream()
+        .collect(Collectors.toMap(Account::id, Account::displayName));
   }
 
   /** The name and phone shown on a profile; empty when there is no such account. */

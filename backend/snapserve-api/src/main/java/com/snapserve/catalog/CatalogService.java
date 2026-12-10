@@ -39,6 +39,16 @@ public class CatalogService {
         .toList();
   }
 
+  /** The active category with this slug; empty when there is none. */
+  public Optional<CategorySummary> activeCategoryBySlug(String slug) {
+    return categories.findBySlugAndActiveTrue(slug).map(Category::toSummary);
+  }
+
+  /** The active city with this slug; empty when there is none. */
+  public Optional<CitySummary> activeCityBySlug(String slug) {
+    return cities.findBySlugAndActiveTrue(slug).map(City::toSummary);
+  }
+
   /** The category, active or not; empty when there is no such category. */
   public Optional<CategorySummary> category(UUID id) {
     return categories.findById(id).map(Category::toSummary);
@@ -49,6 +59,14 @@ public class CatalogService {
     return categories.findAllById(new HashSet<>(ids)).stream()
         .map(Category::toSummary)
         .collect(Collectors.toMap(CategorySummary::id, Function.identity()));
+  }
+
+  /** Categories by id, active or not, in display order; unknown ids are left out. */
+  public List<CategorySummary> categoriesInOrder(Collection<UUID> ids) {
+    return categories.findAllById(new HashSet<>(ids)).stream()
+        .sorted(Comparator.comparingInt(Category::sortOrder).thenComparing(Category::name))
+        .map(Category::toSummary)
+        .toList();
   }
 
   /** True when every id names an active city. */
