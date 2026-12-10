@@ -1,6 +1,5 @@
 package com.snapserve.account.web;
 
-import com.snapserve.account.AuthProperties;
 import com.snapserve.account.AuthService;
 import com.snapserve.shared.web.ApiProblem;
 import io.swagger.v3.oas.annotations.Operation;
@@ -12,32 +11,28 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import java.time.Duration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.util.WebUtils;
 
 @RestController
 @RequestMapping(path = "/api/v1/auth", produces = MediaType.APPLICATION_JSON_VALUE)
 @Tag(name = "Auth", description = "Sign up, log in, refresh and log out")
 class AuthController {
 
-  private static final String SET_COOKIE_DESCRIPTION =
-      "The rotating refresh token: httpOnly, Secure, SameSite=Strict, Path=/api/v1/auth";
+  private static final String SET_COOKIE_DESCRIPTION = RefreshCookies.SET_COOKIE_DESCRIPTION;
 
   private final AuthService auth;
-  private final AuthProperties properties;
+  private final RefreshCookies cookies;
 
-  AuthController(AuthService auth, AuthProperties properties) {
+  AuthController(AuthService auth, RefreshCookies cookies) {
     this.auth = auth;
-    this.properties = properties;
+    this.cookies = cookies;
   }
 
   @PostMapping("/register")
@@ -145,7 +140,7 @@ class AuthController {
       return withRefreshCookie(ResponseEntity.ok(), session);
     } catch (AuthService.SessionEndedException e) {
       // The cookie can never work again; clear it alongside the 401 problem.
-      response.addHeader(HttpHeaders.SET_COOKIE, clearedCookie().toString());
+      response.addHeader(HttpHeaders.SET_COOKIE, cookies.cleared().toString());
       throw e;
     }
   }
@@ -162,36 +157,17 @@ class AuthController {
   ResponseEntity<Void> logout(HttpServletRequest request) {
     auth.logout(refreshCookie(request));
     return ResponseEntity.noContent()
-        .header(HttpHeaders.SET_COOKIE, clearedCookie().toString())
+        .header(HttpHeaders.SET_COOKIE, cookies.cleared().toString())
         .build();
   }
 
   private ResponseEntity<AuthResponse> withRefreshCookie(
       ResponseEntity.BodyBuilder builder, AuthService.Session session) {
-    return builder
-        .header(
-            HttpHeaders.SET_COOKIE,
-            cookie(session.refreshToken(), session.refreshTokenTtl()).toString())
-        .body(AuthResponse.from(session));
-  }
-
-  private ResponseCookie clearedCookie() {
-    return cookie("", Duration.ZERO);
-  }
-
-  private ResponseCookie cookie(String value, Duration maxAge) {
-    return ResponseCookie.from(properties.refreshCookieName(), value)
-        .httpOnly(true)
-        .secure(properties.refreshCookieSecure())
-        .sameSite("Strict")
-        .path(AuthProperties.REFRESH_COOKIE_PATH)
-        .maxAge(maxAge)
-        .build();
+    return cookies.respond(builder, session);
   }
 
   private String refreshCookie(HttpServletRequest request) {
-    var cookie = WebUtils.getCookie(request, properties.refreshCookieName());
-    return cookie == null ? null : cookie.getValue();
+    return cookies.read(request);
   }
 
   private static AuthService.ClientInfo client(HttpServletRequest request) {

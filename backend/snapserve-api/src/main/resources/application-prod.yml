@@ -10,3 +10,8 @@ logging:
   structured:
     format:
       console: ecs
+
+# Compose mounts the media_data volume here (the Dockerfile creates it owned by the app user).
+app:
+  media:
+    storage-path: ${MEDIA_STORAGE_PATH:/var/lib/snapserve/media}

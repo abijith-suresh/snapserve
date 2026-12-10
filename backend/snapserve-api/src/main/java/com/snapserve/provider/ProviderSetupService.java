@@ -109,6 +109,7 @@ public class ProviderSetupService {
     return new ProfileView(
         profile.getId(),
         contact.displayName(),
+        contact.photoMediaId(),
         profile.headline(),
         profile.bio(),
         contact.phone(),
@@ -136,6 +137,7 @@ public class ProviderSetupService {
   public record ProfileView(
       UUID id,
       String displayName,
+      UUID photoMediaId,
       String headline,
       String bio,
       String phone,

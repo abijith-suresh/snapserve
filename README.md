@@ -24,13 +24,14 @@ boundaries inside that application:
 | Module | Responsibility |
 | --- | --- |
 | `shared` | Security, CORS, API errors, OpenAPI and cross-cutting concerns |
-| `account` | Sign-up, login, sessions (access + refresh tokens), customer profiles, first-admin bootstrap |
+| `account` | Sign-up, login, sessions (access + refresh tokens), account settings (name, phone, photo, password), customer profiles, first-admin bootstrap |
+| `media` | Stored images (profile photos): content-type sniffing, the 5 MB limit, and the file-system storage behind a `MediaStorage` interface |
 | `catalog` | Service categories and cities (reference data) |
 | `provider` | Professional profile, onboarding, offerings, availability |
 | `booking` | Request, accept, decline, cancel, and complete flows |
 | `review` | Reviews attached to completed bookings |
 
-`shared`, `account`, `catalog` and `provider` (profile, onboarding and offerings) exist so far; the other modules are planned
+`shared`, `account`, `media`, `catalog` and `provider` (profile, onboarding and offerings) exist so far; the other modules are planned
 packages under `backend/snapserve-api/src/main/java/com/snapserve`. Modules expose use cases to each other through
 application services rather than reaching into another module's repositories or persistence models.
 
@@ -53,7 +54,8 @@ target for the next slices; rows marked built exist.
 | Area | Endpoints | Access |
 | --- | --- | --- |
 | Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` | Public (built) |
-| Account | `GET /me` | Authenticated (built) |
+| Account | `GET/PUT /me`, `PUT/DELETE /me/photo`, `POST /me/password` | Authenticated (built) |
+| Media | `GET /media/{id}` | Public (built) |
 | Catalog | `GET /categories`, `GET /cities` | Public (built) |
 | Pro profile | `GET/PUT /providers/me/profile` | Provider (built) |
 | Offerings | `GET/POST /providers/me/offerings`, `PATCH /providers/me/offerings/{id}` | Provider (built) |
@@ -97,6 +99,22 @@ Each session records the client IP. By default the API takes it from the TCP con
 (`server.forward-headers-strategy: framework`), because in production the API belongs behind the
 Compose nginx, which overwrites them with what it saw. `docker-compose.yml` therefore never
 publishes the API's port: only nginx (`WEB_PORT`) and the Mailpit inbox are reachable from the host.
+
+Changing the password (`POST /me/password`) needs the current one and ends every session of the
+account, then starts a fresh one for the device that asked, so that device stays signed in. The
+access token doesn't say which session it came from, so "every other device" is done as "every
+device, then this one again". Other devices can no longer refresh; their access tokens lapse
+within the 15 minute TTL. A wrong current password counts toward the same login throttle below.
+
+### Photos
+
+`PUT /me/photo` takes a multipart `file`: a JPEG, PNG or WebP of at most 5 MB. The type is read
+from the file's first bytes, never its name or declared type; anything else is a 400 problem, and
+over 5 MB a 413. Replacing or removing a photo deletes the old row and file. Files live in
+`MEDIA_STORAGE_PATH` (`./data/media` by default; the `media_data` volume at
+`/var/lib/snapserve/media` under Compose); `GET /media/{id}` is public so a
+plain `<img>` can load it, and is cached for a year because a replaced photo gets a new id.
+nginx's `client_max_body_size 6m` leaves headroom over the 5 MB limit.
 
 Failed logins are throttled in memory per account and per client IP (5 and 20 failures per 15
 minutes by default, then a 15 minute lockout that refuses even the right password with a 429 and

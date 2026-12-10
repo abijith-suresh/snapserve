@@ -8,7 +8,7 @@ server {
   index index.html;
   server_tokens off;
 
-  # Photo uploads (planned) are capped at 5 MB; leave headroom for multipart overhead.
+  # Photo uploads are capped at 5 MB; leave headroom for multipart overhead.
   client_max_body_size 6m;
 
   gzip on;

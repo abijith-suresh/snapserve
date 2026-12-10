@@ -1,6 +1,7 @@
 package com.snapserve.provider.web;
 
 import com.snapserve.catalog.web.CityResponse;
+import com.snapserve.media.MediaService;
 import com.snapserve.provider.ProviderSetupService.OnboardingStatus;
 import com.snapserve.provider.ProviderSetupService.ProfileView;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,6 +13,8 @@ import java.util.UUID;
 public record ProviderProfileResponse(
     @Schema(requiredMode = RequiredMode.REQUIRED, description = "The pro's account id") UUID id,
     @Schema(requiredMode = RequiredMode.REQUIRED, example = "Ravi Kumar") String displayName,
+    @Schema(description = "Where the profile photo loads from; unset means show initials")
+        String photoUrl,
     @Schema(description = "Unset until onboarding") String headline,
     @Schema(description = "Unset until onboarding") String bio,
     @Schema(description = "Unset until onboarding", example = "+91 98765 43210") String phone,
@@ -28,6 +31,7 @@ public record ProviderProfileResponse(
     return new ProviderProfileResponse(
         view.id(),
         view.displayName(),
+        MediaService.urlFor(view.photoMediaId()),
         view.headline(),
         view.bio(),
         view.phone(),

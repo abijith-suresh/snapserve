@@ -7,7 +7,9 @@ import com.snapserve.shared.security.SecurityConfig;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -115,6 +117,44 @@ public class AuthService {
       throw new ApiException(HttpStatus.FORBIDDEN, SUSPENDED);
     }
     return startSession(standing.get().account(), client);
+  }
+
+  /**
+   * Changes the password and ends every session of the account, this device's included, then starts
+   * a fresh one here so the person who just proved their password stays signed in. The access token
+   * does not say which session it belongs to, so "everyone but this device" is done as "everyone,
+   * then this device again". Other devices' access tokens stay valid until they expire (at most the
+   * access-token TTL) but can no longer be refreshed.
+   *
+   * <p>A wrong current password counts against the same throttle as a failed login, so a stolen
+   * access token cannot be used to guess the password.
+   *
+   * @throws ApiException 400 with a field error on {@code currentPassword} when it is wrong; 429
+   *     while throttled
+   */
+  @Transactional
+  public Session changePassword(
+      UUID accountId, String currentPassword, String newPassword, ClientInfo client) {
+    var standing = accounts.find(accountId).orElseThrow(SessionEndedException::new);
+    var key = AccountService.normalizeEmail(standing.account().email());
+    throttle.acquire(key, client.ipAddress());
+    boolean changed;
+    try {
+      changed = accounts.changePassword(accountId, currentPassword, newPassword);
+    } catch (RuntimeException e) {
+      throttle.release(key, client.ipAddress());
+      throw e;
+    }
+    if (!changed) {
+      throttle.recordFailure(key, client.ipAddress());
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST,
+          "Request validation failed",
+          Map.of("currentPassword", "That isn’t your current password"));
+    }
+    throttle.recordSuccess(key, client.ipAddress());
+    families.revokeAllLive(accountId, clock.instant(), RevocationReason.PASSWORD_CHANGED);
+    return startSession(standing.account(), client);
   }
 
   /**

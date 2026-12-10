@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.InvalidFormatException;
@@ -77,6 +78,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         .getFieldErrors()
         .forEach(error -> fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage()));
     problem.setProperty("fieldErrors", fieldErrors);
+    return handleExceptionInternal(exception, problem, headers, status, request);
+  }
+
+  /** An upload past the multipart cap, which sits just above the 5 MB the services enforce. */
+  @Override
+  protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+      MaxUploadSizeExceededException exception,
+      HttpHeaders headers,
+      HttpStatusCode status,
+      WebRequest request) {
+    var message = "The file must be 5 MB or smaller";
+    var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE, message);
+    problem.setProperty("fieldErrors", Map.of("file", message));
     return handleExceptionInternal(exception, problem, headers, status, request);
   }
 

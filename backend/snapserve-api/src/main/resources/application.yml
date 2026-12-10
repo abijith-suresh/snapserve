@@ -5,6 +5,11 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/snapserve}
     username: ${DATABASE_USERNAME:snapserve}
     password: ${DATABASE_PASSWORD}
+  servlet:
+    multipart:
+      # The service enforces 5 MB with a clear message; these only cap what is buffered at all.
+      max-file-size: 6MB
+      max-request-size: 7MB
   jpa:
     open-in-view: false
     hibernate:
@@ -38,6 +43,9 @@ app:
       window: 15m
       lockout: 15m
       max-tracked-keys: 10000
+  media:
+    # Compose mounts the media_data volume here.
+    storage-path: ${MEDIA_STORAGE_PATH:./data/media}
   # First admin, created at startup only while no admin exists. Leave ADMIN_EMAIL unset to skip.
   admin:
     email: ${ADMIN_EMAIL:}
