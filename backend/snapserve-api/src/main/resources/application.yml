@@ -9,7 +9,7 @@ spring:
     multipart:
       # The service enforces 5 MB with a clear message; these only cap what is buffered at all.
       max-file-size: 6MB
-      max-request-size: 7MB
+      max-request-size: 8MB
   jpa:
     open-in-view: false
     hibernate:

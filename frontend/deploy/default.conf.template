@@ -8,8 +8,9 @@ server {
   index index.html;
   server_tokens off;
 
-  # Photo uploads are capped at 5 MB; leave headroom for multipart overhead.
-  client_max_body_size 6m;
+  # Photo uploads are capped at 5 MB; leave headroom so the API,
+  # not nginx, answers an oversized photo with problem+json.
+  client_max_body_size 7m;
 
   gzip on;
   gzip_vary on;

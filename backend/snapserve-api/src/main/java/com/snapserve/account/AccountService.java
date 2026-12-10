@@ -156,7 +156,7 @@ public class AccountService {
    */
   @Transactional
   public Contact replacePhoto(UUID id, byte[] content) {
-    var account = load(id);
+    var account = loadForUpdate(id);
     var previous = account.photoMediaId();
     account.changePhoto(media.storeImage(id, content));
     // Flushes the account's new photo before the old row goes: the FK would otherwise null it.
@@ -170,7 +170,7 @@ public class AccountService {
   /** Removes the account's photo and its file; initials show again. Idempotent. */
   @Transactional
   public Contact removePhoto(UUID id) {
-    var account = load(id);
+    var account = loadForUpdate(id);
     var previous = account.photoMediaId();
     if (previous != null) {
       account.changePhoto(null);
@@ -204,6 +204,12 @@ public class AccountService {
     }
     account.changePasswordHash(passwordEncoder.encode(newPassword));
     return true;
+  }
+
+  private Account loadForUpdate(UUID id) {
+    return accounts
+        .findByIdForUpdate(id)
+        .orElseThrow(() -> new IllegalArgumentException("No account " + id));
   }
 
   private Account load(UUID id) {

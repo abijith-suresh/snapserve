@@ -13,13 +13,15 @@ public record UpdateMeRequest(
         @Size(max = 120, message = "Use at most 120 characters")
         String displayName,
     @Schema(
+            requiredMode = RequiredMode.REQUIRED,
+            nullable = true,
             description =
-                "Digits, spaces, brackets and dashes, with an optional leading +. Leave empty to"
-                    + " remove it (pros must keep one).",
+                "7 to 15 digits, with spaces, brackets and dashes and an optional leading +."
+                    + " Always sent; null or empty removes it (pros must keep one).",
             example = "+91 98765 43210",
             maxLength = 32)
         @Size(max = 32, message = "Use at most 32 characters")
         @Pattern(
-            regexp = "^$|^\\s*\\+?[0-9][0-9 ()-]{6,}[0-9]\\s*$",
+            regexp = "^$|^\\s*(?=(?:\\D*\\d){7,15}\\D*$)\\+?[0-9][0-9 ()-]*[0-9]\\s*$",
             message = "Enter a valid phone number, like +91 98765 43210")
         String phone) {}

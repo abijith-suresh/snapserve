@@ -2,6 +2,7 @@ package com.snapserve.account.web;
 
 import com.snapserve.account.AccountService;
 import com.snapserve.account.AuthService;
+import com.snapserve.media.MediaService;
 import com.snapserve.shared.exception.ApiException;
 import com.snapserve.shared.web.ApiProblem;
 import com.snapserve.shared.web.OpenApiConfig;
@@ -113,6 +114,8 @@ class MeController {
       @RequestPart("file") @Schema(type = "string", format = "binary") MultipartFile file) {
     var id = accountId(jwt);
     current(id);
+    // The declared size is checked first, so an oversized body is never read into memory.
+    MediaService.requireWithinLimit(file.getSize());
     byte[] content;
     try {
       content = file.getBytes();

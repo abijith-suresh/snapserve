@@ -73,6 +73,8 @@ class MediaController {
         .eTag(etag)
         .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
         .header("X-Content-Type-Options", "nosniff")
+        // Belt and braces: even if an image were opened as a page, nothing in it may run or load.
+        .header("Content-Security-Policy", "default-src 'none'; sandbox")
         .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().build().toString())
         .body(new FileSystemResource(file.path()));
   }

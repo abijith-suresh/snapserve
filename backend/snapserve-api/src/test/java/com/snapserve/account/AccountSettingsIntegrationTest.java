@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -18,11 +19,18 @@ import com.snapserve.support.PostgresTestConfig;
 import com.snapserve.support.TestAccounts;
 import com.snapserve.support.TestAccounts.SignedIn;
 import jakarta.servlet.http.Cookie;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,10 +56,13 @@ class AccountSettingsIntegrationTest {
   private static final String COOKIE = "snapserve_refresh";
   private static final Pattern COOKIE_VALUE = Pattern.compile(COOKIE + "=([^;]*)");
 
-  private static final byte[] PNG = bytes(0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3);
-  private static final byte[] JPEG = bytes(0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 'J', 'F', 'I', 'F');
-  private static final byte[] WEBP =
-      bytes('R', 'I', 'F', 'F', 4, 0, 0, 0, 'W', 'E', 'B', 'P', 'V', 'P', '8', ' ');
+  /** Real images: uploads are decoded, so signature bytes alone no longer pass. */
+  private static final byte[] PNG = render("png", BufferedImage.TYPE_INT_RGB);
+
+  private static final byte[] JPEG = render("jpg", BufferedImage.TYPE_INT_RGB);
+  private static final byte[] WEBP = resource("photo.webp");
+  private static final byte[] ALPHA_PNG = resource("alpha.png");
+  private static final byte[] GPS_JPEG = resource("gps-rotated.jpg");
 
   @Autowired MockMvc mockMvc;
   @Autowired JdbcTemplate jdbc;
@@ -86,6 +97,16 @@ class AccountSettingsIntegrationTest {
           .andExpect(
               jsonPath("$.fieldErrors.phone")
                   .value("Enter a valid phone number, like +91 98765 43210"));
+    }
+
+    @Test
+    void aPhoneNumberHasSevenToFifteenDigits() throws Exception {
+      var customer = TestAccounts.customer(mockMvc);
+
+      updateMe(customer, "Asha Rao", "123456").andExpect(status().isBadRequest());
+      updateMe(customer, "Asha Rao", "+91 98765 43210 12345").andExpect(status().isBadRequest());
+      updateMe(customer, "Asha Rao", "1234567").andExpect(status().isOk());
+      updateMe(customer, "Asha Rao", "+123456789012345").andExpect(status().isOk());
     }
 
     @Test
@@ -124,12 +145,13 @@ class AccountSettingsIntegrationTest {
       mockMvc
           .perform(get(photoUrl))
           .andExpect(status().isOk())
-          .andExpect(content().contentType("image/png"))
-          .andExpect(content().bytes(PNG))
+          .andExpect(content().contentType("image/jpeg"))
           .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+          .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"))
           .andExpect(
               header().string(HttpHeaders.CACHE_CONTROL, "max-age=31536000, public, immutable"))
           .andExpect(header().exists(HttpHeaders.ETAG));
+      mockMvc.perform(head(photoUrl)).andExpect(status().isOk());
       var etag =
           mockMvc.perform(get(photoUrl)).andReturn().getResponse().getHeader(HttpHeaders.ETAG);
       mockMvc
@@ -138,21 +160,57 @@ class AccountSettingsIntegrationTest {
     }
 
     @Test
-    void theTypeComesFromTheContentNotTheDeclaredNameOrType() throws Exception {
+    void theStoredTypeIsThatOfTheCleanCopyNotTheDeclaredNameOrType() throws Exception {
       var customer = TestAccounts.customer(mockMvc);
 
-      var jpeg =
-          multipart(HttpMethodPut(), "/api/v1/me/photo")
-              .file(new MockMultipartFile("file", "x.png", "image/png", JPEG))
-              .header(HttpHeaders.AUTHORIZATION, customer.bearer());
-      var photoUrl =
-          JsonPath.<String>read(
-              body(mockMvc.perform(jpeg).andExpect(status().isOk())), "$.photoUrl");
-      mockMvc.perform(get(photoUrl)).andExpect(content().contentType("image/jpeg"));
+      // JPEG content declared as a PNG; a WebP named .gif; a transparent PNG keeps its alpha.
+      var jpeg = photoUrlOf(upload(customer, "x.png", JPEG).andExpect(status().isOk()));
+      mockMvc.perform(get(jpeg)).andExpect(content().contentType("image/jpeg"));
 
-      upload(customer, "x.gif", WEBP).andExpect(status().isOk());
-      var webp = JsonPath.<String>read(body(me(customer)), "$.photoUrl");
-      mockMvc.perform(get(webp)).andExpect(content().contentType("image/webp"));
+      var webp = photoUrlOf(upload(customer, "x.gif", WEBP).andExpect(status().isOk()));
+      mockMvc.perform(get(webp)).andExpect(content().contentType("image/jpeg"));
+
+      var alpha = photoUrlOf(upload(customer, "a.jpg", ALPHA_PNG).andExpect(status().isOk()));
+      mockMvc.perform(get(alpha)).andExpect(content().contentType("image/png"));
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT content_type FROM media WHERE id = ?::uuid",
+                  String.class,
+                  alpha.substring(alpha.lastIndexOf('/') + 1)))
+          .isEqualTo("image/png");
+    }
+
+    @Test
+    void metadataIsStrippedAndThePhotoStaysUpright() throws Exception {
+      var customer = TestAccounts.customer(mockMvc);
+      // The fixture carries GPS coordinates, a camera make and an EXIF rotation of 90 degrees.
+      assertThat(new String(GPS_JPEG, StandardCharsets.ISO_8859_1)).contains("Exif", "SecretCam");
+
+      var url = photoUrlOf(upload(customer, "gps.jpg", GPS_JPEG).andExpect(status().isOk()));
+
+      var stored = mockMvc.perform(get(url)).andReturn().getResponse().getContentAsByteArray();
+      var text = new String(stored, StandardCharsets.ISO_8859_1);
+      assertThat(text).doesNotContain("Exif", "SecretCam", "GPS");
+      assertThat(stored).startsWith((byte) 0xFF, (byte) 0xD8);
+      var image = ImageIO.read(new ByteArrayInputStream(stored));
+      // 40x20 landscape with orientation 6 comes back 20x40, rotated into place.
+      assertThat(image.getWidth()).isEqualTo(20);
+      assertThat(image.getHeight()).isEqualTo(40);
+    }
+
+    @Test
+    void largeImagesAreScaledDownToAThousandPixels() throws Exception {
+      var customer = TestAccounts.customer(mockMvc);
+
+      var url =
+          photoUrlOf(upload(customer, "w.jpg", resource("wide.jpg")).andExpect(status().isOk()));
+
+      var image =
+          ImageIO.read(
+              new ByteArrayInputStream(
+                  mockMvc.perform(get(url)).andReturn().getResponse().getContentAsByteArray()));
+      assertThat(image.getWidth()).isEqualTo(1024);
+      assertThat(image.getHeight()).isEqualTo(512);
     }
 
     @Test
@@ -164,13 +222,37 @@ class AccountSettingsIntegrationTest {
           .andExpect(status().isBadRequest())
           .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
           .andExpect(jsonPath("$.fieldErrors.file").value("Upload a JPEG, PNG or WebP image"));
+      // Valid signatures with nothing decodable behind them, including a JPEG-signature polyglot.
+      var polyglot = concat(bytes(0xFF, 0xD8, 0xFF), "<html><script>alert(1)</script></html>");
+      upload(customer, "evil.jpg", polyglot).andExpect(status().isBadRequest());
+      upload(
+              customer,
+              "evil.png",
+              concat(bytes(0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A), "<html>"))
+          .andExpect(status().isBadRequest());
       // A RIFF file that is not WebP, and a truncated signature.
       upload(customer, "a.webp", bytes('R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E'))
           .andExpect(status().isBadRequest());
       upload(customer, "a.png", bytes(0x89, 'P', 'N')).andExpect(status().isBadRequest());
+      // A real image cut short.
+      upload(customer, "cut.jpg", Arrays.copyOf(JPEG, JPEG.length / 2))
+          .andExpect(status().isBadRequest());
       upload(customer, "empty.png", new byte[0]).andExpect(status().isBadRequest());
 
       me(customer).andExpect(jsonPath("$.photoUrl").value(nullValue()));
+      assertThat(count("media", customer)).isZero();
+    }
+
+    @Test
+    void anImageWithTooManyPixelsIsRefusedBeforeItIsDecoded() throws Exception {
+      var customer = TestAccounts.customer(mockMvc);
+
+      // 8000 x 6000 = 48 megapixels in about 46 KB: small to upload, huge to decode.
+      upload(customer, "bomb.png", resource("huge.png"))
+          .andExpect(status().isBadRequest())
+          .andExpect(
+              jsonPath("$.fieldErrors.file")
+                  .value("The image is too large. Use one under 40 megapixels."));
       assertThat(count("media", customer)).isZero();
     }
 
@@ -499,6 +581,36 @@ class AccountSettingsIntegrationTest {
         .andReturn()
         .getResponse()
         .getStatus();
+  }
+
+  private static byte[] render(String format, int type) {
+    var image = new BufferedImage(16, 16, type);
+    var graphics = image.createGraphics();
+    graphics.setColor(Color.ORANGE);
+    graphics.fillRect(0, 0, 16, 16);
+    graphics.dispose();
+    var out = new ByteArrayOutputStream();
+    try {
+      ImageIO.write(image, format, out);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    return out.toByteArray();
+  }
+
+  private static byte[] resource(String name) {
+    try (var in = AccountSettingsIntegrationTest.class.getResourceAsStream("/images/" + name)) {
+      return in.readAllBytes();
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  private static byte[] concat(byte[] head, String tail) {
+    var rest = tail.getBytes(StandardCharsets.UTF_8);
+    var all = Arrays.copyOf(head, head.length + rest.length);
+    System.arraycopy(rest, 0, all, head.length, rest.length);
+    return all;
   }
 
   private static byte[] bytes(int... values) {
