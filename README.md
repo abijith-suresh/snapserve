@@ -13,12 +13,12 @@ so the code can be split later only if there is a real need.
 - Java 25, Spring Boot 4.2.0, Spring MVC, Spring Security JWT
 - PostgreSQL with Flyway migrations and Spring Data JPA
 - React, TypeScript, Vite, Bun, Tailwind CSS
-- Docker Compose for local PostgreSQL and the API
+- Docker Compose (nginx, API, PostgreSQL, Mailpit) for one-command runs
 
 ## Architecture
 
-One deployable Spring Boot application backed by PostgreSQL; the React app calls it directly.
-Docker Compose supplies PostgreSQL and the API for local runs. Domain boundaries are Java package
+One deployable Spring Boot application backed by PostgreSQL; the React app calls it at `/api`.
+Docker Compose runs the whole stack on one origin (see Quick start). Domain boundaries are Java package
 boundaries inside that application:
 
 | Module | Responsibility |
@@ -95,9 +95,8 @@ never blocks a refresh or logout; the web app does not send one there.
 Each session records the client IP. By default the API takes it from the TCP connection and ignores
 `X-Forwarded-*`, which any client can forge. Only the `prod` profile trusts those headers
 (`server.forward-headers-strategy: framework`), because in production the API belongs behind the
-Compose nginx, which overwrites them with what it saw. That proxy is not in `docker-compose.yml`
-yet, which still publishes the API's port 8080 directly; until it lands, the IPs recorded in a
-prod-profile deployment can be spoofed.
+Compose nginx, which overwrites them with what it saw. `docker-compose.yml` therefore never
+publishes the API's port: only nginx (`WEB_PORT`) and the Mailpit inbox are reachable from the host.
 
 Failed logins are throttled in memory per account and per client IP (5 and 20 failures per 15
 minutes by default, then a 15 minute lockout that refuses even the right password with a 429 and
@@ -127,17 +126,33 @@ Only the customer can create a request. Only the selected professional can confi
 Cancellation rules and who may cancel at each state are encoded in the booking application service,
 not inferred by controllers.
 
-## Run locally
+## Quick start
 
 ```bash
 cp .env.example .env
-# Set POSTGRES_PASSWORD and JWT_SECRET in .env, and ADMIN_EMAIL/ADMIN_PASSWORD for an admin login.
+# Set POSTGRES_PASSWORD and JWT_SECRET in .env (and ADMIN_EMAIL/ADMIN_PASSWORD for an admin login).
 docker compose up --build
 ```
 
-The API is available at `http://localhost:8080`. Health is exposed at
-`http://localhost:8080/actuator/health`, and the OpenAPI UI is at
-`http://localhost:8080/swagger-ui.html`.
+- App: `http://localhost:8080` (change with `WEB_PORT`). nginx serves the web app and proxies
+  `/api` to the API, so the browser sees one origin and needs no CORS setup.
+- Mailpit inbox: `http://localhost:8025` (`MAILPIT_PORT`). Nothing sends email yet.
+- The API, PostgreSQL and Mailpit's SMTP port are internal to the Compose network. To reach the
+  database from the host, uncomment the `ports` entry on `db` in `docker-compose.yml`.
+- Data lives in the `postgres_data` and `media_data` volumes and survives `docker compose restart`
+  and `down`; `docker compose down -v` deletes it.
+
+Every variable is documented in `.env.example`.
+
+This stack speaks plain http. To add TLS, terminate it in front of nginx and make nginx pass that
+proxy's `X-Forwarded-Proto` to the API (see the comment in `frontend/deploy/default.conf.template`); until
+then the API sees every request as http.
+
+## Run for development
+
+Start only PostgreSQL (`docker compose up db`, after uncommenting its `ports`) and run the API
+with `./gradlew :backend:snapserve-api:bootRun`, with the `DATABASE_*` and `JWT_SECRET` values from
+`.env`. Swagger UI is then at `http://localhost:8080/swagger-ui.html`.
 
 Run the frontend separately during development:
 

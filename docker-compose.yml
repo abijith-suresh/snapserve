@@ -1,12 +1,72 @@
+# One origin: the browser talks to web (nginx), which serves the SPA and proxies /api to api.
+# Only web (WEB_PORT) and the Mailpit inbox (MAILPIT_PORT) are published. api must stay
+# unpublished: the prod profile trusts X-Forwarded-*, which only nginx may set.
+name: snapserve
+
 services:
-  postgres:
+  web:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - snapserve-network
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/snapserve-api/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      SERVER_PORT: 8080
+      SPRING_PROFILES_ACTIVE: prod
+      DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-snapserve}
+      DATABASE_USERNAME: ${POSTGRES_USER:-snapserve}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting SnapServe}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env before starting SnapServe}
+      # Same-origin requests pass CORS anyway; this only matters for direct cross-origin callers.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
+      JWT_ACCESS_TOKEN_TTL: ${JWT_ACCESS_TOKEN_TTL:-15m}
+      REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-14d}
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-true}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-SnapServe admin}
+    volumes:
+      - media_data:/var/lib/snapserve/media
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - snapserve-network
+
+  db:
     image: docker.io/library/postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-snapserve}
       POSTGRES_USER: ${POSTGRES_USER:-snapserve}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting SnapServe}
-    ports:
-      - "5432:5432"
+    # Not published. To reach it from the host (psql, an IDE), uncomment:
+    # ports:
+    #   - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -17,40 +77,23 @@ services:
     networks:
       - snapserve-network
 
-  snapserve-api:
-    build:
-      context: .
-      dockerfile: backend/snapserve-api/Dockerfile
-    environment:
-      SERVER_PORT: 8080
-      SPRING_PROFILES_ACTIVE: prod
-      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-snapserve}
-      DATABASE_USERNAME: ${POSTGRES_USER:-snapserve}
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting SnapServe}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env before starting SnapServe}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
-      JWT_ACCESS_TOKEN_TTL: ${JWT_ACCESS_TOKEN_TTL:-15m}
-      REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-14d}
-      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-true}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      ADMIN_NAME: ${ADMIN_NAME:-SnapServe admin}
+  mailpit:
+    image: docker.io/axllent/mailpit:v1.34.1
+    restart: unless-stopped
     ports:
-      - "8080:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy
+      - "${MAILPIT_PORT:-8025}:8025"
+    # SMTP (1025) is only reachable from other services as mailpit:1025; nothing sends mail yet.
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/actuator/health/readiness"]
+      test: ["CMD", "/mailpit", "readyz"]
       interval: 10s
       timeout: 5s
-      retries: 12
-      start_period: 20s
+      retries: 6
     networks:
       - snapserve-network
 
 volumes:
   postgres_data:
+  media_data:
 
 networks:
   snapserve-network:

@@ -1,0 +1,69 @@
+# SnapServe web: serves the built SPA and proxies /api to the API, so the browser sees one origin.
+
+server {
+  listen 8080;
+  server_name _;
+
+  root /usr/share/nginx/html;
+  index index.html;
+  server_tokens off;
+
+  # Photo uploads (planned) are capped at 5 MB; leave headroom for multipart overhead.
+  client_max_body_size 6m;
+
+  gzip on;
+  gzip_vary on;
+  gzip_min_length 1024;
+  gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+  # TLS: this nginx speaks plain http and sets X-Forwarded-Proto from its own connection. Behind a
+  # TLS-terminating proxy or load balancer in front, pass that proxy's X-Forwarded-Proto through
+  # instead of $scheme (map it from $http_x_forwarded_proto, trusting only that hop). Otherwise the
+  # API believes it is on http.
+  #
+  # The API trusts X-Forwarded-* (prod profile), so this proxy is the first hop and overwrites
+  # them with what it saw instead of appending to whatever the client sent.
+  # ^~ keeps the regex locations below (static file extensions) from ever shadowing /api paths.
+  # A variable proxy_pass makes nginx resolve `api` at request time, and `valid=10s` caches each
+  # answer for 10 seconds, so a recreated API container is picked up without restarting nginx. The resolver address comes from
+  # the image entrypoint (NGINX_ENTRYPOINT_LOCAL_RESOLVERS), so it is right on Docker and Podman
+  # alike. With no URI part the request path and query are passed through unchanged.
+  location ^~ /api/ {
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    set $api_upstream api:8080;
+    proxy_pass http://$api_upstream;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_http_version 1.1;
+    proxy_read_timeout 60s;
+  }
+
+  # Health, readiness and anything else Actuator serves stay on the internal network.
+  location ^~ /actuator {
+    return 404;
+  }
+
+  # Fingerprinted by Vite: safe to cache for a year.
+  location ^~ /assets/ {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    try_files $uri =404;
+  }
+
+  # Unhashed files in public/ (favicon, theme-init.js): revalidate on use.
+  location ~* \.(?:svg|ico|js|txt)$ {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Cache-Control "no-cache" always;
+    try_files $uri =404;
+  }
+
+  # Everything else is a client-side route: fall back to the shell, never cached.
+  location / {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Cache-Control "no-cache" always;
+    try_files $uri /index.html;
+  }
+}

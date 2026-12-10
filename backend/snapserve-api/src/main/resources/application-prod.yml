@@ -1,7 +1,7 @@
 # Trust boundary: this profile trusts X-Forwarded-For/-Proto, so the API must only be reachable
-# through a reverse proxy that overwrites those headers with what it saw (the planned Compose
-# nginx). Never expose the API port directly with this profile on, or clients can spoof the IP
-# recorded on their sessions. See README § Sessions.
+# through a reverse proxy that overwrites those headers with what it saw (the Compose nginx, which
+# is the only published service). Never expose the API port directly with this profile on, or
+# clients can spoof the IP recorded on their sessions. See README § Sessions.
 server:
   forward-headers-strategy: framework
 

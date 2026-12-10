@@ -44,3 +44,5 @@ jobs:
         working-directory: frontend
       - run: bun run build
         working-directory: frontend
+      - name: Build the web image
+        run: docker build --tag snapserve-web frontend

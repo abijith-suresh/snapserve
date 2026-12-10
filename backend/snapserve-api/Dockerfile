@@ -3,18 +3,23 @@ FROM docker.io/library/eclipse-temurin:25-jdk-alpine AS builder
 WORKDIR /workspace
 
 COPY gradle gradle
-COPY gradlew gradlew
-COPY settings.gradle.kts build.gradle.kts ./
-COPY backend/snapserve-api backend/snapserve-api
+COPY gradlew settings.gradle.kts build.gradle.kts ./
+COPY backend/snapserve-api/build.gradle.kts backend/snapserve-api/build.gradle.kts
 
+# Dependencies first (no sources yet): this layer is reused until a build script changes.
 RUN chmod +x gradlew \
-    && ./gradlew :backend:snapserve-api:bootJar --no-daemon
+    && ./gradlew :backend:snapserve-api:dependencies --no-daemon --quiet > /dev/null
+
+COPY backend/snapserve-api/src backend/snapserve-api/src
+RUN ./gradlew :backend:snapserve-api:bootJar --no-daemon
 
 FROM docker.io/library/eclipse-temurin:25-jre-alpine
 
-RUN apk add --no-cache wget \
-    && addgroup -S snapserve \
-    && adduser -S snapserve -G snapserve
+# Media directory: the media_data volume is mounted here and inherits this ownership.
+RUN addgroup -S snapserve \
+    && adduser -S snapserve -G snapserve \
+    && mkdir -p /var/lib/snapserve/media \
+    && chown snapserve:snapserve /var/lib/snapserve/media
 
 WORKDIR /app
 
