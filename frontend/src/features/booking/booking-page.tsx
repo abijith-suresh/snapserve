@@ -12,6 +12,7 @@ import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
+import { Perforation } from '@/components/ui/perforation'
 import { Skeleton } from '@/components/ui/skeleton'
 import { UserAvatar } from '@/components/user-avatar'
 import { categoryIcon } from '@/features/catalog/categories'
@@ -96,7 +97,7 @@ function Loaded({ booking }: { booking: Booking }) {
 
       <section
         aria-label="Booking details"
-        className="mt-8 overflow-hidden rounded-2xl border bg-card shadow-md"
+        className="relative mt-8 overflow-hidden rounded-2xl border bg-card shadow-md"
       >
         <div className="flex items-center gap-4 p-5 sm:p-6">
           <UserAvatar name={booking.pro.displayName} photoUrl={booking.pro.photoUrl} />
@@ -114,10 +115,7 @@ function Loaded({ booking }: { booking: Booking }) {
           </span>
         </div>
 
-        <div aria-hidden="true" className="relative h-0 border-t-2 border-dashed">
-          <span className="absolute -top-3 -left-3 size-6 rounded-full border-r bg-background" />
-          <span className="absolute -top-3 -right-3 size-6 rounded-full border-l bg-background" />
-        </div>
+        <Perforation />
 
         <dl className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
           <Detail icon={CalendarClock} term="When">
