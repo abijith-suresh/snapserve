@@ -80,11 +80,12 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
         What customers read about you, and where you work.
       </p>
 
-      <div className="mt-8">
-        <PhotoCard account={account} />
+      <div className="mt-8 grid gap-5">
+        <PhotoCard account={account} bare />
+        <Separator className="my-3" />
       </div>
 
-      <form noValidate onSubmit={handleSubmit(onSubmit)} className="mt-8 grid gap-5">
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="mt-5 grid gap-5">
         {formError ? <FormAlert>{formError}</FormAlert> : null}
         <BasicsFields
           idPrefix="profile"

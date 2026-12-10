@@ -72,7 +72,7 @@ export function PasswordCard() {
             id="account-new-password"
             label="New password"
             autoComplete="new-password"
-            hint="At least 10 characters."
+            hint={errors.newPassword ? undefined : 'At least 10 characters.'}
             error={errors.newPassword?.message}
             {...register('newPassword')}
           />

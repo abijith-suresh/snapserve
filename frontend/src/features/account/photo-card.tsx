@@ -20,7 +20,7 @@ function rejection(error: unknown, status: number): string {
 }
 
 /** The profile photo: upload, replace or remove. Initials show when there is none. */
-export function PhotoCard({ account }: { account: Account }) {
+export function PhotoCard({ account, bare = false }: { account: Account; bare?: boolean }) {
   const queryClient = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
   const errorId = useId()
@@ -78,67 +78,89 @@ export function PhotoCard({ account }: { account: Account }) {
     }
   }
 
+  const description =
+    account.role === 'PROVIDER'
+      ? 'Customers see it on your page and in search results.'
+      : 'It shows next to your name across SnapServe.'
+  const content = (
+    <div className="grid gap-4">
+      <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+        <UserAvatar name={account.displayName} photoUrl={account.photoUrl} size="xl" />
+        <div className="grid gap-3">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy !== null}
+              aria-describedby={error ? errorId : undefined}
+              onClick={() => input.current?.click()}
+            >
+              {busy === 'upload' ? (
+                <Loader2 aria-hidden="true" className="animate-spin" />
+              ) : (
+                <Camera aria-hidden="true" />
+              )}
+              {busy === 'upload' ? 'Uploading…' : account.photoUrl ? 'Change photo' : 'Add photo'}
+            </Button>
+            {account.photoUrl ? (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy !== null}
+                onClick={() => void onRemove()}
+              >
+                {busy === 'remove' ? (
+                  <Loader2 aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <Trash2 aria-hidden="true" />
+                )}
+                Remove
+              </Button>
+            ) : null}
+          </div>
+          <p className="text-muted-foreground text-sm">JPEG, PNG or WebP, up to 5 MB.</p>
+        </div>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        tabIndex={-1}
+        aria-label="Choose a photo"
+        aria-describedby={error ? errorId : undefined}
+        onChange={(event) => void onPick(event)}
+      />
+      {error ? (
+        <div role="alert">
+          <FieldError id={errorId}>{error}</FieldError>
+        </div>
+      ) : null}
+    </div>
+  )
+
+  if (bare) {
+    // On the pro profile the other fields sit directly on the page, not in cards.
+    return (
+      <section className="grid gap-4">
+        <div className="grid gap-1.5">
+          <h2 className="font-semibold text-lg leading-tight tracking-tight">Photo</h2>
+          <p className="text-muted-foreground text-sm">{description}</p>
+        </div>
+        {content}
+      </section>
+    )
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
           Photo
         </CardTitle>
-        <CardDescription>
-          {account.role === 'PROVIDER'
-            ? 'Customers see it on your page and in search results.'
-            : 'It shows next to your name across SnapServe.'}
-        </CardDescription>
+        <CardDescription>{description}</CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-4">
-        <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-          <UserAvatar name={account.displayName} photoUrl={account.photoUrl} size="xl" />
-          <div className="grid gap-3">
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy !== null}
-                onClick={() => input.current?.click()}
-              >
-                {busy === 'upload' ? (
-                  <Loader2 aria-hidden="true" className="animate-spin" />
-                ) : (
-                  <Camera aria-hidden="true" />
-                )}
-                {busy === 'upload' ? 'Uploading…' : account.photoUrl ? 'Change photo' : 'Add photo'}
-              </Button>
-              {account.photoUrl ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={busy !== null}
-                  onClick={() => void onRemove()}
-                >
-                  {busy === 'remove' ? (
-                    <Loader2 aria-hidden="true" className="animate-spin" />
-                  ) : (
-                    <Trash2 aria-hidden="true" />
-                  )}
-                  Remove
-                </Button>
-              ) : null}
-            </div>
-            <p className="text-muted-foreground text-sm">JPEG, PNG or WebP, up to 5 MB.</p>
-          </div>
-        </div>
-        <input
-          ref={input}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          className="sr-only"
-          tabIndex={-1}
-          aria-label="Choose a photo"
-          aria-describedby={error ? errorId : undefined}
-          onChange={(event) => void onPick(event)}
-        />
-        {error ? <FieldError id={errorId}>{error}</FieldError> : null}
-      </CardContent>
+      <CardContent>{content}</CardContent>
     </Card>
   )
 }

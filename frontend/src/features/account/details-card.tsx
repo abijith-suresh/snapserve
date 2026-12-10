@@ -35,7 +35,7 @@ export function DetailsCard({ account }: { account: Account }) {
     try {
       const { data, error } = await updateMe({
         displayName: values.displayName.trim(),
-        phone: values.phone.trim(),
+        phone: values.phone.trim() || null,
       })
       if (!data) {
         setFormError(applyProblem(error, DETAILS_FIELDS, setError))
@@ -82,15 +82,13 @@ export function DetailsCard({ account }: { account: Account }) {
             error={errors.phone?.message}
             {...register('phone')}
           />
-          <TextField
-            id="account-email"
-            label="Email"
-            type="email"
-            value={account.email}
-            readOnly
-            hint="This is how you log in. It can’t be changed yet."
-            className="[&_input]:bg-muted/50 [&_input]:text-muted-foreground"
-          />
+          <div className="grid gap-1.5">
+            <p className="font-medium text-sm leading-none">Email</p>
+            <p className="break-all text-base">{account.email}</p>
+            <p className="text-muted-foreground text-sm">
+              This is how you log in. It can’t be changed yet.
+            </p>
+          </div>
           <div className="flex">
             <Button
               type="submit"

@@ -470,7 +470,7 @@ export interface components {
             /** @example Licensed plumber for leaks, fittings and bathroom repairs */
             headline: string;
             /**
-             * @description Digits, spaces, brackets and dashes, with an optional leading +
+             * @description 7 to 15 digits, with spaces, brackets and dashes and an optional leading +
              * @example +91 98765 43210
              */
             phone: string;
@@ -505,10 +505,10 @@ export interface components {
             /** @example Asha Rao */
             displayName: string;
             /**
-             * @description Digits, spaces, brackets and dashes, with an optional leading +. Leave empty to remove it (pros must keep one).
+             * @description 7 to 15 digits, with spaces, brackets and dashes and an optional leading +. Always sent; null or empty removes it (pros must keep one).
              * @example +91 98765 43210
              */
-            phone?: string;
+            phone: string | null;
         };
         /** @description Changes to a service; omitted fields stay as they are. Switching pricingType drops the old type's duration, so send the new one's. An empty description clears it. Set active to false to pause the service and true to resume it. */
         UpdateOfferingRequest: {

@@ -107,6 +107,41 @@ describe('account page', () => {
       expect(phone).toHaveAccessibleDescription('Enter a phone number')
     })
 
+    it('rejects a phone number outside 7 to 15 digits and sends null when cleared', async () => {
+      const bodies: unknown[] = []
+      server.use(
+        http.put('*/api/v1/me', async ({ request }) => {
+          bodies.push(await request.json())
+          return HttpResponse.json(account({ phone: undefined }))
+        })
+      )
+      signedIn({ phone: '+91 98765 43210' })
+      const { user } = renderApp('/account')
+
+      const phone = await screen.findByLabelText('Phone')
+      await user.clear(phone)
+      await user.type(phone, '+91 98765 43210 12345')
+      await user.click(screen.getByRole('button', { name: 'Save details' }))
+      expect(phone).toHaveAccessibleDescription(/valid phone number/)
+      await user.clear(phone)
+      await user.type(phone, '123456')
+      await user.click(screen.getByRole('button', { name: 'Save details' }))
+      expect(phone).toHaveAccessibleDescription(/valid phone number/)
+
+      await user.clear(phone)
+      await user.click(screen.getByRole('button', { name: 'Save details' }))
+      expect(await screen.findByText('Details saved')).toBeInTheDocument()
+      expect(bodies).toEqual([{ displayName: 'Asha Rao', phone: null }])
+    })
+
+    it('shows the email as plain text, not a field', async () => {
+      signedIn()
+      renderApp('/account')
+
+      expect(await screen.findByText('asha@example.com')).toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Email' })).not.toBeInTheDocument()
+    })
+
     it('shows the API’s field errors', async () => {
       server.use(
         http.put('*/api/v1/me', () => problem(400, 'Request validation failed', { phone: 'Nope' }))
@@ -175,7 +210,12 @@ describe('account page', () => {
       // user-event would drop the file for not matching the input's accept list.
       picker.removeAttribute('accept')
       await user.upload(picker, image('notes.gif', 'image/gif'))
-      expect(await screen.findByText('Choose a JPEG, PNG or WebP image')).toBeInTheDocument()
+      const message = await screen.findByText('Choose a JPEG, PNG or WebP image')
+      // Announced when it appears, and tied to the button that caused it.
+      expect(message.closest('[role="alert"]')).not.toBeNull()
+      expect(screen.getByRole('button', { name: 'Add photo' })).toHaveAccessibleDescription(
+        'Choose a JPEG, PNG or WebP image'
+      )
 
       await user.upload(picker, image('huge.png', 'image/png', 5 * 1024 * 1024 + 1))
       expect(await screen.findByText('The image must be 5 MB or smaller')).toBeInTheDocument()
@@ -271,6 +311,10 @@ describe('account page', () => {
         'The two passwords don’t match'
       )
       expect(calls).toBe(0)
+      // The "at least 10 characters" hint steps aside while the error says the same thing.
+      expect(screen.getByLabelText('New password')).not.toHaveAccessibleDescription(
+        /At least 10 characters\./
+      )
     })
 
     it('puts a wrong current password on its field', async () => {
