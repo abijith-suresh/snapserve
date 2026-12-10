@@ -12,6 +12,9 @@
     "description" : "Sign up, log in, refresh and log out",
     "name" : "Auth"
   }, {
+    "description" : "Uploaded images",
+    "name" : "Media"
+  }, {
     "description" : "The signed-in account",
     "name" : "Account"
   }, {
@@ -300,6 +303,325 @@
         } ],
         "summary" : "The signed-in account",
         "tags" : [ "Account" ]
+      },
+      "put" : {
+        "operationId" : "updateMe",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateMeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Account"
+                }
+              }
+            },
+            "description" : "The updated account"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Invalid input; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Replace the signed-in account's name and phone",
+        "tags" : [ "Account" ]
+      }
+    },
+    "/api/v1/me/password" : {
+      "post" : {
+        "description" : "Needs the current password. Every session of the account ends, then this device gets a fresh one, so the person stays signed in here. Other devices can no longer refresh; their access tokens lapse within minutes.",
+        "operationId" : "changeMyPassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthResponse"
+                }
+              }
+            },
+            "description" : "Password changed; the new session for this device",
+            "headers" : {
+              "Set-Cookie" : {
+                "description" : "The rotating refresh token: httpOnly, Secure, SameSite=Strict, Path=/api/v1/auth",
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Wrong current password (fieldErrors.currentPassword), or an invalid new one"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Too many wrong current passwords; try again after Retry-After",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Seconds until another attempt is allowed",
+                "schema" : {
+                  "type" : "integer"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Change the password and sign out every other session",
+        "tags" : [ "Account" ]
+      }
+    },
+    "/api/v1/me/photo" : {
+      "delete" : {
+        "description" : "Idempotent.",
+        "operationId" : "removeMyPhoto",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Account"
+                }
+              }
+            },
+            "description" : "The updated account"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Remove the profile photo; initials show again",
+        "tags" : [ "Account" ]
+      },
+      "put" : {
+        "description" : "A JPEG, PNG or WebP of at most 5 MB. The type is read from the file's content, not its name or declared type.",
+        "operationId" : "uploadMyPhoto",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "file" : {
+                    "type" : "string",
+                    "format" : "binary"
+                  }
+                },
+                "required" : [ "file" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Account"
+                }
+              }
+            },
+            "description" : "The updated account"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not a JPEG, PNG or WebP image, or no file; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          },
+          "413" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Larger than 5 MB"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Set the profile photo, replacing and deleting the previous one",
+        "tags" : [ "Account" ]
+      }
+    },
+    "/api/v1/media/{mediaId}" : {
+      "get" : {
+        "description" : "Cacheable for a year: a file never changes under its id.",
+        "operationId" : "getMedia",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "mediaId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/*" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            },
+            "description" : "The image"
+          },
+          "304" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            },
+            "description" : "Unchanged since the ETag you sent"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such file"
+          }
+        },
+        "summary" : "An uploaded image",
+        "tags" : [ "Media" ]
       }
     },
     "/api/v1/providers/me/offerings" : {
@@ -633,6 +955,16 @@
             "type" : "string",
             "format" : "uuid"
           },
+          "phone" : {
+            "type" : "string",
+            "description" : "Unset until the person adds one",
+            "example" : "+91 98765 43210"
+          },
+          "photoUrl" : {
+            "type" : "string",
+            "description" : "Where the profile photo loads from; unset means show initials",
+            "example" : "/api/v1/media/0d5c6a52-6a0e-4f0b-9d62-6a1f4a1b2c3d"
+          },
           "role" : {
             "type" : "string",
             "enum" : [ "CUSTOMER", "PROVIDER", "ADMIN" ]
@@ -728,6 +1060,25 @@
           }
         },
         "required" : [ "id", "name", "slug" ]
+      },
+      "ChangePasswordRequest" : {
+        "type" : "object",
+        "description" : "The current password and the one to replace it with",
+        "properties" : {
+          "currentPassword" : {
+            "type" : "string",
+            "format" : "password",
+            "minLength" : 1
+          },
+          "newPassword" : {
+            "type" : "string",
+            "format" : "password",
+            "description" : "At least 10 characters and at most 72 bytes",
+            "maxLength" : 2147483647,
+            "minLength" : 10
+          }
+        },
+        "required" : [ "currentPassword", "newPassword" ]
       },
       "City" : {
         "type" : "object",
@@ -929,6 +1280,10 @@
             "description" : "Unset until onboarding",
             "example" : "+91 98765 43210"
           },
+          "photoUrl" : {
+            "type" : "string",
+            "description" : "Where the profile photo loads from; unset means show initials"
+          },
           "publiclyVisible" : {
             "type" : "boolean",
             "description" : "Whether customers can find the profile: it has an active service"
@@ -973,11 +1328,11 @@
           },
           "phone" : {
             "type" : "string",
-            "description" : "Digits, spaces, brackets and dashes, with an optional leading +",
+            "description" : "7 to 15 digits, with spaces, brackets and dashes and an optional leading +",
             "example" : "+91 98765 43210",
             "maxLength" : 32,
             "minLength" : 0,
-            "pattern" : "^\\+?[0-9][0-9 ()-]{6,}[0-9]$"
+            "pattern" : "^(?=(?:\\D*\\d){7,15}\\D*$)\\+?[0-9][0-9 ()-]*[0-9]$"
           },
           "yearsExperience" : {
             "type" : "integer",
@@ -1020,6 +1375,27 @@
           }
         },
         "required" : [ "displayName", "email", "password", "role" ]
+      },
+      "UpdateMeRequest" : {
+        "type" : "object",
+        "description" : "The name and phone on the signed-in account, replaced as a whole",
+        "properties" : {
+          "displayName" : {
+            "type" : "string",
+            "example" : "Asha Rao",
+            "maxLength" : 120,
+            "minLength" : 0
+          },
+          "phone" : {
+            "type" : [ "string", "null" ],
+            "description" : "7 to 15 digits, with spaces, brackets and dashes and an optional leading +. Always sent: null or empty removes it (pros must keep one), a missing field is a 400.",
+            "example" : "+91 98765 43210",
+            "maxLength" : 32,
+            "minLength" : 0,
+            "pattern" : "^$|^\\s*(?=(?:\\D*\\d){7,15}\\D*$)\\+?[0-9][0-9 ()-]*[0-9]\\s*$"
+          }
+        },
+        "required" : [ "displayName", "phone" ]
       },
       "UpdateOfferingRequest" : {
         "type" : "object",

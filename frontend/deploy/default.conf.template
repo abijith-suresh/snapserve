@@ -8,8 +8,17 @@ server {
   index index.html;
   server_tokens off;
 
-  # Photo uploads (planned) are capped at 5 MB; leave headroom for multipart overhead.
-  client_max_body_size 6m;
+  # Photo uploads are capped at 5 MB; leave headroom so the API,
+  # not nginx, answers an oversized photo with problem+json.
+  client_max_body_size 7m;
+
+  # A body over that limit never reaches the API, so nginx answers it, in the API's error shape.
+  error_page 413 = @too_large;
+  location @too_large {
+    include /etc/nginx/snippets/security-headers.conf;
+    default_type application/problem+json;
+    return 413 '{"type":"about:blank","title":"Content Too Large","status":413,"detail":"The file must be 5 MB or smaller","fieldErrors":{"file":"The file must be 5 MB or smaller"}}';
+  }
 
   gzip on;
   gzip_vary on;

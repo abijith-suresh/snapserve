@@ -13,6 +13,8 @@ dependencies {
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.springdoc.openapi)
     implementation(libs.spring.boot.starter.flyway)
+    // ImageIO has no WebP reader of its own; uploads are decoded and re-encoded, so this is needed.
+    implementation(libs.twelvemonkeys.webp)
 
     runtimeOnly(libs.flyway.database.postgresql)
     runtimeOnly(libs.postgresql)

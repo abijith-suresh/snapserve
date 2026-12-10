@@ -1,5 +1,6 @@
 package com.snapserve.account;
 
+import com.snapserve.media.MediaService;
 import com.snapserve.shared.exception.ApiException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -11,7 +12,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Creates accounts and checks credentials. Sessions are {@link AuthService}'s concern. */
 @Service
@@ -28,6 +31,8 @@ public class AccountService {
   private final CustomerProfileRepository customerProfiles;
   private final ApplicationEventPublisher events;
   private final PasswordEncoder passwordEncoder;
+  private final MediaService media;
+  private final TransactionTemplate transactions;
 
   /** Compared against when the email is unknown, so both failure paths cost one BCrypt check. */
   private final String timingDummyHash;
@@ -36,7 +41,11 @@ public class AccountService {
       AccountRepository accounts,
       CustomerProfileRepository customerProfiles,
       ApplicationEventPublisher events,
-      PasswordEncoder passwordEncoder) {
+      PasswordEncoder passwordEncoder,
+      MediaService media,
+      PlatformTransactionManager transactionManager) {
+    this.transactions = new TransactionTemplate(transactionManager);
+    this.media = media;
     this.accounts = accounts;
     this.customerProfiles = customerProfiles;
     this.events = events;
@@ -110,9 +119,7 @@ public class AccountService {
   /** The name and phone shown on a profile; empty when there is no such account. */
   @Transactional(readOnly = true)
   public Optional<Contact> contact(UUID id) {
-    return accounts
-        .findById(id)
-        .map(account -> new Contact(account.displayName(), account.phone()));
+    return accounts.findById(id).map(AccountService::contactOf);
   }
 
   /**
@@ -123,15 +130,108 @@ public class AccountService {
    */
   @Transactional
   public Contact updateContact(UUID id, String displayName, String phone) {
-    var account =
-        accounts.findById(id).orElseThrow(() -> new IllegalArgumentException("No account " + id));
+    var account = load(id);
     var strippedPhone = phone == null || phone.isBlank() ? null : phone.strip();
     account.updateContact(displayName.strip(), strippedPhone);
-    return new Contact(account.displayName(), account.phone());
+    return contactOf(account);
   }
 
-  /** The name and phone shown on a profile. */
-  public record Contact(String displayName, String phone) {}
+  /**
+   * The account settings form: name and phone. Same as {@link #updateContact}, except a pro cannot
+   * clear their phone, because customers reach them on it.
+   *
+   * @throws ApiException 400 with a field error on {@code phone} when a pro leaves it blank
+   */
+  @Transactional
+  public Contact updateOwnContact(UUID id, String displayName, String phone) {
+    if ((phone == null || phone.isBlank()) && load(id).role() == AccountRole.PROVIDER) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST,
+          "Request validation failed",
+          Map.of("phone", "Pros need a phone number"));
+    }
+    return updateContact(id, displayName, phone);
+  }
+
+  /**
+   * Replaces the account's photo with a new upload and removes the old file. The image is cleaned
+   * first, outside any transaction or lock; only the swap itself holds the account row.
+   *
+   * @throws ApiException 400 when the upload is not a JPEG, PNG or WebP; 413 when over 5 MB
+   * @throws IllegalArgumentException when there is no such account
+   */
+  public Contact replacePhoto(UUID id, byte[] content) {
+    var prepared = media.prepare(content);
+    return transactions.execute(status -> {
+      var account = loadForUpdate(id);
+      var previous = account.photoMediaId();
+      account.changePhoto(media.store(id, prepared));
+      // Flushes the account's new photo before the old row goes: the FK would otherwise null it.
+      accounts.flush();
+      if (previous != null) {
+        media.delete(previous);
+      }
+      return contactOf(account);
+    });
+  }
+
+  /** Removes the account's photo and its file; initials show again. Idempotent. */
+  @Transactional
+  public Contact removePhoto(UUID id) {
+    var account = loadForUpdate(id);
+    var previous = account.photoMediaId();
+    if (previous != null) {
+      account.changePhoto(null);
+      accounts.flush();
+      media.delete(previous);
+    }
+    return contactOf(account);
+  }
+
+  /**
+   * Sets a new password after checking the current one. Whether to end other sessions is the
+   * caller's concern.
+   *
+   * @return false, changing nothing, when {@code currentPassword} is wrong
+   * @throws ApiException 400 with a field error on {@code newPassword} when it repeats the current
+   *     one
+   * @throws IllegalArgumentException when there is no such account
+   */
+  @Transactional
+  public boolean changePassword(UUID id, String currentPassword, String newPassword) {
+    var account = load(id);
+    if (!fitsBcrypt(currentPassword)
+        || !passwordEncoder.matches(currentPassword, account.passwordHash())) {
+      return false;
+    }
+    if (currentPassword.equals(newPassword)) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST,
+          "Request validation failed",
+          Map.of("newPassword", "Choose a password you don’t already use"));
+    }
+    account.changePasswordHash(passwordEncoder.encode(newPassword));
+    return true;
+  }
+
+  private Account loadForUpdate(UUID id) {
+    return accounts
+        .findByIdForUpdate(id)
+        .orElseThrow(() -> new IllegalArgumentException("No account " + id));
+  }
+
+  private Account load(UUID id) {
+    return accounts
+        .findById(id)
+        .orElseThrow(() -> new IllegalArgumentException("No account " + id));
+  }
+
+  private static Contact contactOf(Account account) {
+    return new Contact(account.displayName(), account.phone(), account.photoMediaId());
+  }
+
+  /** The name, phone and photo shown on a profile. */
+  public record Contact(String displayName, String phone, UUID photoMediaId) {}
 
   /** An account and whether it may currently use SnapServe. */
   public record Standing(AccountSummary account, boolean suspended) {}

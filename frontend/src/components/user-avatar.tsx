@@ -1,4 +1,5 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { cn } from '@/lib/utils'
 
 /** "Asha Rao" -> "AR", "  priya " -> "P". */
 export function initialsOf(name: string): string {
@@ -11,16 +12,17 @@ export function initialsOf(name: string): string {
 interface UserAvatarProps {
   name: string
   photoUrl?: string | null
-  size?: 'sm' | 'default' | 'lg'
+  size?: 'sm' | 'default' | 'lg' | 'xl'
   className?: string
 }
 
 /** A person's photo, falling back to their initials when there is none. */
 export function UserAvatar({ name, photoUrl, size = 'default', className }: UserAvatarProps) {
+  const large = size === 'xl'
   return (
-    <Avatar size={size} className={className}>
-      {photoUrl ? <AvatarImage src={photoUrl} alt="" /> : null}
-      <AvatarFallback role="img" aria-label={name}>
+    <Avatar size={large ? 'default' : size} className={cn(large && 'size-24', className)}>
+      {photoUrl ? <AvatarImage src={photoUrl} alt="" className="object-cover" /> : null}
+      <AvatarFallback role="img" aria-label={name} className={large ? 'text-3xl' : undefined}>
         {initialsOf(name)}
       </AvatarFallback>
     </Avatar>

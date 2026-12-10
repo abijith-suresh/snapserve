@@ -24,7 +24,8 @@ class RefreshTokenFamily {
   enum RevocationReason {
     LOGOUT,
     REUSE_DETECTED,
-    ACCOUNT_SUSPENDED
+    ACCOUNT_SUSPENDED,
+    PASSWORD_CHANGED
   }
 
   @Id

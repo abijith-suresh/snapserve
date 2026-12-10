@@ -3,6 +3,8 @@ security:
     secret: test-secret-for-snapserve-tests-that-is-at-least-sixty-four-bytes-long-0001
 
 app:
+  media:
+    storage-path: ${java.io.tmpdir}/snapserve-media-test
   admin:
     email: admin@snapserve.test
     password: admin-password-for-tests

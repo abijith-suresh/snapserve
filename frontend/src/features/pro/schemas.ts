@@ -8,7 +8,8 @@ import type {
 import { parsePrice } from './format'
 
 /** Mirrors the API's rules for a pro's profile, so most mistakes are caught before a round trip. */
-export const PHONE_PATTERN = /^\+?[0-9][0-9 ()-]{6,}[0-9]$/
+/** 7 to 15 digits, with spaces, brackets and dashes and an optional leading +. */
+export const PHONE_PATTERN = /^(?=(?:\D*\d){7,15}\D*$)\+?[0-9][0-9 ()-]*[0-9]$/
 
 export const basicsSchema = z.object({
   displayName: z.string().trim().min(1, 'Enter your name').max(120, 'Use at most 120 characters'),

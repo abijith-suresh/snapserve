@@ -13,10 +13,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * A person who can log in. Only the columns this module uses are mapped; {@code photo_media_id}
- * belongs to the media slice.
- */
+/** A person who can log in. The photo is only a reference: the media module owns the file. */
 @Entity
 @Table(name = "accounts")
 class Account {
@@ -40,6 +37,9 @@ class Account {
 
   @Column(length = 32)
   private String phone;
+
+  @Column(name = "photo_media_id")
+  private UUID photoMediaId;
 
   @Column(name = "suspended_at")
   private Instant suspendedAt;
@@ -99,11 +99,23 @@ class Account {
     this.phone = phone;
   }
 
+  UUID photoMediaId() {
+    return photoMediaId;
+  }
+
+  void changePhoto(UUID mediaId) {
+    this.photoMediaId = mediaId;
+  }
+
+  void changePasswordHash(String passwordHash) {
+    this.passwordHash = passwordHash;
+  }
+
   boolean isSuspended() {
     return suspendedAt != null;
   }
 
   AccountSummary toSummary() {
-    return new AccountSummary(id, email, displayName, role, createdAt);
+    return new AccountSummary(id, email, displayName, phone, photoMediaId, role, createdAt);
   }
 }

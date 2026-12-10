@@ -121,6 +121,71 @@ export interface paths {
         };
         /** The signed-in account */
         get: operations["getMe"];
+        /** Replace the signed-in account's name and phone */
+        put: operations["updateMe"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the password and sign out every other session
+         * @description Needs the current password. Every session of the account ends, then this device gets a fresh one, so the person stays signed in here. Other devices can no longer refresh; their access tokens lapse within minutes.
+         */
+        post: operations["changeMyPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the profile photo, replacing and deleting the previous one
+         * @description A JPEG, PNG or WebP of at most 5 MB. The type is read from the file's content, not its name or declared type.
+         */
+        put: operations["uploadMyPhoto"];
+        post?: never;
+        /**
+         * Remove the profile photo; initials show again
+         * @description Idempotent.
+         */
+        delete: operations["removeMyPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{mediaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An uploaded image
+         * @description Cacheable for a year: a file never changes under its id.
+         */
+        get: operations["getMedia"];
         put?: never;
         post?: never;
         delete?: never;
@@ -196,6 +261,16 @@ export interface components {
             email: string;
             /** Format: uuid */
             id: string;
+            /**
+             * @description Unset until the person adds one
+             * @example +91 98765 43210
+             */
+            phone?: string;
+            /**
+             * @description Where the profile photo loads from; unset means show initials
+             * @example /api/v1/media/0d5c6a52-6a0e-4f0b-9d62-6a1f4a1b2c3d
+             */
+            photoUrl?: string;
             /** @enum {string} */
             role: "CUSTOMER" | "PROVIDER" | "ADMIN";
         };
@@ -250,6 +325,16 @@ export interface components {
             name: string;
             /** @example plumbing */
             slug: string;
+        };
+        /** @description The current password and the one to replace it with */
+        ChangePasswordRequest: {
+            /** Format: password */
+            currentPassword: string;
+            /**
+             * Format: password
+             * @description At least 10 characters and at most 72 bytes
+             */
+            newPassword: string;
         };
         /** @description A city pros can serve */
         City: {
@@ -368,6 +453,8 @@ export interface components {
              * @example +91 98765 43210
              */
             phone?: string;
+            /** @description Where the profile photo loads from; unset means show initials */
+            photoUrl?: string;
             /** @description Whether customers can find the profile: it has an active service */
             publiclyVisible: boolean;
             /** Format: int32 */
@@ -383,7 +470,7 @@ export interface components {
             /** @example Licensed plumber for leaks, fittings and bathroom repairs */
             headline: string;
             /**
-             * @description Digits, spaces, brackets and dashes, with an optional leading +
+             * @description 7 to 15 digits, with spaces, brackets and dashes and an optional leading +
              * @example +91 98765 43210
              */
             phone: string;
@@ -412,6 +499,16 @@ export interface components {
              * @enum {string}
              */
             role: "CUSTOMER" | "PROVIDER";
+        };
+        /** @description The name and phone on the signed-in account, replaced as a whole */
+        UpdateMeRequest: {
+            /** @example Asha Rao */
+            displayName: string;
+            /**
+             * @description 7 to 15 digits, with spaces, brackets and dashes and an optional leading +. Always sent: null or empty removes it (pros must keep one), a missing field is a 400.
+             * @example +91 98765 43210
+             */
+            phone: string | null;
         };
         /** @description Changes to a service; omitted fields stay as they are. Switching pricingType drops the old type's duration, so send the new one's. An empty description clears it. Set active to false to pause the service and true to resume it. */
         UpdateOfferingRequest: {
@@ -665,6 +762,262 @@ export interface operations {
             };
             /** @description The account is suspended */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMeRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Invalid input; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The account is suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    changeMyPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed; the new session for this device */
+            200: {
+                headers: {
+                    /** @description The rotating refresh token: httpOnly, Secure, SameSite=Strict, Path=/api/v1/auth */
+                    "Set-Cookie"?: unknown;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            /** @description Wrong current password (fieldErrors.currentPassword), or an invalid new one */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The account is suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Too many wrong current passwords; try again after Retry-After */
+            429: {
+                headers: {
+                    /** @description Seconds until another attempt is allowed */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    uploadMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The updated account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Not a JPEG, PNG or WebP image, or no file; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The account is suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Larger than 5 MB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    removeMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The updated account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The account is suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    getMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            /** @description Unchanged since the ETag you sent */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            /** @description No such file */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

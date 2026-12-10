@@ -93,3 +93,6 @@ lerna-debug.log*
 # ====================
 .DS_Store
 Thumbs.db
+
+# Local media uploads when running the API outside Docker
+backend/snapserve-api/data/

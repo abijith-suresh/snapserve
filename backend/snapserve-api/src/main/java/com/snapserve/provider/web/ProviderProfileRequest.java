@@ -34,13 +34,14 @@ public record ProviderProfileRequest(
         String bio,
     @Schema(
             requiredMode = RequiredMode.REQUIRED,
-            description = "Digits, spaces, brackets and dashes, with an optional leading +",
+            description =
+                "7 to 15 digits, with spaces, brackets and dashes and an optional leading +",
             example = "+91 98765 43210",
             maxLength = 32)
         @NotBlank(message = "Enter a phone number")
         @Size(max = 32, message = "Use at most 32 characters")
         @Pattern(
-            regexp = "^\\+?[0-9][0-9 ()-]{6,}[0-9]$",
+            regexp = "^(?=(?:\\D*\\d){7,15}\\D*$)\\+?[0-9][0-9 ()-]*[0-9]$",
             message = "Enter a valid phone number, like +91 98765 43210")
         String phone,
     @Schema(minimum = "0", maximum = "80", example = "8")
