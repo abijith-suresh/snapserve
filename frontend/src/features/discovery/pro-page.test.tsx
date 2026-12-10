@@ -11,13 +11,14 @@ function daysFromNow(days: number): string {
   return localDate(new Date(Date.now() + days * 86_400_000), ZONE)
 }
 
-/** Free times at 09:00 and 09:30 India time, tomorrow and the day after. */
-function slots(durationMinutes: number) {
+/** Free times at 09:00 and 09:30 India time on `dayCount` days from tomorrow (2 by default). */
+function slots(durationMinutes: number, dayCount = 2) {
   return {
     timeZone: ZONE,
     durationMinutes,
     bookable: true,
-    days: [1, 2].map((offset) => {
+    longestStretchMinutes: 480,
+    days: Array.from({ length: dayCount }, (_, index) => index + 1).map((offset) => {
       const date = daysFromNow(offset)
       return { date, starts: [`${date}T03:30:00Z`, `${date}T04:00:00Z`] }
     }),
@@ -130,6 +131,56 @@ describe('a pro’s public page', () => {
     // The times are listed for reading, not offered as buttons before booking exists.
     expect(within(card).queryByRole('button', { name: '9:00 am' })).not.toBeInTheDocument()
     expect(card.querySelectorAll('[aria-live]')).toHaveLength(0)
+  })
+
+  it('starts with the shortest service, whatever order the pro listed them in', async () => {
+    const durations = stubPro({ offerings: [...publicProvider().offerings].reverse() })
+    renderApp(PRO)
+
+    const card = await screen.findByRole('region', { name: 'Next available' })
+    await within(card).findByRole('tab', { name: /^Tomorrow/ })
+    expect(within(card).getByLabelText('For')).toHaveDisplayValue('Fix a leaking tap (1 hour)')
+    expect(durations).toEqual([60])
+  })
+
+  it('tells a job too long for any working stretch apart from a full diary', async () => {
+    stubPro()
+    server.use(
+      http.get('*/api/v1/providers/:id/slots', ({ request }) => {
+        const minutes = Number(new URL(request.url).searchParams.get('durationMinutes'))
+        return HttpResponse.json({ ...slots(minutes), longestStretchMinutes: 90, days: [] })
+      })
+    )
+    const { user } = renderApp(PRO)
+
+    const card = await screen.findByRole('region', { name: 'Next available' })
+    expect(await within(card).findByText('Fully booked for the next 30 days.')).toBeInTheDocument()
+
+    await user.selectOptions(within(card).getByLabelText('For'), 'Deep clean a kitchen (2 hours)')
+    expect(await within(card).findByText('Too long for one visit.')).toBeInTheDocument()
+    expect(within(card).getByText(/works at most 1 hr 30 min in one go/)).toBeInTheDocument()
+    expect(within(card).getByRole('status')).toHaveTextContent('No working stretch is long enough')
+  })
+
+  it('shows a week of days first and offers the later ones', async () => {
+    stubPro()
+    server.use(
+      http.get('*/api/v1/providers/:id/slots', ({ request }) =>
+        HttpResponse.json(
+          slots(Number(new URL(request.url).searchParams.get('durationMinutes')), 10)
+        )
+      )
+    )
+    const { user } = renderApp(PRO)
+
+    const card = await screen.findByRole('region', { name: 'Next available' })
+    await within(card).findByRole('tab', { name: /^Tomorrow/ })
+    expect(within(card).getAllByRole('tab')).toHaveLength(7)
+
+    await user.click(within(card).getByRole('button', { name: '3 more days with free times' }))
+    expect(within(card).getAllByRole('tab')).toHaveLength(10)
+    await user.click(within(card).getByRole('button', { name: 'Show fewer days' }))
+    expect(within(card).getAllByRole('tab')).toHaveLength(7)
   })
 
   it('says when a pro has no hours to book', async () => {

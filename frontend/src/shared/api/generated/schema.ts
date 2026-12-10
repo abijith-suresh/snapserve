@@ -661,6 +661,12 @@ export interface components {
              */
             durationMinutes: number;
             /**
+             * Format: int32
+             * @description The longest unbroken run of working hours on any day, in minutes; a longer job never fits
+             * @example 480
+             */
+            longestStretchMinutes: number;
+            /**
              * @description IANA zone the dates are in
              * @example Asia/Kolkata
              */

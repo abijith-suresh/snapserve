@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { renderApp } from '@/test/render'
 import { HttpResponse, http, page, problem, proCard, server } from '@/test/server'
 
@@ -79,6 +79,40 @@ describe('pro search', () => {
     expect(within(card).getByText('for 2 hours')).toBeInTheDocument()
     expect(within(card).getByText('₹450 per hour · at least 2 hours')).toBeInTheDocument()
     expect(within(card).getByText('Not taking bookings yet')).toBeInTheDocument()
+  })
+
+  it('keeps words typed but not yet sent when the city changes', async () => {
+    recordSearches()
+    const { user, router } = renderApp('/pros')
+    await screen.findByRole('link', { name: 'Ravi Kumar' })
+
+    await user.type(screen.getByRole('searchbox'), ' geyser ')
+    await user.selectOptions(screen.getByLabelText('City'), 'kochi')
+    expect(router.state.location.search).toBe('?city=kochi&q=geyser')
+    expect(screen.getByRole('searchbox')).toHaveValue('geyser')
+  })
+
+  it('jumps to the top for a new page, but leaves back and forward to scroll restoration', async () => {
+    recordSearches(() => HttpResponse.json(page([proCard()], { totalItems: 30, totalPages: 3 })))
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+    try {
+      const { user, router } = renderApp('/pros')
+      await screen.findByRole('link', { name: 'Ravi Kumar' })
+
+      await user.click(screen.getByRole('link', { name: /Next/ }))
+      await waitFor(() => expect(router.state.location.search).toBe('?page=2'))
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 0 }))
+
+      scrollTo.mockClear()
+      await router.navigate(-1)
+      // The router restores the old position once the page has rendered; wait for that commit.
+      await waitFor(() => expect(scrollTo).toHaveBeenCalled())
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(router.state.location.search).toBe('')
+      expect(scrollTo).not.toHaveBeenCalledWith({ top: 0 })
+    } finally {
+      scrollTo.mockRestore()
+    }
   })
 
   it('keeps every change in the URL, so back and forward work', async () => {
