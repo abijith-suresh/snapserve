@@ -545,25 +545,25 @@ export interface components {
         };
         WorkingHours: {
             /** @description Whether customers can book this pro: listed and working at least one range. A pro with no hours is unavailable. */
-            bookable?: boolean;
+            bookable: boolean;
             /** @description Ranges ordered by day, then start */
-            intervals?: components["schemas"]["WorkingHoursRange"][];
+            intervals: components["schemas"]["WorkingHoursRange"][];
             /**
              * @description IANA zone the times are in; the same for every pro
              * @example Asia/Kolkata
              */
-            timeZone?: string;
+            timeZone: string;
         };
         WorkingHoursRange: {
             /**
              * Format: int32
              * @description ISO weekday: 1 is Monday, 7 is Sunday
              */
-            dayOfWeek?: number;
+            dayOfWeek: number;
             /** @example 17:30 */
-            end?: string;
+            end: string;
             /** @example 09:00 */
-            start?: string;
+            start: string;
         };
         WorkingHoursRangeRequest: {
             /**

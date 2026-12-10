@@ -1566,7 +1566,8 @@
             "description" : "IANA zone the times are in; the same for every pro",
             "example" : "Asia/Kolkata"
           }
-        }
+        },
+        "required" : [ "bookable", "intervals", "timeZone" ]
       },
       "WorkingHoursRange" : {
         "type" : "object",
@@ -1584,7 +1585,8 @@
             "type" : "string",
             "example" : "09:00"
           }
-        }
+        },
+        "required" : [ "dayOfWeek", "end", "start" ]
       },
       "WorkingHoursRangeRequest" : {
         "type" : "object",

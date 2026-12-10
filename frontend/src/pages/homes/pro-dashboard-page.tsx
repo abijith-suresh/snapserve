@@ -1,10 +1,24 @@
-import { CalendarCheck, Inbox, MapPin, ReceiptText, UserRound } from 'lucide-react'
+import {
+  CalendarCheck,
+  CalendarClock,
+  CircleAlert,
+  Inbox,
+  MapPin,
+  ReceiptText,
+  UserRound,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '@/components/states/states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { type ProviderProfile, useMyOfferings, useMyProfile } from '@/features/pro/api'
+import {
+  type ProviderProfile,
+  useMyOfferings,
+  useMyProfile,
+  useMyWorkingHours,
+} from '@/features/pro/api'
+import { summarizeHours } from '@/features/pro/hours'
 import { QueryState } from '@/features/pro/query-state'
 
 /**
@@ -23,8 +37,10 @@ export function ProDashboardPage() {
 
 function Dashboard({ profile }: { profile: ProviderProfile }) {
   const offerings = useMyOfferings()
+  const hours = useMyWorkingHours()
   const active = offerings.data?.filter((offering) => offering.active).length
   const listed = profile.publiclyVisible
+  const noHours = hours.data !== undefined && hours.data.intervals.length === 0
   const cityNames = profile.cities.map((city) => city.name)
 
   return (
@@ -45,18 +61,37 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
           <h2 id="listing-heading" className="font-semibold text-title">
             Your listing
           </h2>
-          {listed ? (
+          {listed && noHours ? (
+            <Badge variant="signal">Can’t be booked</Badge>
+          ) : listed ? (
             <Badge variant="success">Listed</Badge>
           ) : (
             <Badge variant="signal">Not listed</Badge>
           )}
         </div>
-        <dl className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-3">
+        {noHours ? (
+          <p
+            role="status"
+            className="mt-6 flex items-start gap-3 rounded-lg bg-signal-soft px-4 py-3 text-signal-foreground text-sm"
+          >
+            <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span>
+              You haven’t set any working hours, so customers can’t book you.{' '}
+              <Link to="/pro/hours" className="font-semibold underline underline-offset-2">
+                Set your hours
+              </Link>
+            </span>
+          </p>
+        ) : null}
+        <dl className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
           <Fact icon={ReceiptText} term="Services">
             {active === undefined ? '…' : active === 0 ? 'All paused' : `${active} bookable`}
           </Fact>
           <Fact icon={MapPin} term="Cities">
             {cityNames.join(', ')}
+          </Fact>
+          <Fact icon={CalendarClock} term="Working hours">
+            {hours.data === undefined ? '…' : summarizeHours(hours.data)}
           </Fact>
           <Fact icon={UserRound} term="Headline">
             {profile.headline}
@@ -65,6 +100,9 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
           <Button asChild size="lg" variant={listed ? 'outline' : 'default'}>
             <Link to="/pro/services">{listed ? 'Manage services' : 'Resume a service'}</Link>
+          </Button>
+          <Button asChild size="lg" variant="ghost">
+            <Link to="/pro/hours">Edit hours</Link>
           </Button>
           <Button asChild size="lg" variant="ghost">
             <Link to="/pro/profile">Edit profile</Link>
