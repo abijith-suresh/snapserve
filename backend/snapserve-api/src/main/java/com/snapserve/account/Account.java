@@ -90,6 +90,15 @@ class Account {
     return displayName;
   }
 
+  String phone() {
+    return phone;
+  }
+
+  void updateContact(String displayName, String phone) {
+    this.displayName = displayName;
+    this.phone = phone;
+  }
+
   boolean isSuspended() {
     return suspendedAt != null;
   }

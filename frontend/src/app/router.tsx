@@ -1,10 +1,15 @@
-import { BadgeCheck, CalendarDays, MessageSquareWarning, UserRoundPen } from 'lucide-react'
+import { BadgeCheck, CalendarDays, MessageSquareWarning } from 'lucide-react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AppShell } from '@/components/layout/app-shell'
 import { PageLoading } from '@/components/states/states'
 import { GuestOnly, RequireRole } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/login-page'
 import { SignupPage } from '@/features/auth/signup-page'
+import { OfferingEditorPage } from '@/features/pro/offering-editor-page'
+import { OnboardingPage } from '@/features/pro/onboarding-page'
+import { ProfilePage } from '@/features/pro/profile-page'
+import { RequireOnboarded } from '@/features/pro/require-onboarded'
+import { ServicesPage } from '@/features/pro/services-page'
 import { BrowsePage } from '@/pages/browse-page'
 import { ComingSoonPage } from '@/pages/coming-soon-page'
 import { AdminOverviewPage } from '@/pages/homes/admin-overview-page'
@@ -50,28 +55,28 @@ export const routes: RouteObject[] = [
       {
         element: <RequireRole roles={['PROVIDER']} />,
         children: [
-          { path: 'pro/dashboard', element: <ProDashboardPage /> },
+          { path: 'pro/onboarding', element: <OnboardingPage /> },
           {
-            path: 'pro/bookings',
-            element: (
-              <ComingSoonPage
-                pageTitle="Bookings"
-                icon={CalendarDays}
-                title="Your bookings will live here"
-                description="Requests to accept or decline, upcoming jobs and past work, once booking opens."
-              />
-            ),
-          },
-          {
-            path: 'pro/profile',
-            element: (
-              <ComingSoonPage
-                pageTitle="My profile"
-                icon={UserRoundPen}
-                title="Profile set-up is almost ready"
-                description="Soon you’ll add a photo, the cities you serve, your services and your working hours here."
-              />
-            ),
+            // Everything else in the pro area waits until onboarding is finished.
+            element: <RequireOnboarded />,
+            children: [
+              { path: 'pro/dashboard', element: <ProDashboardPage /> },
+              {
+                path: 'pro/bookings',
+                element: (
+                  <ComingSoonPage
+                    pageTitle="Bookings"
+                    icon={CalendarDays}
+                    title="Your bookings will live here"
+                    description="Requests to accept or decline, upcoming jobs and past work, once booking opens."
+                  />
+                ),
+              },
+              { path: 'pro/services', element: <ServicesPage /> },
+              { path: 'pro/services/new', element: <OfferingEditorPage /> },
+              { path: 'pro/services/:offeringId', element: <OfferingEditorPage /> },
+              { path: 'pro/profile', element: <ProfilePage /> },
+            ],
           },
         ],
       },

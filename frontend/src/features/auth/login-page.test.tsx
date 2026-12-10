@@ -93,7 +93,7 @@ describe('LoginPage', () => {
 
   it('sends each role to its own home', async () => {
     for (const [role, heading] of [
-      ['PROVIDER', 'Hi Asha Rao'],
+      ['PROVIDER', 'Hi Ravi Kumar'],
       ['ADMIN', 'Overview'],
     ] as const) {
       server.use(http.post('*/api/v1/auth/login', () => HttpResponse.json(authResponse({ role }))))

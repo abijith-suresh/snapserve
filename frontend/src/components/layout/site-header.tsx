@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/sheet'
 import { UserAvatar } from '@/components/user-avatar'
 import { AccountMenu, useLogout } from '@/features/auth/account-menu'
+import { useProSetupState } from '@/features/pro/api'
 import { cn } from '@/lib/utils'
 import { useSession } from '@/shared/api/session'
 import { ThemeToggle } from './theme-toggle'
@@ -21,7 +22,8 @@ import { Wordmark } from './wordmark'
 export function SiteHeader() {
   const session = useSession()
   const role = useViewerRole()
-  const items = navFor(role)
+  const proSetup = useProSetupState()
+  const items = navFor(role, { proSetup })
   const [menuOpen, setMenuOpen] = useState(false)
   const onLogout = useLogout()
   const account = session.status === 'authenticated' ? session.account : null

@@ -50,7 +50,12 @@ class OpenApiSpecExportTest {
             "/api/v1/auth/login",
             "/api/v1/auth/refresh",
             "/api/v1/auth/logout",
-            "/api/v1/me")
+            "/api/v1/me",
+            "/api/v1/categories",
+            "/api/v1/cities",
+            "/api/v1/providers/me/profile",
+            "/api/v1/providers/me/offerings",
+            "/api/v1/providers/me/offerings/{offeringId}")
         .doesNotContainKey("/api/v1/test/ok");
     assertThat(JsonPath.<String>read(spec, "$.components.securitySchemes.bearerAuth.scheme"))
         .isEqualTo("bearer");
@@ -60,6 +65,12 @@ class OpenApiSpecExportTest {
             JsonPath.<List<String>>read(
                 spec, "$.components.schemas.RegisterRequest.properties.role.enum"))
         .containsExactly("CUSTOMER", "PROVIDER");
+
+    // Pro-only operations document their 401 and 403 through the shared meta-annotation.
+    assertThat(
+            JsonPath.<Map<String, Object>>read(
+                spec, "$.paths['/api/v1/providers/me/offerings'].post.responses"))
+        .containsKeys("201", "400", "401", "403", "409");
 
     var output = System.getProperty(OUTPUT_PROPERTY);
     if (output != null && !output.isBlank()) {

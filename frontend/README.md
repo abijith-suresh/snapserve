@@ -22,7 +22,9 @@ bun run build       # type-check and production build
 - `src/components/states/`: empty, error and loading patterns.
 - `src/app/`: router, theme provider and role-aware navigation.
 - `src/pages/`: route components.
-- `src/features/auth/`: log in, sign up, route guards and the account menu.
+- `src/features/auth/`: log in, sign up, route guards, the account menu and the shared form fields.
+- `src/features/pro/`: pro onboarding, the Services and Profile pages, and the offering form with
+  its live preview.
 - `src/shared/api/`: the API client (`client.ts`), the in-memory session (`session.ts`) and the
   generated OpenAPI spec and types (`generated/`, never edited by hand).
 
@@ -30,3 +32,4 @@ In development, `/dev/style-guide` shows every token and component in both theme
 not registered in production builds.
 
 Pro search and booking are not built yet; their pages are placeholders until those features land.
+The pro side's onboarding, services and profile are built.

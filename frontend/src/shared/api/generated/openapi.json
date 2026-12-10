@@ -14,6 +14,12 @@
   }, {
     "description" : "The signed-in account",
     "name" : "Account"
+  }, {
+    "description" : "The signed-in pro's profile and services",
+    "name" : "Pro set-up"
+  }, {
+    "description" : "Service categories and cities",
+    "name" : "Catalog"
   } ],
   "paths" : {
     "/api/v1/auth/login" : {
@@ -210,6 +216,50 @@
         "tags" : [ "Auth" ]
       }
     },
+    "/api/v1/categories" : {
+      "get" : {
+        "operationId" : "listCategories",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Category"
+                  }
+                }
+              }
+            },
+            "description" : "The categories"
+          }
+        },
+        "summary" : "Active service categories, in display order",
+        "tags" : [ "Catalog" ]
+      }
+    },
+    "/api/v1/cities" : {
+      "get" : {
+        "operationId" : "listCities",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/City"
+                  }
+                }
+              }
+            },
+            "description" : "The cities"
+          }
+        },
+        "summary" : "Active cities pros can serve, in display order",
+        "tags" : [ "Catalog" ]
+      }
+    },
     "/api/v1/me" : {
       "get" : {
         "operationId" : "getMe",
@@ -250,6 +300,314 @@
         } ],
         "summary" : "The signed-in account",
         "tags" : [ "Account" ]
+      }
+    },
+    "/api/v1/providers/me/offerings" : {
+      "get" : {
+        "operationId" : "listMyOfferings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/Offering"
+                  }
+                }
+              }
+            },
+            "description" : "The services"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not a pro, a suspended account, or another pro's service"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The signed-in pro's services, active ones first",
+        "tags" : [ "Pro set-up" ]
+      },
+      "post" : {
+        "operationId" : "createMyOffering",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateOfferingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Offering"
+                }
+              }
+            },
+            "description" : "The new service"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Invalid input; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not a pro, a suspended account, or another pro's service"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The pro already has a service with this title; fieldErrors.title is set"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Add a service",
+        "tags" : [ "Pro set-up" ]
+      }
+    },
+    "/api/v1/providers/me/offerings/{offeringId}" : {
+      "patch" : {
+        "operationId" : "updateMyOffering",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "offeringId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateOfferingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Offering"
+                }
+              }
+            },
+            "description" : "The updated service"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Invalid input; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not a pro, a suspended account, or another pro's service"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such service"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The pro already has another service with this title"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Edit, pause or resume one of the signed-in pro's services",
+        "tags" : [ "Pro set-up" ]
+      }
+    },
+    "/api/v1/providers/me/profile" : {
+      "get" : {
+        "operationId" : "getMyProviderProfile",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProviderProfile"
+                }
+              }
+            },
+            "description" : "The profile"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not a pro, a suspended account, or another pro's service"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The signed-in pro's profile and onboarding status",
+        "tags" : [ "Pro set-up" ]
+      },
+      "put" : {
+        "operationId" : "updateMyProviderProfile",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProviderProfileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProviderProfile"
+                }
+              }
+            },
+            "description" : "The updated profile"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Invalid input, or a city that isn't listed; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not a pro, a suspended account, or another pro's service"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Replace the signed-in pro's profile, name and phone included",
+        "tags" : [ "Pro set-up" ]
       }
     }
   },
@@ -348,6 +706,97 @@
         },
         "required" : [ "accessToken", "account", "expiresIn", "tokenType" ]
       },
+      "Category" : {
+        "type" : "object",
+        "description" : "A service category",
+        "properties" : {
+          "description" : {
+            "type" : "string",
+            "example" : "Leaks, taps, drains, fittings"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string",
+            "example" : "Plumbing"
+          },
+          "slug" : {
+            "type" : "string",
+            "example" : "plumbing"
+          }
+        },
+        "required" : [ "id", "name", "slug" ]
+      },
+      "City" : {
+        "type" : "object",
+        "description" : "A city pros can serve",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string",
+            "example" : "Bengaluru"
+          },
+          "slug" : {
+            "type" : "string",
+            "example" : "bengaluru"
+          },
+          "state" : {
+            "type" : "string",
+            "example" : "Karnataka"
+          }
+        },
+        "required" : [ "id", "name", "slug" ]
+      },
+      "CreateOfferingRequest" : {
+        "type" : "object",
+        "description" : "A new service. FIXED needs durationMinutes; HOURLY needs minimumDurationMinutes. Durations are 30-minute steps from 30 to 720. Amounts are INR, with two decimals.",
+        "properties" : {
+          "categoryId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "An active category from GET /api/v1/categories"
+          },
+          "description" : {
+            "type" : "string",
+            "maxLength" : 2000
+          },
+          "durationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "FIXED only",
+            "example" : 60,
+            "multipleOf" : 30.0
+          },
+          "minimumDurationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "HOURLY only",
+            "example" : 120,
+            "multipleOf" : 30.0
+          },
+          "price" : {
+            "type" : "number",
+            "description" : "Fixed price, or hourly rate for HOURLY; above 0, at most 1000000",
+            "example" : 499
+          },
+          "pricingType" : {
+            "type" : "string",
+            "enum" : [ "FIXED", "HOURLY" ]
+          },
+          "title" : {
+            "type" : "string",
+            "description" : "Unique among the pro's services, ignoring case",
+            "example" : "Fix a leaking tap",
+            "maxLength" : 120
+          }
+        },
+        "required" : [ "categoryId", "price", "pricingType", "title" ]
+      },
       "LoginRequest" : {
         "type" : "object",
         "description" : "Log in with email and password",
@@ -366,6 +815,179 @@
           }
         },
         "required" : [ "email", "password" ]
+      },
+      "Offering" : {
+        "type" : "object",
+        "description" : "One of the signed-in pro's services",
+        "properties" : {
+          "active" : {
+            "type" : "boolean",
+            "description" : "False while paused"
+          },
+          "category" : {
+            "$ref" : "#/components/schemas/Category"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "currency" : {
+            "type" : "string",
+            "example" : "INR"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "durationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Set for FIXED",
+            "example" : 60
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "minimumDurationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Set for HOURLY",
+            "example" : 120
+          },
+          "price" : {
+            "type" : "number",
+            "description" : "Fixed price, or hourly rate for HOURLY",
+            "example" : 499
+          },
+          "pricingType" : {
+            "type" : "string",
+            "enum" : [ "FIXED", "HOURLY" ]
+          },
+          "title" : {
+            "type" : "string",
+            "example" : "Fix a leaking tap"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "active", "category", "createdAt", "currency", "id", "price", "pricingType", "title", "updatedAt" ]
+      },
+      "OnboardingStatus" : {
+        "type" : "object",
+        "description" : "How far the pro has got with set-up",
+        "properties" : {
+          "complete" : {
+            "type" : "boolean",
+            "description" : "Onboarding was finished once. It stays true even if every service is paused later"
+          },
+          "hasActiveOffering" : {
+            "type" : "boolean",
+            "description" : "At least one active service"
+          },
+          "profileComplete" : {
+            "type" : "boolean",
+            "description" : "Name, headline, bio, phone and at least one city are set"
+          }
+        },
+        "required" : [ "complete", "hasActiveOffering", "profileComplete" ]
+      },
+      "ProviderProfile" : {
+        "type" : "object",
+        "description" : "The signed-in pro's own profile",
+        "properties" : {
+          "bio" : {
+            "type" : "string",
+            "description" : "Unset until onboarding"
+          },
+          "cities" : {
+            "type" : "array",
+            "description" : "Cities served, in display order",
+            "items" : {
+              "$ref" : "#/components/schemas/City"
+            }
+          },
+          "displayName" : {
+            "type" : "string",
+            "example" : "Ravi Kumar"
+          },
+          "headline" : {
+            "type" : "string",
+            "description" : "Unset until onboarding"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The pro's account id"
+          },
+          "onboarding" : {
+            "$ref" : "#/components/schemas/OnboardingStatus"
+          },
+          "phone" : {
+            "type" : "string",
+            "description" : "Unset until onboarding",
+            "example" : "+91 98765 43210"
+          },
+          "publiclyVisible" : {
+            "type" : "boolean",
+            "description" : "Whether customers can find the profile: it has an active service"
+          },
+          "yearsExperience" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "cities", "displayName", "id", "onboarding", "publiclyVisible" ]
+      },
+      "ProviderProfileRequest" : {
+        "type" : "object",
+        "description" : "A pro's profile, replaced as a whole",
+        "properties" : {
+          "bio" : {
+            "type" : "string",
+            "maxLength" : 2000,
+            "minLength" : 0
+          },
+          "cityIds" : {
+            "type" : "array",
+            "description" : "Active cities from GET /api/v1/cities; at least one",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 50,
+            "minItems" : 0
+          },
+          "displayName" : {
+            "type" : "string",
+            "example" : "Ravi Kumar",
+            "maxLength" : 120,
+            "minLength" : 0
+          },
+          "headline" : {
+            "type" : "string",
+            "example" : "Licensed plumber for leaks, fittings and bathroom repairs",
+            "maxLength" : 160,
+            "minLength" : 0
+          },
+          "phone" : {
+            "type" : "string",
+            "description" : "Digits, spaces, brackets and dashes, with an optional leading +",
+            "example" : "+91 98765 43210",
+            "maxLength" : 32,
+            "minLength" : 0,
+            "pattern" : "^\\+?[0-9][0-9 ()-]{6,}[0-9]$"
+          },
+          "yearsExperience" : {
+            "type" : "integer",
+            "format" : "int32",
+            "example" : 8,
+            "maximum" : 80,
+            "minimum" : 0
+          }
+        },
+        "required" : [ "bio", "cityIds", "displayName", "headline", "phone" ]
       },
       "RegisterRequest" : {
         "type" : "object",
@@ -398,6 +1020,44 @@
           }
         },
         "required" : [ "displayName", "email", "password", "role" ]
+      },
+      "UpdateOfferingRequest" : {
+        "type" : "object",
+        "description" : "Changes to a service; omitted fields stay as they are. Switching pricingType drops the old type's duration, so send the new one's. An empty description clears it. Set active to false to pause the service and true to resume it.",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "categoryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "description" : {
+            "type" : "string",
+            "maxLength" : 2000
+          },
+          "durationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "multipleOf" : 30.0
+          },
+          "minimumDurationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "multipleOf" : 30.0
+          },
+          "price" : {
+            "type" : "number"
+          },
+          "pricingType" : {
+            "type" : "string",
+            "enum" : [ "FIXED", "HOURLY" ]
+          },
+          "title" : {
+            "type" : "string",
+            "maxLength" : 120
+          }
+        }
       }
     },
     "securitySchemes" : {

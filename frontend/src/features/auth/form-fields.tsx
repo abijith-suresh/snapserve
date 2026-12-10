@@ -1,4 +1,4 @@
-import { CircleAlert, Eye, EyeOff } from 'lucide-react'
+import { ChevronDown, CircleAlert, Eye, EyeOff } from 'lucide-react'
 import { type ComponentProps, type ReactNode, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -11,6 +11,8 @@ interface TextFieldProps extends Omit<ComponentProps<'input'>, 'id'> {
   error?: string
   /** Rendered after the input, inside its positioning box (e.g. a reveal button). */
   adornment?: ReactNode
+  /** A short unit shown inside the input's start, such as a currency sign. */
+  prefix?: string
 }
 
 /** Label, input, hint and error, wired together for assistive technology. */
@@ -20,6 +22,7 @@ export function TextField({
   hint,
   error,
   adornment,
+  prefix,
   className,
   ...props
 }: TextFieldProps) {
@@ -31,14 +34,115 @@ export function TextField({
     <div className={cn('grid gap-2', className)}>
       <Label htmlFor={id}>{label}</Label>
       <div className="relative">
+        {prefix ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-3 grid place-items-center font-medium text-muted-foreground"
+          >
+            {prefix}
+          </span>
+        ) : null}
         <Input
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={cn('h-11', adornment ? 'pr-12' : undefined)}
+          className={cn('h-11', adornment ? 'pr-12' : undefined, prefix ? 'pl-8' : undefined)}
           {...props}
         />
         {adornment}
+      </div>
+      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
+      {hint ? (
+        <p id={hintId} className="text-muted-foreground text-sm">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+interface TextAreaFieldProps extends Omit<ComponentProps<'textarea'>, 'id'> {
+  id: string
+  label: string
+  hint?: ReactNode
+  error?: string
+}
+
+/** A multi-line TextField. */
+export function TextAreaField({ id, label, hint, error, className, ...props }: TextAreaFieldProps) {
+  const hintId = hint ? `${id}-hint` : undefined
+  const errorId = error ? `${id}-error` : undefined
+  const describedBy = [errorId, hintId].filter(Boolean).join(' ') || undefined
+
+  return (
+    <div className={cn('grid gap-2', className)}>
+      <Label htmlFor={id}>{label}</Label>
+      <textarea
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
+        className={cn(
+          'min-h-28 w-full rounded-lg border border-input bg-card px-3 py-2.5 text-base leading-relaxed shadow-xs outline-none transition-[color,box-shadow] placeholder:text-muted-foreground md:text-sm',
+          'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+          'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40'
+        )}
+        {...props}
+      />
+      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
+      {hint ? (
+        <p id={hintId} className="text-muted-foreground text-sm">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+interface SelectFieldProps extends Omit<ComponentProps<'select'>, 'id'> {
+  id: string
+  label: string
+  hint?: ReactNode
+  error?: string
+}
+
+/**
+ * A native select styled like the inputs. Native on purpose: it gets the platform's picker on
+ * phones and needs no extra script.
+ */
+export function SelectField({
+  id,
+  label,
+  hint,
+  error,
+  className,
+  children,
+  ...props
+}: SelectFieldProps) {
+  const hintId = hint ? `${id}-hint` : undefined
+  const errorId = error ? `${id}-error` : undefined
+  const describedBy = [errorId, hintId].filter(Boolean).join(' ') || undefined
+
+  return (
+    <div className={cn('grid gap-2', className)}>
+      <Label htmlFor={id}>{label}</Label>
+      <div className="relative">
+        <select
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          className={cn(
+            'h-11 w-full appearance-none rounded-lg border border-input bg-card pr-10 pl-3 text-base shadow-xs outline-none transition-[color,box-shadow] md:text-sm',
+            'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40'
+          )}
+          {...props}
+        >
+          {children}
+        </select>
+        <ChevronDown
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+        />
       </div>
       {error ? <FieldError id={errorId}>{error}</FieldError> : null}
       {hint ? (

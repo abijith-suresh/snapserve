@@ -5,12 +5,103 @@ import type { components } from '@/shared/api/generated/schema'
 type Account = components['schemas']['Account']
 type AuthResponse = components['schemas']['AuthResponse']
 type ApiProblem = components['schemas']['ApiProblem']
+type Category = components['schemas']['Category']
+type City = components['schemas']['City']
+type ProviderProfile = components['schemas']['ProviderProfile']
+type Offering = components['schemas']['Offering']
+
+export const CATEGORIES: Category[] = [
+  {
+    id: '10000000-0000-4000-8000-000000000001',
+    slug: 'plumbing',
+    name: 'Plumbing',
+    description: 'Leaks, taps, drains, fittings',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000002',
+    slug: 'electrical',
+    name: 'Electrical',
+    description: 'Wiring, switches, lights, fans',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000003',
+    slug: 'cleaning',
+    name: 'Cleaning',
+    description: 'Deep cleans, kitchens, bathrooms',
+  },
+]
+
+export const CITIES: City[] = [
+  {
+    id: '20000000-0000-4000-8000-000000000001',
+    slug: 'bengaluru',
+    name: 'Bengaluru',
+    state: 'Karnataka',
+  },
+  {
+    id: '20000000-0000-4000-8000-000000000002',
+    slug: 'chennai',
+    name: 'Chennai',
+    state: 'Tamil Nadu',
+  },
+  { id: '20000000-0000-4000-8000-000000000005', slug: 'kochi', name: 'Kochi', state: 'Kerala' },
+]
 
 /** Stubs the API at the HTTP boundary. Tests add handlers with `server.use(...)`. */
 export const server = setupServer(
   // By default nobody is signed in: the silent refresh on load finds no cookie.
-  http.post('*/api/v1/auth/refresh', () => problem(401, 'Your session has ended. Log in again.'))
+  http.post('*/api/v1/auth/refresh', () => problem(401, 'Your session has ended. Log in again.')),
+  http.get('*/api/v1/categories', () => HttpResponse.json(CATEGORIES)),
+  http.get('*/api/v1/cities', () => HttpResponse.json(CITIES)),
+  // A pro who finished onboarding, with one service.
+  http.get('*/api/v1/providers/me/profile', () => HttpResponse.json(proProfile())),
+  http.get('*/api/v1/providers/me/offerings', () => HttpResponse.json([offering()]))
 )
+
+export function proProfile(overrides: Partial<ProviderProfile> = {}): ProviderProfile {
+  return {
+    id: '7f1c0c3e-2f5e-4a8c-9a59-2a8a6f1d0002',
+    displayName: 'Ravi Kumar',
+    headline: 'Licensed plumber for leaks and fittings',
+    bio: 'Ten years of fixing leaks.',
+    phone: '+91 98765 43210',
+    yearsExperience: 10,
+    cities: [CITIES[0] as City],
+    onboarding: { profileComplete: true, hasActiveOffering: true, complete: true },
+    publiclyVisible: true,
+    ...overrides,
+  }
+}
+
+/** A pro who has just signed up. */
+export function newProProfile(): ProviderProfile {
+  return proProfile({
+    headline: undefined,
+    bio: undefined,
+    phone: undefined,
+    yearsExperience: undefined,
+    cities: [],
+    onboarding: { profileComplete: false, hasActiveOffering: false, complete: false },
+    publiclyVisible: false,
+  })
+}
+
+export function offering(overrides: Partial<Offering> = {}): Offering {
+  return {
+    id: '30000000-0000-4000-8000-000000000001',
+    category: CATEGORIES[0] as Category,
+    title: 'Fix a leaking tap',
+    description: 'Parts extra.',
+    pricingType: 'FIXED',
+    price: 499,
+    currency: 'INR',
+    durationMinutes: 60,
+    active: true,
+    createdAt: '2026-12-01T10:00:00Z',
+    updatedAt: '2026-12-01T10:00:00Z',
+    ...overrides,
+  }
+}
 
 export function account(overrides: Partial<Account> = {}): Account {
   return {
