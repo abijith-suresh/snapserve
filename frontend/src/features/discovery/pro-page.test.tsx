@@ -103,6 +103,35 @@ describe('a pro’s public page', () => {
     expect(later).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('moves between days with the arrow keys and announces only a short summary', async () => {
+    stubPro()
+    const { user } = renderApp(PRO)
+
+    const card = await screen.findByRole('region', { name: 'Next available' })
+    const [first, second] = (await within(card).findAllByRole('tab')) as [HTMLElement, HTMLElement]
+    expect(first).toHaveAttribute('tabindex', '0')
+    expect(second).toHaveAttribute('tabindex', '-1')
+    expect(within(card).getByRole('status')).toHaveTextContent(/^2 free times, Tomorrow, /)
+
+    first.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(second).toHaveFocus()
+    expect(second).toHaveAttribute('aria-selected', 'true')
+    expect(second).toHaveAttribute('tabindex', '0')
+    expect(first).toHaveAttribute('tabindex', '-1')
+
+    await user.keyboard('{ArrowRight}')
+    expect(first).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(second).toHaveFocus()
+    await user.keyboard('{Home}')
+    expect(first).toHaveFocus()
+
+    // The times are listed for reading, not offered as buttons before booking exists.
+    expect(within(card).queryByRole('button', { name: '9:00 am' })).not.toBeInTheDocument()
+    expect(card.querySelectorAll('[aria-live]')).toHaveLength(0)
+  })
+
   it('says when a pro has no hours to book', async () => {
     const durations = stubPro({ bookable: false })
     renderApp(PRO)

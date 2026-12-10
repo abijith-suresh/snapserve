@@ -167,23 +167,37 @@ function OfferingRow({ offering }: { offering: PublicOffering }) {
   const Icon = categoryIcon(offering.category.slug)
   const price = describePrice(offering)
   return (
-    <article className="flex flex-col gap-4 rounded-2xl border bg-card p-5 sm:flex-row sm:items-start sm:gap-5">
-      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground">
+    <article className="flex gap-5 rounded-2xl border bg-card p-5">
+      <span className="hidden size-11 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground sm:grid">
         <Icon aria-hidden="true" className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-muted-foreground text-sm">{offering.category.name}</p>
-        <h3 className="mt-0.5 break-words font-semibold text-lg leading-snug">{offering.title}</h3>
+        {/* Title and price share a row at every width, so the cost is never below the fold. */}
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-muted-foreground text-sm">
+              <Icon aria-hidden="true" className="size-4 sm:hidden" />
+              {offering.category.name}
+            </p>
+            <h3 className="mt-0.5 break-words font-semibold text-lg leading-snug">
+              {offering.title}
+            </h3>
+          </div>
+          <p className="shrink-0 text-right leading-tight">
+            <span className="block font-bold text-2xl tabular-nums tracking-tight">
+              {price.amount}
+            </span>
+            <span className="text-muted-foreground text-sm">{price.unit}</span>
+          </p>
+        </div>
+        {price.detail ? (
+          <p className="mt-2 font-medium text-sm tabular-nums">{price.detail}</p>
+        ) : null}
         {offering.description ? (
           <p className="mt-2 whitespace-pre-line break-words text-muted-foreground leading-relaxed">
             {offering.description}
           </p>
         ) : null}
-      </div>
-      <div className="border-t border-dashed pt-4 sm:min-w-36 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5 sm:text-right">
-        <p className="font-bold text-2xl tabular-nums tracking-tight">{price.amount}</p>
-        <p className="text-muted-foreground text-sm">{price.unit}</p>
-        {price.detail ? <p className="mt-1 text-sm">{price.detail}</p> : null}
       </div>
     </article>
   )

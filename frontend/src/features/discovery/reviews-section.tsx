@@ -107,33 +107,50 @@ export function ReviewsSection({ pro }: { pro: PublicProvider }) {
               <ol className="mt-6 grid gap-4">
                 {items.map((review) => (
                   <li key={review.id}>
-                    <article className="rounded-2xl border bg-card p-5">
-                      <header className="flex flex-wrap items-center justify-between gap-2">
+                    {!review.comment && !review.reply ? (
+                      // A rating with nothing written: one quiet line, not an empty card.
+                      <article className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed px-5 py-3 text-sm">
                         <p className="font-semibold">{review.authorName}</p>
-                        <time dateTime={review.createdAt} className="text-muted-foreground text-sm">
+                        <p className="flex items-center">
+                          <Stars value={review.rating} />
+                          <span className="sr-only">Rated {review.rating} out of 5</span>
+                        </p>
+                        <time dateTime={review.createdAt} className="ml-auto text-muted-foreground">
                           {shortDate(review.createdAt, pro.timeZone)}
                         </time>
-                      </header>
-                      <p className="mt-1 flex items-center gap-2 text-sm">
-                        <Stars value={review.rating} />
-                        <span className="sr-only">Rated {review.rating} out of 5</span>
-                      </p>
-                      {review.comment ? (
-                        <p className="mt-3 whitespace-pre-line break-words leading-relaxed">
-                          {review.comment}
+                      </article>
+                    ) : (
+                      <article className="rounded-2xl border bg-card p-5">
+                        <header className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-semibold">{review.authorName}</p>
+                          <time
+                            dateTime={review.createdAt}
+                            className="text-muted-foreground text-sm"
+                          >
+                            {shortDate(review.createdAt, pro.timeZone)}
+                          </time>
+                        </header>
+                        <p className="mt-1 flex items-center gap-2 text-sm">
+                          <Stars value={review.rating} />
+                          <span className="sr-only">Rated {review.rating} out of 5</span>
                         </p>
-                      ) : null}
-                      {review.reply ? (
-                        <div className="mt-4 border-primary/40 border-l-2 pl-4">
-                          <p className="font-semibold text-sm">
-                            Reply from {firstName(pro.displayName)}
+                        {review.comment ? (
+                          <p className="mt-3 whitespace-pre-line break-words leading-relaxed">
+                            {review.comment}
                           </p>
-                          <p className="mt-1 whitespace-pre-line break-words text-muted-foreground text-sm leading-relaxed">
-                            {review.reply.body}
-                          </p>
-                        </div>
-                      ) : null}
-                    </article>
+                        ) : null}
+                        {review.reply ? (
+                          <div className="mt-4 border-primary/40 border-l-2 pl-4">
+                            <p className="font-semibold text-sm">
+                              Reply from {firstName(pro.displayName)}
+                            </p>
+                            <p className="mt-1 whitespace-pre-line break-words text-muted-foreground text-sm leading-relaxed">
+                              {review.reply.body}
+                            </p>
+                          </div>
+                        ) : null}
+                      </article>
+                    )}
                   </li>
                 ))}
               </ol>

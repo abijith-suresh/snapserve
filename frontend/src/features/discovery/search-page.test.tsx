@@ -28,6 +28,7 @@ describe('pro search', () => {
     const link = await screen.findByRole('link', { name: 'Ravi Kumar' })
     expect(link).toHaveAttribute('href', '/pros/7f1c0c3e-2f5e-4a8c-9a59-2a8a6f1d0002')
     expect(screen.getByText('14 pros')).toBeInTheDocument()
+    expect(screen.getByText('14 pros matching “tap”, highest rated first.')).toBeInTheDocument()
 
     const card = link.closest('article') as HTMLElement
     expect(within(card).getByText('Verified')).toBeInTheDocument()
@@ -50,7 +51,34 @@ describe('pro search', () => {
       within(screen.getByRole('navigation', { name: 'Filter by service' })).getByRole('link', {
         name: 'Plumbing',
       })
-    ).toHaveAttribute('aria-current', 'page')
+    ).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('prices hourly work at its shortest job and flags pros not yet taking bookings', async () => {
+    recordSearches(() =>
+      HttpResponse.json(
+        page([
+          proCard({
+            startingPrice: {
+              amount: 900,
+              currency: 'INR',
+              pricingType: 'HOURLY',
+              rate: 450,
+              durationMinutes: 120,
+            },
+            bookable: false,
+          }),
+        ])
+      )
+    )
+    renderApp('/pros')
+
+    const link = await screen.findByRole('link', { name: 'Ravi Kumar' })
+    const card = link.closest('article') as HTMLElement
+    expect(within(card).getByText('₹900')).toBeInTheDocument()
+    expect(within(card).getByText('for 2 hours')).toBeInTheDocument()
+    expect(within(card).getByText('₹450 per hour · at least 2 hours')).toBeInTheDocument()
+    expect(within(card).getByText('Not taking bookings yet')).toBeInTheDocument()
   })
 
   it('keeps every change in the URL, so back and forward work', async () => {

@@ -1,9 +1,10 @@
-import { MapPin } from 'lucide-react'
+import { CalendarOff, MapPin } from 'lucide-react'
 import { Link } from 'react-router'
+import { Perforation } from '@/components/ui/perforation'
 import { Skeleton } from '@/components/ui/skeleton'
 import { VerifiedBadge } from '@/components/ui/verified-badge'
 import { UserAvatar } from '@/components/user-avatar'
-import { categoryIcon } from '@/features/catalog/categories'
+import { categoryIcon, categoryTint } from '@/features/catalog/categories'
 import { cn } from '@/lib/utils'
 import type { ProviderCard } from './api'
 import { startingPrice } from './format'
@@ -28,6 +29,7 @@ export function ProCard({ pro, linkState }: { pro: ProviderCard; linkState?: unk
             name={pro.displayName}
             photoUrl={pro.photoUrl}
             className="size-14 text-lg ring-2 ring-background"
+            fallbackClassName={categoryTint(pro.categories[0]?.slug)}
           />
           <div className="min-w-0 flex-1">
             <h2 className="font-semibold text-lg leading-snug">
@@ -39,38 +41,47 @@ export function ProCard({ pro, linkState }: { pro: ProviderCard; linkState?: unk
                 {pro.displayName}
               </Link>
             </h2>
-            {pro.verified ? <VerifiedBadge className="mt-1" /> : null}
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <RatingLine average={pro.rating.average} count={pro.rating.count} />
+              {pro.verified ? <VerifiedBadge /> : null}
+            </div>
           </div>
         </div>
         <p className="mt-4 line-clamp-2 text-pretty text-muted-foreground leading-relaxed">
           {pro.headline}
         </p>
-        <div className="mt-4 flex flex-col gap-1.5 text-sm">
-          <RatingLine average={pro.rating.average} count={pro.rating.count} />
-          {pro.cities.length > 0 ? (
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              <MapPin aria-hidden="true" className="size-4 shrink-0" />
-              <span className="truncate">
-                <span className="sr-only">Works in </span>
-                {pro.cities.map((city) => city.name).join(', ')}
-              </span>
+        {pro.cities.length > 0 ? (
+          <p className="mt-3 flex items-center gap-1.5 text-muted-foreground text-sm">
+            <MapPin aria-hidden="true" className="size-4 shrink-0" />
+            <span className="truncate">
+              <span className="sr-only">Works in </span>
+              {pro.cities.map((city) => city.name).join(', ')}
             </span>
-          ) : null}
-        </div>
+          </p>
+        ) : null}
       </div>
 
-      {/* Perforation: a dashed rule with a notch cut from each side. */}
-      <div aria-hidden="true" className="relative h-0 border-t-2 border-dashed">
-        <span className="absolute -top-3 -left-3 size-6 rounded-full border-r bg-background" />
-        <span className="absolute -top-3 -right-3 size-6 rounded-full border-l bg-background" />
-      </div>
+      <Perforation />
 
       <div className="flex items-end justify-between gap-3 p-5">
-        <p className="leading-tight">
-          <span className="block text-muted-foreground text-xs">From</span>
-          <span className="font-bold text-2xl tabular-nums tracking-tight">{price.amount}</span>{' '}
-          <span className="text-muted-foreground text-sm">{price.unit}</span>
-        </p>
+        <div className="min-w-0 leading-tight">
+          <p>
+            <span className="block font-semibold text-[0.7rem] text-muted-foreground uppercase tracking-wider">
+              From
+            </span>
+            <span className="font-bold text-2xl tabular-nums tracking-tight">{price.amount}</span>{' '}
+            <span className="text-muted-foreground text-sm">{price.unit}</span>
+          </p>
+          {price.detail ? (
+            <p className="mt-1 text-muted-foreground text-xs tabular-nums">{price.detail}</p>
+          ) : null}
+          {pro.bookable ? null : (
+            <p className="mt-2 inline-flex items-center gap-1.5 font-medium text-muted-foreground text-xs">
+              <CalendarOff aria-hidden="true" className="size-3.5 shrink-0" />
+              Not taking bookings yet
+            </p>
+          )}
+        </div>
         <ul aria-label="Services" className="flex items-center -space-x-1.5">
           {shown.map((category) => {
             const Icon = categoryIcon(category.slug)

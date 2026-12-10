@@ -1681,6 +1681,10 @@
         "type" : "object",
         "description" : "A listed pro, as a search result",
         "properties" : {
+          "bookable" : {
+            "type" : "boolean",
+            "description" : "Whether the pro has working hours, so customers can book them"
+          },
           "categories" : {
             "type" : "array",
             "description" : "Categories of the pro's active services, in display order",
@@ -1726,7 +1730,7 @@
             "format" : "int32"
           }
         },
-        "required" : [ "categories", "cities", "displayName", "headline", "id", "rating", "startingPrice", "verified" ]
+        "required" : [ "bookable", "categories", "cities", "displayName", "headline", "id", "rating", "startingPrice", "verified" ]
       },
       "ProviderProfile" : {
         "type" : "object",
@@ -2120,22 +2124,34 @@
       },
       "StartingPrice" : {
         "type" : "object",
-        "description" : "The pro's lowest active price, within the searched category if there is one: a fixed price, or an hourly rate",
+        "description" : "The pro's cheapest job, within the searched category if there is one. Search sorts on amount",
         "properties" : {
           "amount" : {
             "type" : "number",
+            "description" : "The fixed price, or for hourly work the rate times the shortest booking",
             "example" : 499
           },
           "currency" : {
             "type" : "string",
             "example" : "INR"
           },
+          "durationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "How long a FIXED job takes, or the shortest HOURLY booking",
+            "example" : 60
+          },
           "pricingType" : {
             "type" : "string",
             "enum" : [ "FIXED", "HOURLY" ]
+          },
+          "rate" : {
+            "type" : "number",
+            "description" : "The hourly rate; set for HOURLY",
+            "example" : 450
           }
         },
-        "required" : [ "amount", "currency", "pricingType" ]
+        "required" : [ "amount", "currency", "durationMinutes", "pricingType" ]
       },
       "UpdateMeRequest" : {
         "type" : "object",
