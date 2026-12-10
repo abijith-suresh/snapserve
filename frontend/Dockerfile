@@ -11,7 +11,11 @@ RUN bun run build
 
 FROM docker.io/nginxinc/nginx-unprivileged:stable-alpine
 
-COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+# The image entrypoint renders templates/*.template into conf.d, substituting only defined env vars,
+# so nginx variables such as $http_host are left alone. NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 sets
+# NGINX_LOCAL_RESOLVERS from the container's resolv.conf (127.0.0.11 on Docker, the gateway on Podman).
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+COPY deploy/default.conf.template /etc/nginx/templates/default.conf.template
 COPY deploy/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 

@@ -24,11 +24,12 @@ server {
   # The API trusts X-Forwarded-* (prod profile), so this proxy is the first hop and overwrites
   # them with what it saw instead of appending to whatever the client sent.
   # ^~ keeps the regex locations below (static file extensions) from ever shadowing /api paths.
-  # A variable proxy_pass makes nginx re-resolve `api` through Docker's DNS every 10 seconds, so a
-  # recreated API container is picked up without restarting nginx; with no URI part the request
-  # path and query are passed through unchanged.
+  # A variable proxy_pass makes nginx re-resolve `api` every 10 seconds, so a
+  # recreated API container is picked up without restarting nginx. The resolver address comes from
+  # the image entrypoint (NGINX_ENTRYPOINT_LOCAL_RESOLVERS), so it is right on Docker and Podman
+  # alike. With no URI part the request path and query are passed through unchanged.
   location ^~ /api/ {
-    resolver 127.0.0.11 valid=10s ipv6=off;
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
     set $api_upstream api:8080;
     proxy_pass http://$api_upstream;
     proxy_set_header Host $http_host;

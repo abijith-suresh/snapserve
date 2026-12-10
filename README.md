@@ -145,7 +145,7 @@ docker compose up --build
 Every variable is documented in `.env.example`.
 
 This stack speaks plain http. To add TLS, terminate it in front of nginx and make nginx pass that
-proxy's `X-Forwarded-Proto` to the API (see the comment in `frontend/deploy/nginx.conf`); until
+proxy's `X-Forwarded-Proto` to the API (see the comment in `frontend/deploy/default.conf.template`); until
 then the API sees every request as http.
 
 ## Run for development
