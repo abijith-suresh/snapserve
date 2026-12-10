@@ -158,6 +158,9 @@ describe('pro onboarding', () => {
           ),
         { once: true }
       ),
+      http.get('*/api/v1/providers/me/working-hours', () =>
+        HttpResponse.json(workingHours({ intervals: [], bookable: false }))
+      ),
       http.post('*/api/v1/providers/me/offerings', async ({ request }) => {
         sent = await request.json()
         return HttpResponse.json(offering(), { status: 201 })
@@ -244,6 +247,28 @@ describe('pro onboarding', () => {
         end: '18:00',
       })),
     })
+  })
+
+  it('resumes at the first service when hours were already saved', async () => {
+    server.use(
+      http.get(
+        '*/api/v1/providers/me/profile',
+        () =>
+          HttpResponse.json(
+            proProfile({
+              onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
+              publiclyVisible: false,
+            })
+          ),
+        { once: true }
+      )
+    )
+    startSession(authResponse({ role: 'PROVIDER' }))
+    renderApp('/pro/onboarding')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Add your first service' })
+    ).toBeInTheDocument()
   })
 
   it('sends a pro who hasn’t finished from the dashboard to set-up', async () => {

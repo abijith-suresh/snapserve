@@ -98,7 +98,8 @@ export function HoursEditor({
       <p className="flex items-start gap-2.5 text-muted-foreground text-sm">
         <Globe aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <span>
-          All times are in {zoneName(timeZone)} ({timeZone}), wherever you are.
+          All times are in {zoneName(timeZone)} ({timeZone}), wherever you are. The latest end time
+          is 11:30 pm.
         </span>
       </p>
 
@@ -154,7 +155,7 @@ function DayCard({
     setValue(`days.${index}.enabled`, !enabled, { shouldDirty: true })
   }
 
-  function copyTo(targets: number[]) {
+  function copyTo(targets: number[], where: string) {
     const source = getValues(`days.${index}`)
     for (const target of targets) {
       if (target === index) continue
@@ -164,11 +165,7 @@ function DayCard({
         { shouldDirty: true }
       )
     }
-    toast.success(
-      targets.length === 7
-        ? `Copied ${day?.name}’s hours to every day`
-        : `Copied ${day?.name}’s hours to weekdays`
-    )
+    toast.success(`Copied ${day?.name}’s hours to ${where}`)
   }
 
   return (
@@ -221,10 +218,10 @@ function DayCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => copyTo([0, 1, 2, 3, 4])}>
+              <DropdownMenuItem onSelect={() => copyTo([0, 1, 2, 3, 4], 'Monday to Friday')}>
                 Weekdays (Mon to Fri)
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => copyTo([0, 1, 2, 3, 4, 5, 6])}>
+              <DropdownMenuItem onSelect={() => copyTo([0, 1, 2, 3, 4, 5, 6], 'every day')}>
                 Every day
               </DropdownMenuItem>
             </DropdownMenuContent>

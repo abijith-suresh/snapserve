@@ -12,6 +12,10 @@ import com.snapserve.support.PostgresTestConfig;
 import com.snapserve.support.TestAccounts;
 import com.snapserve.support.TestAccounts.SignedIn;
 import java.time.LocalTime;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -147,6 +151,71 @@ class WorkingHoursIntegrationTest {
   }
 
   @Test
+  void aRangeInsideALongerOneIsRejectedEvenWithAnotherRangeBetween() throws Exception {
+    var pro = TestAccounts.pro(mockMvc, "Ravi");
+
+    // 09-17 contains 11-12; 10-11 sits between them once sorted, so comparing only neighbours
+    // would miss it.
+    assertProblem(
+            save(
+                pro,
+                """
+                {"intervals": [{"dayOfWeek": 1, "start": "09:00", "end": "17:00"},
+                               {"dayOfWeek": 1, "start": "09:30", "end": "10:00"},
+                               {"dayOfWeek": 1, "start": "11:00", "end": "12:00"}]}
+                """),
+            400)
+        .andExpect(jsonPath("$.fieldErrors['intervals[0]']").doesNotExist())
+        .andExpect(jsonPath("$.fieldErrors['intervals[1]']").value(WorkingHoursService.OVERLAP))
+        .andExpect(jsonPath("$.fieldErrors['intervals[2]']").value(WorkingHoursService.OVERLAP));
+  }
+
+  @Test
+  void moreThanAWeeksWorthOfRangesIsRejectedEarly() throws Exception {
+    var pro = TestAccounts.pro(mockMvc, "Ravi");
+    var ranges = new StringBuilder();
+    for (int i = 0; i < 43; i++) {
+      ranges.append(i == 0 ? "" : ",");
+      ranges.append(
+          "{\"dayOfWeek\": %d, \"start\": \"09:00\", \"end\": \"10:00\"}".formatted(i % 7 + 1));
+    }
+
+    assertProblem(save(pro, "{\"intervals\": [" + ranges + "]}"), 400)
+        .andExpect(jsonPath("$.fieldErrors.intervals").value(WorkingHoursService.TOO_MANY));
+  }
+
+  @Test
+  void concurrentSavesNeverLeaveOverlappingRangesBehind() throws Exception {
+    var pro = TestAccounts.pro(mockMvc, "Ravi");
+    var morning = week(1, "09:00", "12:00");
+    var overlapping = week(1, "11:00", "14:00");
+    var pool = Executors.newFixedThreadPool(2);
+    try {
+      for (int round = 0; round < 15; round++) {
+        var start = new CountDownLatch(1);
+        var results =
+            List.of(
+                pool.submit(() -> saveWhenReleased(start, pro, morning)),
+                pool.submit(() -> saveWhenReleased(start, pro, overlapping)));
+        start.countDown();
+        for (var result : results) {
+          result.get(30, TimeUnit.SECONDS);
+        }
+        var stored = workingHours.hours(pro.id());
+        // Each request replaces the whole week, so exactly one of them wins.
+        assertThat(stored).hasSize(1);
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  private int saveWhenReleased(CountDownLatch start, SignedIn who, String body) throws Exception {
+    start.await();
+    return save(who, body).andReturn().getResponse().getStatus();
+  }
+
+  @Test
   void invertedAndEmptyRangesAreRejected() throws Exception {
     var pro = TestAccounts.pro(mockMvc, "Ravi");
 
@@ -195,7 +264,8 @@ class WorkingHoursIntegrationTest {
         .andExpect(jsonPath("$.fieldErrors['intervals[3]']").value(WorkingHoursService.BAD_TIME))
         .andExpect(jsonPath("$.fieldErrors['intervals[4]']").value(WorkingHoursService.BAD_TIME))
         .andExpect(jsonPath("$.fieldErrors['intervals[5]']").value(WorkingHoursService.BAD_TIME))
-        .andExpect(jsonPath("$.fieldErrors['intervals[6]']").value(WorkingHoursService.BAD_DAY));
+        .andExpect(
+            jsonPath("$.fieldErrors['intervals[6]']").value(WorkingHoursService.EMPTY_RANGE));
     assertProblem(save(pro, "{}"), 400)
         .andExpect(
             jsonPath("$.fieldErrors.intervals").value(WorkingHoursService.INTERVALS_REQUIRED));

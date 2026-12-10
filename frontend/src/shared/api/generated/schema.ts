@@ -572,7 +572,7 @@ export interface components {
              */
             dayOfWeek: number;
             /**
-             * @description End, HH:mm, after the start
+             * @description End, HH:mm, after the start; the latest allowed is 23:30
              * @example 17:30
              */
             end: string;
@@ -582,7 +582,7 @@ export interface components {
              */
             start: string;
         };
-        /** @description The pro's whole week. Each range is on one weekday, in 30-minute steps, and ranges on the same day must not overlap. Days with no range are days off. */
+        /** @description The pro's whole week. Each range is on one weekday, in 30-minute steps, and ranges on the same day must not overlap. Days with no range are days off. At most 6 ranges a day and 42 in all. The latest end time is 23:30 (11:30 pm). */
         WorkingHoursRequest: {
             intervals: components["schemas"]["WorkingHoursRangeRequest"][];
         };
@@ -1406,7 +1406,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkingHours"];
                 };
             };
-            /** @description A range is inverted, off the 30-minute steps or overlaps another; fieldErrors is keyed intervals[<index>] */
+            /** @description A range is inverted, ends after 23:30, is off the 30-minute steps or overlaps another; fieldErrors is keyed intervals[<index>] */
             400: {
                 headers: {
                     [name: string]: unknown;

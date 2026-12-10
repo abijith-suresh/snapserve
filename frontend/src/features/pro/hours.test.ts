@@ -74,6 +74,22 @@ describe('working hours helpers', () => {
     ])
   })
 
+  it('catches a range inside a longer one even with another range between them', () => {
+    const week = defaultWeek()
+    const monday = week.days[0]
+    if (!monday) throw new Error('a week has seven days')
+    monday.ranges = [
+      { start: '09:00', end: '17:00' },
+      { start: '09:30', end: '10:00' },
+      { start: '11:00', end: '12:00' },
+    ]
+
+    expect(validateWeek(week)).toEqual([
+      { day: 0, range: 1, message: MESSAGES.overlap },
+      { day: 0, range: 2, message: MESSAGES.overlap },
+    ])
+  })
+
   it('offers the next range after the last, and falls back late in the day', () => {
     expect(nextRange([{ start: '09:00', end: '12:00' }])).toEqual({ start: '12:00', end: '14:00' })
     expect(nextRange([{ start: '09:00', end: '22:00' }])).toEqual({ start: '22:00', end: '23:30' })

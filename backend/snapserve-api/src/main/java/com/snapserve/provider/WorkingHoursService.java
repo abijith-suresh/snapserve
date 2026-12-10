@@ -29,9 +29,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkingHoursService {
 
   static final int MAX_RANGES_PER_DAY = 6;
+  static final int MAX_RANGES = 7 * MAX_RANGES_PER_DAY;
+  static final String TOO_MANY = "Use at most " + MAX_RANGES + " ranges in a week";
+  static final String EMPTY_RANGE = "This range is empty; give it a day, a start and an end";
   static final String INTERVALS_REQUIRED = "Send the list of ranges; leave it empty for no hours";
   static final String BAD_DAY = "Choose a day of the week";
-  static final String BAD_TIME = "Use a time like 09:00";
+  static final String BAD_TIME = "Use a time like 09:00; the latest end time is 23:30";
   static final String STEPS = "Use 30-minute steps, like 09:00 or 09:30";
   static final String INVERTED = "End time must be after the start time";
   static final String OVERLAP = "This overlaps another range on the same day";
@@ -93,7 +96,9 @@ public class WorkingHoursService {
    */
   @Transactional
   public WeekView replace(UUID providerId, List<RangeInput> input) {
-    if (!profiles.existsById(providerId)) {
+    // The row lock makes concurrent saves for one pro run one after the other, so two requests
+    // can never each pass validation and then store ranges that overlap each other.
+    if (profiles.findByIdForUpdate(providerId).isEmpty()) {
       throw new ApiException(HttpStatus.FORBIDDEN, "Only pros have working hours");
     }
     var ranges = validate(input);
@@ -121,6 +126,10 @@ public class WorkingHoursService {
           "Request validation failed",
           Map.of("intervals", INTERVALS_REQUIRED));
     }
+    if (input.size() > MAX_RANGES) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST, "Request validation failed", Map.of("intervals", TOO_MANY));
+    }
     Map<String, String> errors = new LinkedHashMap<>();
     var parsed = new ArrayList<Indexed>();
     for (int i = 0; i < input.size(); i++) {
@@ -134,11 +143,15 @@ public class WorkingHoursService {
         p -> perDay.computeIfAbsent(p.range().dayOfWeek(), d -> new ArrayList<>()).add(p));
     for (var day : perDay.values()) {
       day.sort(Comparator.comparing(p -> p.range().start()));
-      for (int i = 1; i < day.size(); i++) {
-        var earlier = day.get(i - 1).range();
-        var later = day.get(i);
-        if (later.range().start().isBefore(earlier.end())) {
+      // Compare with the furthest end so far, not just the previous range: a range can sit
+      // inside an earlier, longer one with another range between them.
+      LocalTime furthestEnd = null;
+      for (var later : day) {
+        if (furthestEnd != null && later.range().start().isBefore(furthestEnd)) {
           errors.putIfAbsent("intervals[" + later.index() + "]", OVERLAP);
+        }
+        if (furthestEnd == null || later.range().end().isAfter(furthestEnd)) {
+          furthestEnd = later.range().end();
         }
       }
       if (day.size() > MAX_RANGES_PER_DAY) {
@@ -158,7 +171,10 @@ public class WorkingHoursService {
 
   /** Adds the parsed range to {@code out}; returns the error message, or null when it is fine. */
   private static String parse(RangeInput item, int index, List<Indexed> out) {
-    if (item == null || item.dayOfWeek() == null || item.dayOfWeek() < 1 || item.dayOfWeek() > 7) {
+    if (item == null) {
+      return EMPTY_RANGE;
+    }
+    if (item.dayOfWeek() == null || item.dayOfWeek() < 1 || item.dayOfWeek() > 7) {
       return BAD_DAY;
     }
     var start = time(item.start());

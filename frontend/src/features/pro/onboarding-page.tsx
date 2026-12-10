@@ -76,20 +76,48 @@ export function OnboardingPage() {
         data.onboarding.complete ? (
           <Navigate to="/pro/dashboard" replace />
         ) : (
-          <OnboardingFlow profile={data} />
+          <Resume profile={data} />
         )
       }
     </QueryState>
   )
 }
 
-function OnboardingFlow({ profile }: { profile: ProviderProfile }) {
+/**
+ * Where to start. Judged once, when the page opens: saving the profile mid-flow also makes it
+ * complete, and must not restart the flow. A pro who saved their profile on an earlier visit may
+ * have saved hours too, which decides where they resume.
+ */
+function Resume({ profile }: { profile: ProviderProfile }) {
+  const [resuming] = useState(profile.onboarding.profileComplete)
+  return resuming ? (
+    <ResumeFlow profile={profile} />
+  ) : (
+    <OnboardingFlow profile={profile} hasHours={false} />
+  )
+}
+
+function ResumeFlow({ profile }: { profile: ProviderProfile }) {
+  const hours = useMyWorkingHours()
+  return (
+    <QueryState
+      query={hours}
+      title="Set up your profile"
+      errorTitle="Your set-up couldn’t be loaded"
+    >
+      {(data) => <OnboardingFlow profile={profile} hasHours={data.intervals.length > 0} />}
+    </QueryState>
+  )
+}
+
+function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHours: boolean }) {
   const account = useSignedInAccount()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const cities = useCities()
-  // A pro who left after saving their profile picks up at their hours.
-  const [step, setStep] = useState(profile.onboarding.profileComplete ? 2 : 0)
+  // A pro who left after saving their profile picks up at their hours, or at their first
+  // service if those are saved too.
+  const [step, setStep] = useState(profile.onboarding.profileComplete ? (hasHours ? 3 : 2) : 0)
   const [basics, setBasics] = useState<BasicsValues>(() => basicsFrom(profile))
   const [cityIds, setCityIds] = useState<string[]>(() => profile.cities.map((city) => city.id))
   const [basicsErrors, setBasicsErrors] = useState<BasicsErrors>({})

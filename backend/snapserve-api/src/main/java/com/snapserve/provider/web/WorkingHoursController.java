@@ -53,8 +53,8 @@ class WorkingHoursController {
   @ApiResponse(
       responseCode = "400",
       description =
-          "A range is inverted, off the 30-minute steps or overlaps another; fieldErrors is keyed"
-              + " intervals[<index>]",
+          "A range is inverted, ends after 23:30, is off the 30-minute steps or overlaps another;"
+              + " fieldErrors is keyed intervals[<index>]",
       content =
           @Content(
               mediaType = ApiProblem.MEDIA_TYPE,

@@ -7,7 +7,8 @@ import java.util.List;
 @Schema(
     description =
         "The pro's whole week. Each range is on one weekday, in 30-minute steps, and ranges on the"
-            + " same day must not overlap. Days with no range are days off.")
+            + " same day must not overlap. Days with no range are days off. At most 6 ranges a day"
+            + " and 42 in all. The latest end time is 23:30 (11:30 pm).")
 public record WorkingHoursRequest(
     @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Range> intervals) {
 
@@ -25,7 +26,7 @@ public record WorkingHoursRequest(
               requiredMode = Schema.RequiredMode.REQUIRED)
           String start,
       @Schema(
-              description = "End, HH:mm, after the start",
+              description = "End, HH:mm, after the start; the latest allowed is 23:30",
               example = "17:30",
               requiredMode = Schema.RequiredMode.REQUIRED)
           String end) {}

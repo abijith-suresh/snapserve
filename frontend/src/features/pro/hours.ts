@@ -131,12 +131,14 @@ export function validateWeek(week: WeekValues): RangeProblem[] {
       }
     })
     valid.sort((a, b) => a.start - b.start)
-    for (let i = 1; i < valid.length; i++) {
-      const earlier = valid[i - 1]
-      const later = valid[i]
-      if (earlier && later && later.start < earlier.end) {
-        problems.push({ day: dayIndex, range: later.range, message: MESSAGES.overlap })
+    // Compare with the furthest end so far, not only the previous range, so a range inside a
+    // longer one is caught even when another range sits between them.
+    let furthestEnd = -1
+    for (const range of valid) {
+      if (range.start < furthestEnd) {
+        problems.push({ day: dayIndex, range: range.range, message: MESSAGES.overlap })
       }
+      furthestEnd = Math.max(furthestEnd, range.end)
     }
   })
   return problems
