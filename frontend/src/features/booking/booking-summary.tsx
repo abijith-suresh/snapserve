@@ -2,6 +2,7 @@ import { CalendarClock, Clock, Info, Loader2, MapPin, Send } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Perforation } from '@/components/ui/perforation'
 import { UserAvatar } from '@/components/user-avatar'
 import type { PublicOffering, PublicProvider } from '@/features/discovery/api'
 import { firstName, zoneName } from '@/features/discovery/format'
@@ -39,7 +40,7 @@ export function BookingSummary({
   return (
     <section
       aria-labelledby="summary-heading"
-      className="overflow-hidden rounded-2xl border bg-card shadow-md"
+      className="relative overflow-hidden rounded-2xl border bg-card shadow-md"
     >
       <div className="flex items-center gap-3 bg-feature px-5 py-4 text-feature-foreground sm:px-6">
         <UserAvatar name={pro.displayName} photoUrl={pro.photoUrl} size="sm" />
@@ -73,10 +74,7 @@ export function BookingSummary({
         </Row>
       </dl>
 
-      <div aria-hidden="true" className="relative h-0 border-t-2 border-dashed">
-        <span className="absolute -top-3 -left-3 size-6 rounded-full border-r bg-background" />
-        <span className="absolute -top-3 -right-3 size-6 rounded-full border-l bg-background" />
-      </div>
+      <Perforation />
 
       <div className="p-5 sm:p-6">
         <div className="flex items-end justify-between gap-4">
