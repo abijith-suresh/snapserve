@@ -2,6 +2,7 @@ import { BadgeCheck, CalendarDays, MessageSquareWarning } from 'lucide-react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AppShell } from '@/components/layout/app-shell'
 import { PageLoading } from '@/components/states/states'
+import { AccountPage } from '@/features/account/account-page'
 import { GuestOnly, RequireRole } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/login-page'
 import { SignupPage } from '@/features/auth/signup-page'
@@ -47,6 +48,10 @@ export const routes: RouteObject[] = [
           { path: 'signup', element: <SignupPage /> },
           { path: 'become-a-pro', element: <SignupPage defaultRole="PROVIDER" /> },
         ],
+      },
+      {
+        element: <RequireRole roles={['CUSTOMER', 'PROVIDER', 'ADMIN']} />,
+        children: [{ path: 'account', element: <AccountPage /> }],
       },
       {
         element: <RequireRole roles={['CUSTOMER']} />,

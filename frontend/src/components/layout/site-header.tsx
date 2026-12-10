@@ -1,4 +1,4 @@
-import { LogOut, Menu } from 'lucide-react'
+import { LogOut, Menu, Settings } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import { navFor, useViewerRole } from '@/app/navigation'
@@ -101,12 +101,18 @@ export function SiteHeader() {
               {account ? (
                 <div className="mt-auto flex flex-col gap-4 border-t p-5">
                   <div className="flex items-center gap-3">
-                    <UserAvatar name={account.displayName} size="lg" />
+                    <UserAvatar name={account.displayName} photoUrl={account.photoUrl} size="lg" />
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{account.displayName}</p>
                       <p className="truncate text-muted-foreground text-sm">{account.email}</p>
                     </div>
                   </div>
+                  <Button asChild size="lg" variant="outline">
+                    <Link to="/account" onClick={() => setMenuOpen(false)}>
+                      <Settings aria-hidden="true" />
+                      Account settings
+                    </Link>
+                  </Button>
                   <Button
                     size="lg"
                     variant="outline"

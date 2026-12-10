@@ -41,7 +41,9 @@ export function startSession(auth: AuthResponse) {
 }
 
 /** The signed-in account changed (e.g. a new display name); the token stays as it is. */
-export function updateSessionAccount(changes: Partial<Pick<Account, 'displayName'>>) {
+export function updateSessionAccount(
+  changes: Partial<Pick<Account, 'displayName' | 'phone' | 'photoUrl'>>
+) {
   if (session.status !== 'authenticated') return
   set({ status: 'authenticated', account: { ...session.account, ...changes } })
 }

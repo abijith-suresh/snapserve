@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
+import { PhotoCard } from '@/features/account/photo-card'
 import { FormAlert } from '@/features/auth/form-fields'
 import { applyProblem, NETWORK_ERROR } from '@/features/auth/server-errors'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
@@ -63,7 +64,7 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
       }
       queryClient.setQueryData(proKeys.profile(account.id), data)
       // The header shows the account's name; keep it in step with the new one.
-      updateSessionAccount({ displayName: data.displayName })
+      updateSessionAccount({ displayName: data.displayName, phone: data.phone })
       reset({ ...basicsFrom(data), cityIds: data.cities.map((city) => city.id) })
       toast.success('Profile saved')
     } catch {
@@ -78,6 +79,10 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
       <p className="mt-3 text-lead text-muted-foreground">
         What customers read about you, and where you work.
       </p>
+
+      <div className="mt-8">
+        <PhotoCard account={account} />
+      </div>
 
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="mt-8 grid gap-5">
         {formError ? <FormAlert>{formError}</FormAlert> : null}

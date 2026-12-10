@@ -1,4 +1,4 @@
-import { House, LogOut } from 'lucide-react'
+import { House, LogOut, Settings } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -50,7 +50,7 @@ export function AccountMenu({ account }: { account: Account }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-10 gap-2 rounded-full pr-1 pl-1 sm:pr-3">
-          <UserAvatar name={account.displayName} />
+          <UserAvatar name={account.displayName} photoUrl={account.photoUrl} />
           <span className="hidden max-w-[10rem] truncate sm:inline">
             {firstName(account.displayName)}
           </span>
@@ -59,7 +59,7 @@ export function AccountMenu({ account }: { account: Account }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel className="flex items-start gap-3 py-2 font-normal">
-          <UserAvatar name={account.displayName} size="lg" />
+          <UserAvatar name={account.displayName} photoUrl={account.photoUrl} size="lg" />
           <span className="grid min-w-0 gap-0.5">
             <span className="truncate font-semibold text-foreground">{account.displayName}</span>
             <span className="truncate text-muted-foreground text-xs">{account.email}</span>
@@ -73,6 +73,12 @@ export function AccountMenu({ account }: { account: Account }) {
           <Link to={homeFor(account.role)}>
             <House />
             {HOME_LABEL[account.role]}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/account">
+            <Settings />
+            Account settings
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
