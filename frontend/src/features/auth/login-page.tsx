@@ -9,7 +9,7 @@ import { startSession, useSession } from '@/shared/api/session'
 import { FormAlert, PasswordField, TextField } from './form-fields'
 import { safeReturnTo } from './homes'
 import { type LoginValues, loginSchema } from './schemas'
-import { applyProblem, NETWORK_ERROR } from './server-errors'
+import { applyProblem, NETWORK_ERROR, throttledMessage } from './server-errors'
 
 export function LoginPage() {
   const [params] = useSearchParams()
@@ -31,9 +31,10 @@ export function LoginPage() {
   async function onSubmit(values: LoginValues) {
     setFormError(null)
     try {
-      const { data, error } = await api.POST('/api/v1/auth/login', { body: values })
+      const { data, error, response } = await api.POST('/api/v1/auth/login', { body: values })
       // On success the GuestOnly guard sends the person on to returnTo or their home.
       if (data) startSession(data)
+      else if (response.status === 429) setFormError(throttledMessage(response))
       else setFormError(applyProblem(error, ['email', 'password'], setError))
     } catch {
       setFormError(NETWORK_ERROR)

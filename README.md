@@ -85,6 +85,11 @@ Compose nginx, which overwrites them with what it saw. That proxy is not in `doc
 yet, which still publishes the API's port 8080 directly; until it lands, the IPs recorded in a
 prod-profile deployment can be spoofed.
 
+Failed logins are throttled in memory per account and per client IP (5 and 20 failures per 15
+minutes by default, then a 15 minute lockout that refuses even the right password with a 429 and
+`Retry-After`; tune under `app.auth.login-throttle`). The IP is the one above, so the per-IP limit
+shares that trust boundary.
+
 ### Typed API client
 
 The OpenAPI spec is committed at `frontend/src/shared/api/generated/openapi.json`, with TypeScript

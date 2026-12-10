@@ -101,6 +101,20 @@ class AuthController {
           @Content(
               mediaType = ApiProblem.MEDIA_TYPE,
               schema = @Schema(implementation = ApiProblem.class)))
+  @ApiResponse(
+      responseCode = "429",
+      description =
+          "Too many failed attempts for this account or IP; refused even with the right password"
+              + " until Retry-After passes",
+      headers =
+          @Header(
+              name = HttpHeaders.RETRY_AFTER,
+              description = "Seconds until another attempt is allowed",
+              schema = @Schema(type = "integer")),
+      content =
+          @Content(
+              mediaType = ApiProblem.MEDIA_TYPE,
+              schema = @Schema(implementation = ApiProblem.class)))
   ResponseEntity<AuthResponse> login(
       @Valid @RequestBody LoginRequest body, HttpServletRequest request) {
     var session = auth.login(body.email(), body.password(), client(request));

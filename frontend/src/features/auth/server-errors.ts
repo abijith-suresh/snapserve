@@ -24,3 +24,11 @@ export function applyProblem<T extends FieldValues>(
   }
   return matched > 0 ? null : problem.detail
 }
+
+/** The form message for a 429, using its Retry-After header (seconds) when present. */
+export function throttledMessage(response: Response): string {
+  const seconds = Number(response.headers.get('Retry-After'))
+  if (!Number.isFinite(seconds) || seconds <= 0) return 'Too many attempts. Try again later.'
+  const minutes = Math.ceil(seconds / 60)
+  return `Too many attempts. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+}
