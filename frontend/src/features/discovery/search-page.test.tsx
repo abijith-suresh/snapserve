@@ -1,0 +1,163 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { renderApp } from '@/test/render'
+import { HttpResponse, http, page, problem, proCard, server } from '@/test/server'
+
+/** Records the query string of every search the page sends. */
+function recordSearches(respond: () => Response = () => HttpResponse.json(page([proCard()]))) {
+  const sent: URLSearchParams[] = []
+  server.use(
+    http.get('*/api/v1/providers', ({ request }) => {
+      sent.push(new URL(request.url).searchParams)
+      return respond()
+    })
+  )
+  return sent
+}
+
+describe('pro search', () => {
+  it('searches with the filters in the URL and shows the results', async () => {
+    const sent = recordSearches(() =>
+      HttpResponse.json(page([proCard()], { page: 1, totalItems: 14, totalPages: 2 }))
+    )
+    renderApp('/pros?category=plumbing&city=kochi&q=tap&sort=rating&page=2')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Plumbing pros in Kochi' })
+    ).toBeInTheDocument()
+    const link = await screen.findByRole('link', { name: 'Ravi Kumar' })
+    expect(link).toHaveAttribute('href', '/pros/7f1c0c3e-2f5e-4a8c-9a59-2a8a6f1d0002')
+    expect(screen.getByText('14 pros')).toBeInTheDocument()
+
+    const card = link.closest('article') as HTMLElement
+    expect(within(card).getByText('Verified')).toBeInTheDocument()
+    expect(within(card).getByText('4.8')).toBeInTheDocument()
+    expect(within(card).getByText('(12 reviews)')).toBeInTheDocument()
+    expect(within(card).getByText('₹499')).toBeInTheDocument()
+    expect(within(card).getByText('fixed price')).toBeInTheDocument()
+
+    const query = sent.at(-1)
+    expect(Object.fromEntries(query ?? [])).toEqual({
+      category: 'plumbing',
+      city: 'kochi',
+      q: 'tap',
+      sort: 'RATING',
+      page: '1',
+      size: '12',
+    })
+    expect(screen.getByRole('searchbox', { name: 'Search by name or job' })).toHaveValue('tap')
+    expect(
+      within(screen.getByRole('navigation', { name: 'Filter by service' })).getByRole('link', {
+        name: 'Plumbing',
+      })
+    ).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('keeps every change in the URL, so back and forward work', async () => {
+    recordSearches()
+    const { user, router } = renderApp('/pros?page=3')
+    await screen.findByRole('link', { name: 'Ravi Kumar' })
+
+    await user.selectOptions(screen.getByLabelText('City'), 'kochi')
+    expect(router.state.location.search).toBe('?city=kochi')
+
+    await user.type(screen.getByRole('searchbox'), 'leaking tap')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(router.state.location.search).toBe('?city=kochi&q=leaking+tap')
+
+    await user.selectOptions(screen.getByLabelText('Sort by'), 'PRICE_LOW')
+    expect(router.state.location.search).toBe('?city=kochi&q=leaking+tap&sort=price-low')
+
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Filter by service' })).getByRole('link', {
+        name: 'Cleaning',
+      })
+    )
+    expect(router.state.location.search).toBe(
+      '?category=cleaning&city=kochi&q=leaking+tap&sort=price-low'
+    )
+
+    await router.navigate(-2)
+    await waitFor(() => expect(router.state.location.search).toBe('?city=kochi&q=leaking+tap'))
+    await router.navigate(-1)
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue(''))
+    expect(screen.getByLabelText('City')).toHaveValue('kochi')
+  })
+
+  it('removes one filter at a time, or clears them all', async () => {
+    recordSearches()
+    const { user, router } = renderApp('/pros?city=kochi&q=tap')
+    const filters = await screen.findByRole('list', { name: 'Filters' })
+
+    await user.click(within(filters).getByRole('link', { name: /“tap”/ }))
+    expect(router.state.location.search).toBe('?city=kochi')
+
+    await router.navigate('/pros?city=kochi&q=tap&category=plumbing')
+    await user.click(await screen.findByRole('link', { name: 'Clear all' }))
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('pages through results with real links', async () => {
+    recordSearches(() =>
+      HttpResponse.json(page([proCard()], { page: 0, totalItems: 30, totalPages: 3 }))
+    )
+    renderApp('/pros?city=kochi')
+    const pages = await screen.findByRole('navigation', { name: 'Pages of results' })
+
+    expect(within(pages).getByRole('link', { name: /Next/ })).toHaveAttribute(
+      'href',
+      '/pros?city=kochi&page=2'
+    )
+    expect(within(pages).getByRole('link', { name: 'Page 1' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(within(pages).queryByRole('link', { name: /Previous/ })).not.toBeInTheDocument()
+  })
+
+  it('suggests a wider search when nothing matches', async () => {
+    recordSearches(() => HttpResponse.json(page([])))
+    renderApp('/pros?category=plumbing&city=kochi&q=tap')
+
+    expect(
+      await screen.findByRole('heading', { name: 'No plumbing pros in Kochi match' })
+    ).toBeInTheDocument()
+    expect(screen.getByText('0 pros')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Search without “tap”' })).toHaveAttribute(
+      'href',
+      '/pros?category=plumbing&city=kochi'
+    )
+    expect(screen.getByRole('link', { name: 'Try every city' })).toHaveAttribute(
+      'href',
+      '/pros?category=plumbing&q=tap'
+    )
+  })
+
+  it('explains an old link to a service that is no longer listed', async () => {
+    recordSearches(() =>
+      problem(400, 'Request validation failed', { category: 'Choose one of the listed services' })
+    )
+    renderApp('/pros?category=astrology')
+
+    expect(
+      await screen.findByRole('heading', { name: 'That service isn’t listed' })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See every service' })).toHaveAttribute('href', '/pros')
+  })
+
+  it('offers a retry when the search fails, keeping the filters', async () => {
+    let calls = 0
+    recordSearches(() => {
+      calls += 1
+      return calls === 1
+        ? problem(500, 'Unexpected server error')
+        : HttpResponse.json(page([proCard()]))
+    })
+    const { user } = renderApp('/pros?city=kochi')
+
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText('Pros couldn’t be loaded')).toBeInTheDocument()
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('link', { name: 'Ravi Kumar' })).toBeInTheDocument()
+  })
+})
