@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { type Path, useForm } from 'react-hook-form'
 import { Navigate, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { PageLoading } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { FormAlert } from '@/features/auth/form-fields'
 import { applyProblem, NETWORK_ERROR } from '@/features/auth/server-errors'
@@ -99,15 +100,14 @@ function Resume({ profile }: { profile: ProviderProfile }) {
 
 function ResumeFlow({ profile }: { profile: ProviderProfile }) {
   const hours = useMyWorkingHours()
-  return (
-    <QueryState
-      query={hours}
-      title="Set up your profile"
-      errorTitle="Your set-up couldn’t be loaded"
-    >
-      {(data) => <OnboardingFlow profile={profile} hasHours={data.intervals.length > 0} />}
-    </QueryState>
-  )
+  // Decided once, from the first answer. If the hours can't be loaded, resume at the hours step:
+  // it asks again, so nothing is lost. Later refetches must not move the pro to another step.
+  const hasHours = useRef<boolean | null>(null)
+  if (hasHours.current === null && (hours.data !== undefined || hours.isError)) {
+    hasHours.current = (hours.data?.intervals.length ?? 0) > 0
+  }
+  if (hasHours.current === null) return <PageLoading label="Loading set-up" />
+  return <OnboardingFlow profile={profile} hasHours={hasHours.current} />
 }
 
 function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHours: boolean }) {

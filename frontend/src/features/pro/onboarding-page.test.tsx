@@ -271,6 +271,31 @@ describe('pro onboarding', () => {
     ).toBeInTheDocument()
   })
 
+  it('resumes at the hours when the saved hours can’t be loaded', async () => {
+    server.use(
+      http.get(
+        '*/api/v1/providers/me/profile',
+        () =>
+          HttpResponse.json(
+            proProfile({
+              onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
+              publiclyVisible: false,
+            })
+          ),
+        { once: true }
+      ),
+      http.get('*/api/v1/providers/me/working-hours', () => problem(500, 'Server error'), {
+        once: true,
+      })
+    )
+    startSession(authResponse({ role: 'PROVIDER' }))
+    renderApp('/pro/onboarding')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'When do you work?' })
+    ).toBeInTheDocument()
+  })
+
   it('sends a pro who hasn’t finished from the dashboard to set-up', async () => {
     signedInNewPro()
     const { router } = renderApp('/pro/dashboard')
