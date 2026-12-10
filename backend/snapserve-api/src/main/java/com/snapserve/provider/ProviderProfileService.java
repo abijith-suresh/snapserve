@@ -31,7 +31,7 @@ public class ProviderProfileService {
    */
   @EventListener
   @Transactional
-  void onAccountRegistered(AccountRegistered event) {
+  public void onAccountRegistered(AccountRegistered event) {
     if (event.role() == AccountRole.PROVIDER) {
       profiles.save(new ProviderProfile(event.accountId()));
     }
