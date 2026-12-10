@@ -1,0 +1,250 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { localDate } from '@/features/discovery/format'
+import { endSession, startSession } from '@/shared/api/session'
+import { renderApp } from '@/test/render'
+import {
+  authResponse,
+  HttpResponse,
+  http,
+  page,
+  problem,
+  publicProvider,
+  server,
+} from '@/test/server'
+import type { Booking, CreateBookingRequest } from './api'
+import { parseBookState } from './book-state'
+
+const PRO_ID = '7f1c0c3e-2f5e-4a8c-9a59-2a8a6f1d0002'
+const TAP = '30000000-0000-4000-8000-000000000001'
+const CLEAN = '30000000-0000-4000-8000-000000000002'
+const BOOK = `/pros/${PRO_ID}/book`
+const ZONE = 'Asia/Kolkata'
+const BOOKING_ID = '40000000-0000-4000-8000-000000000001'
+
+const tomorrow = localDate(new Date(Date.now() + 86_400_000), ZONE)
+/** 9:00 and 9:30 am India time, tomorrow. */
+const NINE = `${tomorrow}T03:30:00Z`
+const NINE_THIRTY = `${tomorrow}T04:00:00Z`
+
+function customer() {
+  startSession(authResponse())
+}
+
+/** Stubs the pro and their slots; `taken` starts drop out of later slot lists. */
+function stubPro(options: { taken?: string[] } = {}) {
+  const slotCalls: number[] = []
+  server.use(
+    http.get('*/api/v1/providers/:id', () => HttpResponse.json(publicProvider())),
+    http.get('*/api/v1/providers/:id/slots', ({ request }) => {
+      const minutes = Number(new URL(request.url).searchParams.get('durationMinutes'))
+      slotCalls.push(minutes)
+      const starts = [NINE, NINE_THIRTY].filter(
+        (start) => slotCalls.length === 1 || !options.taken?.includes(start)
+      )
+      return HttpResponse.json({
+        timeZone: ZONE,
+        durationMinutes: minutes,
+        bookable: true,
+        days: [{ date: tomorrow, starts }],
+      })
+    }),
+    http.get('*/api/v1/me/address', () =>
+      HttpResponse.json({ line1: '12 Marine Drive', city: 'Kochi', postalCode: '682001' })
+    )
+  )
+  return slotCalls
+}
+
+function booking(body: CreateBookingRequest): Booking {
+  const minutes = body.durationMinutes ?? 60
+  return {
+    id: BOOKING_ID,
+    status: 'REQUESTED',
+    scheduledStart: body.start,
+    scheduledEnd: new Date(Date.parse(body.start) + minutes * 60_000).toISOString(),
+    durationMinutes: minutes,
+    timeZone: ZONE,
+    service: {
+      offeringId: body.offeringId,
+      title: 'Fix a leaking tap',
+      category: { slug: 'plumbing', name: 'Plumbing' },
+      pricingType: 'FIXED',
+      unitPrice: 499,
+      currency: 'INR',
+    },
+    price: { amount: 499, currency: 'INR', estimate: false },
+    address: {
+      line1: body.addressLine1,
+      line2: body.addressLine2,
+      city: body.city,
+      postalCode: body.postalCode,
+    },
+    note: body.note,
+    pro: { id: PRO_ID, displayName: 'Ravi Kumar' },
+    customer: { id: 'c1', displayName: 'Asha Rao' },
+    createdAt: new Date().toISOString(),
+  }
+}
+
+describe('booking a pro', () => {
+  it('sends guests to log in and brings them back to their choices', async () => {
+    endSession()
+    stubPro()
+    const path = `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    const { router } = renderApp(path)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    const returnTo = new URLSearchParams(router.state.location.search).get('returnTo')
+    const back = new URL(returnTo ?? '', 'http://localhost')
+    expect(back.pathname).toBe(BOOK)
+    expect(parseBookState(back.searchParams)).toEqual({
+      service: TAP,
+      duration: null,
+      date: tomorrow,
+      start: NINE,
+    })
+  })
+
+  it('starts from a time picked on the pro’s page', async () => {
+    customer()
+    stubPro()
+    const { user, router } = renderApp('/pros/' + PRO_ID)
+
+    const slot = await screen.findByRole('link', { name: /^Book 9:00 am/ })
+    await user.click(slot)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(BOOK))
+    expect(await screen.findByRole('radio', { name: /Fix a leaking tap/ })).toBeChecked()
+    expect(await screen.findByRole('radio', { name: '9:00 am' })).toBeChecked()
+  })
+
+  it('shows hourly work as the rate times the hours, as an estimate', async () => {
+    customer()
+    stubPro()
+    const { user } = renderApp(`${BOOK}?service=${CLEAN}`)
+
+    const length = await screen.findByRole('combobox', { name: 'Length' })
+    expect(within(length).getAllByRole('option')[0]).toHaveTextContent('2 hours')
+    await user.selectOptions(length, '150')
+
+    expect(screen.getByText(/₹350 an hour × 2 hr 30 min =/)).toBeInTheDocument()
+    expect(screen.getByTestId('summary-total')).toHaveTextContent('₹875')
+    expect(screen.getByText('Estimated price')).toBeInTheDocument()
+  })
+
+  it('sends the request with the prefilled address and opens the booking', async () => {
+    customer()
+    stubPro()
+    let sent: CreateBookingRequest | undefined
+    server.use(
+      http.post('*/api/v1/bookings', async ({ request }) => {
+        sent = (await request.json()) as CreateBookingRequest
+        return HttpResponse.json(booking(sent), { status: 201 })
+      })
+    )
+    const { user, router } = renderApp(BOOK)
+
+    await user.click(await screen.findByRole('radio', { name: /Fix a leaking tap/ }))
+    expect(screen.getByTestId('summary-total')).toHaveTextContent('₹499')
+    expect(screen.getByText('Fixed price')).toBeInTheDocument()
+    await user.click(await screen.findByRole('radio', { name: '9:30 am' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
+    )
+    expect(screen.getByLabelText('City')).toHaveValue('Kochi')
+    await user.type(screen.getByLabelText('Note for Ravi'), 'Under the kitchen sink')
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
+    expect(sent).toMatchObject({
+      providerId: PRO_ID,
+      offeringId: TAP,
+      start: NINE_THIRTY,
+      addressLine1: '12 Marine Drive',
+      city: 'Kochi',
+      postalCode: '682001',
+      note: 'Under the kitchen sink',
+      saveAddress: true,
+    })
+    expect(sent?.durationMinutes).toBeUndefined()
+    expect(await screen.findByText('Request sent to Ravi')).toBeInTheDocument()
+    expect(screen.getByText('Requested')).toBeInTheDocument()
+  })
+
+  it('asks for another time, with fresh slots, when the chosen one was just taken', async () => {
+    customer()
+    const slotCalls = stubPro({ taken: [NINE] })
+    server.use(
+      http.post('*/api/v1/bookings', () =>
+        problem(409, 'Someone else just booked this time. Choose another one.', {
+          start: 'Someone else just booked this time. Choose another one.',
+        })
+      )
+    )
+    const { user, router } = renderApp(
+      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    )
+
+    expect(await screen.findByRole('radio', { name: '9:00 am' })).toBeChecked()
+    await waitFor(() =>
+      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
+    )
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    const alert = await screen.findByText(/Someone else just booked this time/)
+    expect(alert.closest('[role="alert"]')).toBeInTheDocument()
+    await waitFor(() => expect(slotCalls.length).toBeGreaterThan(1))
+    await waitFor(() => expect(screen.queryByRole('radio', { name: '9:00 am' })).toBeNull())
+    expect(screen.getByRole('radio', { name: '9:30 am' })).not.toBeChecked()
+    expect(router.state.location.pathname).toBe(BOOK)
+    expect(new URLSearchParams(router.state.location.search).get('start')).toBeNull()
+    expect(screen.getByRole('heading', { name: /When should they come/ })).toHaveFocus()
+  })
+
+  it('checks the address before sending', async () => {
+    customer()
+    stubPro()
+    server.use(http.get('*/api/v1/me/address', () => HttpResponse.json({})))
+    const { user } = renderApp(
+      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    )
+
+    await user.type(await screen.findByLabelText('PIN code'), '12')
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    expect(await screen.findByText('Enter the house or flat and street')).toBeInTheDocument()
+    expect(screen.getByText('Enter a 6-digit PIN code')).toBeInTheDocument()
+  })
+
+  it('tells pros that booking is for customers', async () => {
+    startSession(authResponse({ role: 'PROVIDER' }))
+    stubPro()
+    renderApp(BOOK)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Booking is for customer accounts' })
+    ).toBeInTheDocument()
+  })
+})
+
+describe('my bookings', () => {
+  it('lists the customer’s requests with their status', async () => {
+    customer()
+    const request = booking({
+      providerId: PRO_ID,
+      offeringId: TAP,
+      start: NINE,
+      addressLine1: '12 Marine Drive',
+      city: 'Kochi',
+      postalCode: '682001',
+    })
+    server.use(http.get('*/api/v1/bookings', () => HttpResponse.json(page([request]))))
+    renderApp('/bookings')
+
+    const row = await screen.findByRole('link', { name: /Fix a leaking tap/ })
+    expect(within(row).getByText('Requested')).toBeInTheDocument()
+    expect(within(row).getByText(/with Ravi Kumar/)).toBeInTheDocument()
+    expect(row).toHaveAttribute('href', `/bookings/${BOOKING_ID}`)
+  })
+})
