@@ -94,6 +94,7 @@ function EditOffering({ profile, offeringId }: { profile: ProviderProfile; offer
       <OfferingForm
         idPrefix="edit-offering"
         defaultValues={offeringValuesFrom(offering)}
+        currentCategory={offering.category}
         save={(body) => updateOffering(offering.id, body)}
         onSaved={(saved: Offering) => done(`Saved changes to “${saved.title}”.`)}
         submitLabel="Save changes"

@@ -36,8 +36,11 @@ const VIEWER_ROLE: Record<AccountRole, ViewerRole> = {
   ADMIN: 'admin',
 }
 
-export function navFor(role: ViewerRole): NavItem[] {
-  return NAV_BY_ROLE[role]
+/** A pro mid-onboarding sees only the way back to it; the rest of the pro area waits. */
+const PRO_SETUP_NAV: NavItem[] = [{ label: 'Finish set-up', to: '/pro/onboarding' }]
+
+export function navFor(role: ViewerRole, options: { setupPending?: boolean } = {}): NavItem[] {
+  return role === 'provider' && options.setupPending ? PRO_SETUP_NAV : NAV_BY_ROLE[role]
 }
 
 /** The signed-in account's role, or `guest` (also while the session is still being restored). */

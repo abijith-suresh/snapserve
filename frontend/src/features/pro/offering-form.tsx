@@ -37,6 +37,11 @@ interface OfferingFormProps {
   secondaryAction?: ReactNode
   proName: string
   cityNames: string[]
+  /**
+   * The category the service is in now. Shown even if it has been retired, so the editor doesn't
+   * silently lose it; the API asks for a listed one again only when the service is resumed.
+   */
+  currentCategory?: Category
 }
 
 /** Create or edit a service, with a live preview of how it will read to customers. */
@@ -50,6 +55,7 @@ export function OfferingForm({
   secondaryAction,
   proName,
   cityNames,
+  currentCategory,
 }: OfferingFormProps) {
   const categories = useCategories()
   const [formError, setFormError] = useState<string | null>(null)
@@ -62,7 +68,12 @@ export function OfferingForm({
   } = useForm<OfferingValues>({ resolver: zodResolver(offeringSchema), defaultValues })
   const values = useWatch({ control }) as OfferingValues
   const fixed = values.pricingType === 'FIXED'
-  const category = categories.data?.find((item) => item.id === values.categoryId)
+  const retired =
+    currentCategory && categories.data?.every((item) => item.id !== currentCategory.id)
+      ? currentCategory
+      : undefined
+  const choices = categories.data && retired ? [...categories.data, retired] : categories.data
+  const category = choices?.find((item) => item.id === values.categoryId)
   const wide = useMediaQuery(WIDE)
 
   async function onSubmit(form: OfferingValues) {
@@ -91,7 +102,8 @@ export function OfferingForm({
 
         <CategoryChoice
           idPrefix={idPrefix}
-          categories={categories.data}
+          categories={choices}
+          retiredId={retired?.id}
           failed={categories.isError}
           selected={values.categoryId}
           error={errors.categoryId?.message}
@@ -214,6 +226,8 @@ interface CategoryChoiceProps {
   idPrefix: string
   categories: Category[] | undefined
   failed: boolean
+  /** A retired category still shown because the service is in it. */
+  retiredId?: string
   selected: string
   error?: string
   field: UseFormRegisterReturn<'categoryId'>
@@ -224,6 +238,7 @@ function CategoryChoice({
   idPrefix,
   categories,
   failed,
+  retiredId,
   selected,
   error,
   field,
@@ -262,6 +277,11 @@ function CategoryChoice({
                   )}
                 >
                   {category.name}
+                  {category.id === retiredId ? (
+                    <span className="mt-0.5 block font-normal text-muted-foreground text-xs">
+                      No longer listed
+                    </span>
+                  ) : null}
                 </span>
               </label>
             )
@@ -277,6 +297,12 @@ function CategoryChoice({
           ))}
         </div>
       )}
+      {retiredId && selected === retiredId && !error ? (
+        <p className="mt-2 text-muted-foreground text-sm">
+          This category is no longer listed. You can keep editing the service, but resuming it after
+          a pause needs one of the listed categories.
+        </p>
+      ) : null}
       {error ? (
         <div className="mt-2">
           <FieldError id={errorId}>{error}</FieldError>

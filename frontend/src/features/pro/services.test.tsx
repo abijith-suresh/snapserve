@@ -7,6 +7,7 @@ import {
   CATEGORIES,
   HttpResponse,
   http,
+  newProProfile,
   offering,
   problem,
   proProfile,
@@ -154,6 +155,21 @@ describe('offering form', () => {
     expect(sent).toMatchObject({ pricingType: 'HOURLY', price: 300, minimumDurationMinutes: 60 })
     expect(sent).not.toHaveProperty('durationMinutes')
   })
+
+  it('keeps showing a retired category the service is in', async () => {
+    const retired = { id: '10000000-0000-4000-8000-000000000099', slug: 'masonry', name: 'Masonry' }
+    server.use(
+      http.get('*/api/v1/providers/me/offerings', () =>
+        HttpResponse.json([offering({ category: retired })])
+      )
+    )
+    signedInPro()
+    renderApp(`/pro/services/${offering().id}`)
+
+    expect(await screen.findByRole('radio', { name: /Masonry\s*No longer listed/ })).toBeChecked()
+    expect(screen.getByText(/This category is no longer listed/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Plumbing' })).not.toBeChecked()
+  })
 })
 
 describe('services page', () => {
@@ -230,6 +246,41 @@ describe('profile page', () => {
 })
 
 describe('pro area guards', () => {
+  for (const path of ['/pro/services', '/pro/services/new', '/pro/profile', '/pro/dashboard']) {
+    it(`sends a pro who hasn’t finished set-up from ${path} to onboarding`, async () => {
+      server.use(
+        http.get('*/api/v1/providers/me/profile', () => HttpResponse.json(newProProfile()))
+      )
+      signedInPro()
+      const { router } = renderApp(path)
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/pro/onboarding'))
+    })
+  }
+
+  it('shows a pro mid-onboarding only the way back to set-up', async () => {
+    server.use(http.get('*/api/v1/providers/me/profile', () => HttpResponse.json(newProProfile())))
+    signedInPro()
+    renderApp('/pro/onboarding')
+
+    const banner = screen.getByRole('banner')
+    expect(await within(banner).findByRole('link', { name: 'Finish set-up' })).toHaveAttribute(
+      'href',
+      '/pro/onboarding'
+    )
+    expect(within(banner).queryByRole('link', { name: 'Services' })).not.toBeInTheDocument()
+    expect(within(banner).queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument()
+  })
+
+  it('shows a set-up pro the full pro navigation', async () => {
+    signedInPro()
+    renderApp('/pro/services')
+
+    const banner = screen.getByRole('banner')
+    expect(await within(banner).findByRole('link', { name: 'Services' })).toBeInTheDocument()
+    expect(within(banner).queryByRole('link', { name: 'Finish set-up' })).not.toBeInTheDocument()
+  })
+
   for (const path of ['/pro/services', '/pro/services/new', '/pro/profile', '/pro/onboarding']) {
     it(`keeps customers out of ${path}`, async () => {
       startSession(authResponse({ role: 'CUSTOMER' }))

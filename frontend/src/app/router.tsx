@@ -8,6 +8,7 @@ import { SignupPage } from '@/features/auth/signup-page'
 import { OfferingEditorPage } from '@/features/pro/offering-editor-page'
 import { OnboardingPage } from '@/features/pro/onboarding-page'
 import { ProfilePage } from '@/features/pro/profile-page'
+import { RequireOnboarded } from '@/features/pro/require-onboarded'
 import { ServicesPage } from '@/features/pro/services-page'
 import { BrowsePage } from '@/pages/browse-page'
 import { ComingSoonPage } from '@/pages/coming-soon-page'
@@ -54,23 +55,29 @@ export const routes: RouteObject[] = [
       {
         element: <RequireRole roles={['PROVIDER']} />,
         children: [
-          { path: 'pro/dashboard', element: <ProDashboardPage /> },
-          {
-            path: 'pro/bookings',
-            element: (
-              <ComingSoonPage
-                pageTitle="Bookings"
-                icon={CalendarDays}
-                title="Your bookings will live here"
-                description="Requests to accept or decline, upcoming jobs and past work, once booking opens."
-              />
-            ),
-          },
           { path: 'pro/onboarding', element: <OnboardingPage /> },
-          { path: 'pro/services', element: <ServicesPage /> },
-          { path: 'pro/services/new', element: <OfferingEditorPage /> },
-          { path: 'pro/services/:offeringId', element: <OfferingEditorPage /> },
-          { path: 'pro/profile', element: <ProfilePage /> },
+          {
+            // Everything else in the pro area waits until onboarding is finished.
+            element: <RequireOnboarded />,
+            children: [
+              { path: 'pro/dashboard', element: <ProDashboardPage /> },
+              {
+                path: 'pro/bookings',
+                element: (
+                  <ComingSoonPage
+                    pageTitle="Bookings"
+                    icon={CalendarDays}
+                    title="Your bookings will live here"
+                    description="Requests to accept or decline, upcoming jobs and past work, once booking opens."
+                  />
+                ),
+              },
+              { path: 'pro/services', element: <ServicesPage /> },
+              { path: 'pro/services/new', element: <OfferingEditorPage /> },
+              { path: 'pro/services/:offeringId', element: <OfferingEditorPage /> },
+              { path: 'pro/profile', element: <ProfilePage /> },
+            ],
+          },
         ],
       },
       {

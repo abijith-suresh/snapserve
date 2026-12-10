@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { api } from '@/shared/api/client'
 import type { components } from '@/shared/api/generated/schema'
+import { useSession } from '@/shared/api/session'
 
 export type Category = components['schemas']['Category']
 export type City = components['schemas']['City']
@@ -57,12 +58,30 @@ export const proKeys = {
   offerings: (accountId: string) => ['pro', accountId, 'offerings'] as const,
 }
 
-export function useMyProfile() {
-  const account = useSignedInAccount()
-  return useQuery({
-    queryKey: proKeys.profile(account.id),
+function profileQuery(accountId: string) {
+  return queryOptions({
+    queryKey: proKeys.profile(accountId),
     queryFn: () => unwrap(api.GET('/api/v1/providers/me/profile')),
   })
+}
+
+export function useMyProfile() {
+  const account = useSignedInAccount()
+  return useQuery(profileQuery(account.id))
+}
+
+/**
+ * True while a signed-in pro hasn't finished onboarding; false for everyone else, and while the
+ * pro's profile is still loading. Shares the profile query, so it costs no extra request.
+ */
+export function useProSetupPending(): boolean {
+  const session = useSession()
+  const proId =
+    session.status === 'authenticated' && session.account.role === 'PROVIDER'
+      ? session.account.id
+      : null
+  const profile = useQuery({ ...profileQuery(proId ?? ''), enabled: proId !== null })
+  return proId !== null && profile.data !== undefined && !profile.data.onboarding.complete
 }
 
 export function useMyOfferings() {

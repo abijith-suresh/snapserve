@@ -65,10 +65,13 @@ target for the next slices; rows marked built exist.
 
 A pro's onboarding is complete once the profile (name, headline, bio, phone, at least one city)
 and at least one active offering are in place. It is recorded once in
-`provider_profiles.onboarding_completed_at` and never undone; a pro whose offerings are all paused
-is simply not publicly visible. Offerings are `FIXED` (price and duration) or `HOURLY` (rate and
-minimum duration), with durations in 30-minute steps, positive INR amounts, a title unique per pro
-ignoring case, and an active category. Only the owning pro can change an offering; another pro gets
+`provider_profiles.onboarding_completed_at` and never undone. A pro is publicly visible only with
+onboarding complete, at least one active offering and an account that isn't suspended. Offerings
+are `FIXED` (price and duration) or `HOURLY` (rate and minimum duration), with durations in
+30-minute steps up to 12 hours, positive INR amounts (returned with two decimals), a title unique
+per pro ignoring case, and an active category. Sign-up publishes an `AccountRegistered` event; the
+provider module creates the pro's profile from it inside the sign-up transaction, so the account
+module does not depend on the provider module. Only the owning pro can change an offering; another pro gets
 403.
 
 ### Sessions

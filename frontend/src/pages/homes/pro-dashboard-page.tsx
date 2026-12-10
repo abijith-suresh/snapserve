@@ -1,6 +1,6 @@
 import { CalendarCheck, Inbox, MapPin, ReceiptText, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link } from 'react-router'
 import { EmptyState } from '@/components/states/states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,21 +8,15 @@ import { type ProviderProfile, useMyOfferings, useMyProfile } from '@/features/p
 import { QueryState } from '@/features/pro/query-state'
 
 /**
- * The pro's home. Until onboarding is finished it sends the pro there; afterwards it shows whether
- * customers can find them, then requests and upcoming jobs.
+ * The pro's home, behind the onboarding gate: whether customers can find them, then requests and
+ * upcoming jobs.
  */
 export function ProDashboardPage() {
   const profile = useMyProfile()
 
   return (
     <QueryState query={profile} title="Dashboard">
-      {(data) =>
-        data.onboarding.complete ? (
-          <Dashboard profile={data} />
-        ) : (
-          <Navigate to="/pro/onboarding" replace />
-        )
-      }
+      {(data) => <Dashboard profile={data} />}
     </QueryState>
   )
 }
