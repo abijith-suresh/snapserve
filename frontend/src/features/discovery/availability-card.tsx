@@ -18,21 +18,36 @@ export function jobMinutes(offering: PublicOffering): number {
   return offering.durationMinutes ?? offering.minimumDurationMinutes ?? 60
 }
 
+/** The offering with the shortest job, which has the most free starts; ties keep list order. */
+export function shortestOffering(offerings: PublicOffering[]): PublicOffering | undefined {
+  return offerings.reduce<PublicOffering | undefined>(
+    (best, item) => (best === undefined || jobMinutes(item) < jobMinutes(best) ? item : best),
+    undefined
+  )
+}
+
 /**
  * The pro's next free start times for one of their services. Slots depend on the job's length, so
  * the visitor picks the service first; the shortest is chosen to begin with.
  */
 export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
   const ids = useId()
-  const [offeringId, setOfferingId] = useState(pro.offerings[0]?.id ?? '')
+  const [offeringId, setOfferingId] = useState(() => shortestOffering(pro.offerings)?.id ?? '')
   const offering = pro.offerings.find((item) => item.id === offeringId) ?? pro.offerings[0]
   const minutes = offering && pro.bookable ? jobMinutes(offering) : null
   const slots = useProviderSlots(pro.id, minutes)
   const [chosenDay, setChosenDay] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
+  const [allDays, setAllDays] = useState(false)
   const name = firstName(pro.displayName)
 
-  const days = slots.data?.days.slice(0, DAYS_SHOWN) ?? []
+  const freeDays = slots.data?.days ?? []
+  const days = allDays ? freeDays : freeDays.slice(0, DAYS_SHOWN)
+  const hiddenDays = freeDays.length - days.length
+  // No starts at all can mean two things: the diary is full, or the job is longer than any
+  // unbroken stretch of the pro's working hours, which no amount of waiting fixes.
+  const tooLong =
+    minutes !== null && slots.data !== undefined && minutes > slots.data.longestStretchMinutes
   const day = days.find((item) => item.date === chosenDay) ?? days[0]
   const times = day ? (showAll ? day.starts : day.starts.slice(0, TIMES_SHOWN)) : []
 
@@ -73,7 +88,9 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
       : slots.isError
         ? ''
         : !day
-          ? 'Fully booked for the next 30 days'
+          ? tooLong
+            ? 'No working stretch is long enough for this service'
+            : 'Fully booked for the next 30 days'
           : `${day.starts.length} free ${day.starts.length === 1 ? 'time' : 'times'}, ${dayLabel(day.date, pro.timeZone).long}`
 
   return (
@@ -111,6 +128,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                     setOfferingId(event.target.value)
                     setChosenDay(null)
                     setShowAll(false)
+                    setAllDays(false)
                   }}
                   className="h-11 w-full rounded-lg border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
                 >
@@ -152,12 +170,23 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                     aria-hidden="true"
                     className="mt-0.5 size-5 shrink-0 text-muted-foreground"
                   />
-                  <p>
-                    <span className="font-semibold">Fully booked for the next 30 days.</span>{' '}
-                    <span className="text-muted-foreground">
-                      Try a shorter service, or check back later as times free up.
-                    </span>
-                  </p>
+                  {tooLong && slots.data && minutes ? (
+                    <p>
+                      <span className="font-semibold">Too long for one visit.</span>{' '}
+                      <span className="text-muted-foreground">
+                        {name} works at most {formatDuration(slots.data.longestStretchMinutes)} in
+                        one go, and this job takes {formatDuration(minutes)}. Pick a shorter service
+                        to see times.
+                      </span>
+                    </p>
+                  ) : (
+                    <p>
+                      <span className="font-semibold">Fully booked for the next 30 days.</span>{' '}
+                      <span className="text-muted-foreground">
+                        Try a shorter service, or check back later as times free up.
+                      </span>
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className={cn(slots.isPlaceholderData && 'opacity-60')}>
@@ -201,6 +230,21 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                       )
                     })}
                   </div>
+                  {hiddenDays > 0 || allDays ? (
+                    <Button
+                      variant="link"
+                      className="mt-1 h-auto px-0 text-sm"
+                      aria-expanded={allDays}
+                      onClick={() => {
+                        setAllDays((value) => !value)
+                        if (allDays) setChosenDay(null)
+                      }}
+                    >
+                      {allDays
+                        ? 'Show fewer days'
+                        : `${hiddenDays} more ${hiddenDays === 1 ? 'day' : 'days'} with free times`}
+                    </Button>
+                  ) : null}
 
                   <div
                     id={`${ids}-times`}

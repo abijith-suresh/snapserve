@@ -1851,13 +1851,19 @@
             "format" : "int32",
             "example" : 60
           },
+          "longestStretchMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The longest unbroken run of working hours on any day, in minutes; a longer job never fits",
+            "example" : 480
+          },
           "timeZone" : {
             "type" : "string",
             "description" : "IANA zone the dates are in",
             "example" : "Asia/Kolkata"
           }
         },
-        "required" : [ "bookable", "days", "durationMinutes", "timeZone" ]
+        "required" : [ "bookable", "days", "durationMinutes", "longestStretchMinutes", "timeZone" ]
       },
       "PublicOffering" : {
         "type" : "object",

@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { categoryIcon } from '@/features/catalog/categories'
@@ -50,12 +50,14 @@ export function SearchPage() {
 
   const go = (change: Partial<SearchState>) => navigate(searchHref(state, change))
 
-  // A new page of results starts at the top, as a new page would.
+  // A new page of results starts at the top, as a new page would. Back and forward are left to the
+  // router's scroll restoration.
+  const navigationType = useNavigationType()
   const lastPage = useRef(state.page)
   useEffect(() => {
-    if (lastPage.current !== state.page) window.scrollTo({ top: 0 })
+    if (lastPage.current !== state.page && navigationType === 'PUSH') window.scrollTo({ top: 0 })
     lastPage.current = state.page
-  }, [state.page])
+  }, [state.page, navigationType])
 
   const data = results.data
   const total = data?.totalItems ?? 0
@@ -83,7 +85,7 @@ export function SearchPage() {
         state={state}
         cities={cities.data}
         onSearch={(q) => go({ q })}
-        onCity={(slug) => go({ city: slug })}
+        onCity={(slug, q) => go({ city: slug, q })}
       />
 
       <CategoryChips state={state} categories={categories.data} />
@@ -202,7 +204,8 @@ function SearchBar({
   state: SearchState
   cities: City[] | undefined
   onSearch: (q: string) => void
-  onCity: (slug: string | null) => void
+  /** Changing city searches straight away, taking along any words typed but not yet sent. */
+  onCity: (slug: string | null, q: string) => void
 }) {
   // Keyed on the URL's keywords by the parent, so back and forward reset what's typed.
   const [draft, setDraft] = useState(state.q)
@@ -268,7 +271,7 @@ function SearchBar({
         <select
           id={`${ids}-city`}
           value={state.city ?? ANY_CITY}
-          onChange={(event) => onCity(event.target.value || null)}
+          onChange={(event) => onCity(event.target.value || null, draft.trim())}
           className="h-12 w-full appearance-none rounded-xl bg-transparent pr-10 pl-11 font-medium text-base outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-52"
         >
           <option value={ANY_CITY}>Every city</option>
