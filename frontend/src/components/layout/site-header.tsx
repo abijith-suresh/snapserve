@@ -1,4 +1,4 @@
-import { Menu } from 'lucide-react'
+import { LogOut, Menu } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import { navFor, useViewerRole } from '@/app/navigation'
@@ -11,14 +11,20 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
+import { UserAvatar } from '@/components/user-avatar'
+import { AccountMenu, useLogout } from '@/features/auth/account-menu'
 import { cn } from '@/lib/utils'
+import { useSession } from '@/shared/api/session'
 import { ThemeToggle } from './theme-toggle'
 import { Wordmark } from './wordmark'
 
 export function SiteHeader() {
+  const session = useSession()
   const role = useViewerRole()
   const items = navFor(role)
   const [menuOpen, setMenuOpen] = useState(false)
+  const onLogout = useLogout()
+  const account = session.status === 'authenticated' ? session.account : null
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
@@ -47,7 +53,8 @@ export function SiteHeader() {
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
-          {role === 'guest' ? (
+          {account ? <AccountMenu account={account} /> : null}
+          {session.status === 'anonymous' ? (
             <div className="hidden items-center gap-2 md:flex">
               <Button asChild variant="ghost">
                 <Link to="/login">Log in</Link>
@@ -89,7 +96,29 @@ export function SiteHeader() {
                   ))}
                 </ul>
               </nav>
-              {role === 'guest' ? (
+              {account ? (
+                <div className="mt-auto flex flex-col gap-4 border-t p-5">
+                  <div className="flex items-center gap-3">
+                    <UserAvatar name={account.displayName} size="lg" />
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{account.displayName}</p>
+                      <p className="truncate text-muted-foreground text-sm">{account.email}</p>
+                    </div>
+                  </div>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      void onLogout()
+                    }}
+                  >
+                    <LogOut aria-hidden="true" />
+                    Log out
+                  </Button>
+                </div>
+              ) : null}
+              {session.status === 'anonymous' ? (
                 <div className="mt-auto flex flex-col gap-2 border-t p-5">
                   <Button asChild size="lg">
                     <Link to="/signup" onClick={() => setMenuOpen(false)}>

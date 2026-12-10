@@ -1,3 +1,13 @@
 security:
   jwt:
     secret: test-secret-for-snapserve-tests-that-is-at-least-sixty-four-bytes-long-0001
+
+app:
+  admin:
+    email: admin@snapserve.test
+    password: admin-password-for-tests
+    display-name: Test Admin
+
+springdoc:
+  # Test-only controllers live under /api/v1/test; keep them out of the exported spec.
+  paths-to-exclude: /api/v1/test/**

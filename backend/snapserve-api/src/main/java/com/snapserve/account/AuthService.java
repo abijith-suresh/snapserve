@@ -1,0 +1,191 @@
+package com.snapserve.account;
+
+import com.snapserve.account.RefreshTokenFamily.RevocationReason;
+import com.snapserve.shared.exception.ApiException;
+import com.snapserve.shared.security.JwtProperties;
+import com.snapserve.shared.security.SecurityConfig;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Sessions: a short-lived access JWT plus a rotating refresh token. Each login starts a token
+ * family; every refresh retires the presented token and issues its successor in the same family.
+ * Presenting a retired token again revokes the whole family, which logs out both the thief and the
+ * victim and forces a fresh login.
+ */
+@Service
+public class AuthService {
+
+  private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
+  static final String INVALID_CREDENTIALS = "Email or password is incorrect";
+  static final String SESSION_ENDED = "Your session has ended. Log in again.";
+  static final String SUSPENDED = "This account is suspended. Contact SnapServe support.";
+
+  private final AccountService accounts;
+  private final RefreshTokenRepository tokens;
+  private final RefreshTokenFamilyRepository families;
+  private final JwtEncoder jwtEncoder;
+  private final JwtProperties jwtProperties;
+  private final AuthProperties authProperties;
+  private final Clock clock;
+
+  AuthService(
+      AccountService accounts,
+      RefreshTokenRepository tokens,
+      RefreshTokenFamilyRepository families,
+      JwtEncoder jwtEncoder,
+      JwtProperties jwtProperties,
+      AuthProperties authProperties) {
+    this.accounts = accounts;
+    this.tokens = tokens;
+    this.families = families;
+    this.jwtEncoder = jwtEncoder;
+    this.jwtProperties = jwtProperties;
+    this.authProperties = authProperties;
+    this.clock = Clock.systemUTC();
+  }
+
+  /** Where a session was started from; stored on the token family for the account's records. */
+  public record ClientInfo(String userAgent, String ipAddress) {}
+
+  /**
+   * A started or refreshed session. {@code refreshToken} is the raw token, returned once for the
+   * cookie and never stored.
+   */
+  public record Session(
+      AccountSummary account,
+      String accessToken,
+      Duration accessTokenTtl,
+      String refreshToken,
+      Duration refreshTokenTtl) {}
+
+  /** A refresh or logout presented a token that cannot continue a session. */
+  public static class SessionEndedException extends ApiException {
+    SessionEndedException() {
+      super(HttpStatus.UNAUTHORIZED, SESSION_ENDED);
+    }
+  }
+
+  @Transactional
+  public Session register(
+      String displayName, String email, String password, AccountRole role, ClientInfo client) {
+    var account = accounts.register(displayName, email, password, role);
+    return startSession(account, client);
+  }
+
+  /**
+   * @throws ApiException 401 with one message for unknown email and wrong password; 403 for a
+   *     suspended account, only once the password is proven correct
+   */
+  @Transactional
+  public Session login(String email, String password, ClientInfo client) {
+    var standing =
+        accounts
+            .authenticate(email, password)
+            .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS));
+    if (standing.suspended()) {
+      throw new ApiException(HttpStatus.FORBIDDEN, SUSPENDED);
+    }
+    return startSession(standing.account(), client);
+  }
+
+  /**
+   * Swaps a refresh token for a new access token and a new refresh token. The revocation done on
+   * reuse or suspension must survive the 401, hence {@code noRollbackFor}.
+   */
+  @Transactional(noRollbackFor = SessionEndedException.class)
+  public Session refresh(String rawToken) {
+    if (rawToken == null || rawToken.isBlank()) {
+      throw new SessionEndedException();
+    }
+    var now = clock.instant();
+    var token =
+        tokens
+            .findByHashForUpdate(SecureTokens.hash(rawToken))
+            .orElseThrow(SessionEndedException::new);
+    var family = token.family();
+    switch (token.statusAt(now)) {
+      case ACTIVE -> {}
+      case REUSED -> {
+        family.revoke(RevocationReason.REUSE_DETECTED, now);
+        log.warn(
+            "Refresh token reuse detected; revoked session family {} of account {}",
+            family.id(),
+            family.accountId());
+        throw new SessionEndedException();
+      }
+      case EXPIRED, REVOKED -> throw new SessionEndedException();
+    }
+    var standing = accounts.find(family.accountId()).orElseThrow(SessionEndedException::new);
+    if (standing.suspended()) {
+      family.revoke(RevocationReason.ACCOUNT_SUSPENDED, now);
+      throw new SessionEndedException();
+    }
+    var account = standing.account();
+
+    var rawSuccessor = SecureTokens.newToken();
+    var successor = tokens.save(newToken(family, rawSuccessor, now));
+    token.rotateTo(successor, now);
+    family.touch(now);
+    return session(account, rawSuccessor);
+  }
+
+  /** Ends the session the token belongs to. Unknown, expired or missing tokens are ignored. */
+  @Transactional
+  public void logout(String rawToken) {
+    if (rawToken == null || rawToken.isBlank()) {
+      return;
+    }
+    tokens
+        .findByHashForUpdate(SecureTokens.hash(rawToken))
+        .ifPresent(token -> token.family().revoke(RevocationReason.LOGOUT, clock.instant()));
+  }
+
+  private Session startSession(AccountSummary account, ClientInfo client) {
+    var now = clock.instant();
+    var family =
+        families.save(new RefreshTokenFamily(account.id(), client.userAgent(), client.ipAddress()));
+    var rawToken = SecureTokens.newToken();
+    tokens.save(newToken(family, rawToken, now));
+    return session(account, rawToken);
+  }
+
+  private RefreshToken newToken(RefreshTokenFamily family, String rawToken, Instant now) {
+    return new RefreshToken(
+        family, SecureTokens.hash(rawToken), now, authProperties.refreshTokenTtl());
+  }
+
+  private Session session(AccountSummary account, String rawRefreshToken) {
+    return new Session(
+        account,
+        accessToken(account),
+        jwtProperties.accessTokenTtl(),
+        rawRefreshToken,
+        authProperties.refreshTokenTtl());
+  }
+
+  private String accessToken(AccountSummary account) {
+    var now = clock.instant();
+    var claims =
+        JwtClaimsSet.builder()
+            .subject(account.id().toString())
+            .issuedAt(now)
+            .expiresAt(now.plus(jwtProperties.accessTokenTtl()))
+            .claim(SecurityConfig.ROLE_CLAIM, account.role().name())
+            .build();
+    var header = JwsHeader.with(MacAlgorithm.HS512).build();
+    return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+  }
+}

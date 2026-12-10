@@ -1,3 +1,10 @@
+# Trust boundary: this profile trusts X-Forwarded-For/-Proto, so the API must only be reachable
+# through a reverse proxy that overwrites those headers with what it saw (the planned Compose
+# nginx). Never expose the API port directly with this profile on, or clients can spoof the IP
+# recorded on their sessions. See README § Sessions.
+server:
+  forward-headers-strategy: framework
+
 # Production/Compose profile: one JSON object per log line (ECS format, includes MDC such as requestId).
 logging:
   structured:

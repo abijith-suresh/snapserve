@@ -1,0 +1,100 @@
+package com.snapserve.account;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * A person who can log in. Only the columns this module uses are mapped; {@code photo_media_id}
+ * belongs to the media slice.
+ */
+@Entity
+@Table(name = "accounts")
+class Account {
+
+  @Id
+  @GeneratedValue(strategy = GenerationType.UUID)
+  private UUID id;
+
+  @Column(nullable = false, length = 320)
+  private String email;
+
+  @Column(name = "password_hash", nullable = false)
+  private String passwordHash;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 16, updatable = false)
+  private AccountRole role;
+
+  @Column(name = "display_name", nullable = false, length = 120)
+  private String displayName;
+
+  @Column(length = 32)
+  private String phone;
+
+  @Column(name = "suspended_at")
+  private Instant suspendedAt;
+
+  @Column(name = "created_at", nullable = false, updatable = false)
+  private Instant createdAt;
+
+  @Column(name = "updated_at", nullable = false)
+  private Instant updatedAt;
+
+  protected Account() {}
+
+  Account(String email, String passwordHash, AccountRole role, String displayName) {
+    this.email = email;
+    this.passwordHash = passwordHash;
+    this.role = role;
+    this.displayName = displayName;
+  }
+
+  @PrePersist
+  void onCreate() {
+    createdAt = Instant.now();
+    updatedAt = createdAt;
+  }
+
+  @PreUpdate
+  void onUpdate() {
+    updatedAt = Instant.now();
+  }
+
+  UUID id() {
+    return id;
+  }
+
+  String email() {
+    return email;
+  }
+
+  String passwordHash() {
+    return passwordHash;
+  }
+
+  AccountRole role() {
+    return role;
+  }
+
+  String displayName() {
+    return displayName;
+  }
+
+  boolean isSuspended() {
+    return suspendedAt != null;
+  }
+
+  AccountSummary toSummary() {
+    return new AccountSummary(id, email, displayName, role, createdAt);
+  }
+}

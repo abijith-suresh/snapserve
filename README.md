@@ -23,15 +23,14 @@ boundaries inside that application:
 
 | Module | Responsibility |
 | --- | --- |
-| `shared` | Security, CORS, API errors, persistence and cross-cutting concerns |
-| `auth` | Registration, login, token lifecycle, account roles |
-| `customer` | Customer profile and booking history |
+| `shared` | Security, CORS, API errors, OpenAPI and cross-cutting concerns |
+| `account` | Sign-up, login, sessions (access + refresh tokens), customer profiles, first-admin bootstrap |
 | `provider` | Professional profile, offerings, availability |
 | `booking` | Request, accept, decline, cancel, and complete flows |
 | `review` | Reviews attached to completed bookings |
 
-Only `shared` exists so far; the other modules are planned packages under
-`backend/snapserve-api/src/main/java/com/snapserve`. Modules expose use cases to each other through
+`shared`, `account` and the start of `provider` exist so far; the other modules are planned
+packages under `backend/snapserve-api/src/main/java/com/snapserve`. Modules expose use cases to each other through
 application services rather than reaching into another module's repositories or persistence models.
 
 PostgreSQL is the source of truth. Flyway owns schema changes and JPA owns object mapping; runtime
@@ -48,17 +47,51 @@ historical appointments; email notifications come later, after the booking domai
 
 Base path `/api/v1`; identifiers are UUIDs; timestamps are ISO-8601 UTC; errors use Spring's
 `application/problem+json` shape including the request path. These endpoints are the contract
-target for the next slices — only the foundation exists today.
+target for the next slices; auth and `/me` are built.
 
 | Area | Endpoints | Access |
 | --- | --- | --- |
-| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh` | Public |
+| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` | Public (built) |
+| Account | `GET /me` | Authenticated (built) |
 | Professionals | `GET /professionals`, `GET /professionals/{id}` | Public |
 | Offerings | `POST /professionals/me/offerings`, `PATCH /professionals/me/offerings/{id}` | Provider |
 | Availability | `GET/PUT /professionals/me/availability` | Provider |
 | Bookings | `POST /bookings`, `GET /bookings`, `GET /bookings/{id}` | Authenticated |
 | Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | Role-dependent |
 | Reviews | `POST /bookings/{id}/review`, `GET /professionals/{id}/reviews` | Role-dependent/public |
+
+### Sessions
+
+Login and sign-up return a short-lived access JWT (HS512, 15 minutes, `sub` = account id plus one
+`role` claim) that the web app keeps in memory only. A refresh token (256 random bits, stored as a
+SHA-256 hash, 14 days) is set as an `httpOnly`, `Secure`, `SameSite=Strict` cookie scoped to
+`/api/v1/auth`. Each `POST /auth/refresh` retires the presented token and issues a new one in the
+same family; presenting a retired token again revokes the whole family. `POST /auth/logout` revokes
+the current family. Sign-up can only create `CUSTOMER` or `PROVIDER` accounts.
+
+The first admin is created at startup from `ADMIN_EMAIL`, `ADMIN_PASSWORD` (10 to 72 bytes) and
+`ADMIN_NAME`, only while no admin exists. Leave `ADMIN_EMAIL` unset to skip it; the password is
+never logged. Optional: `JWT_ACCESS_TOKEN_TTL` (default `15m`), `REFRESH_TOKEN_TTL` (default
+`14d`) and `REFRESH_COOKIE_SECURE` (default `true`; browsers accept Secure cookies from
+`http://localhost`).
+
+Auth endpoints (`/api/v1/auth/**`) ignore any `Authorization` header, so an expired access token
+never blocks a refresh or logout; the web app does not send one there.
+
+Each session records the client IP. By default the API takes it from the TCP connection and ignores
+`X-Forwarded-*`, which any client can forge. Only the `prod` profile trusts those headers
+(`server.forward-headers-strategy: framework`), because in production the API belongs behind the
+Compose nginx, which overwrites them with what it saw. That proxy is not in `docker-compose.yml`
+yet, which still publishes the API's port 8080 directly; until it lands, the IPs recorded in a
+prod-profile deployment can be spoofed.
+
+### Typed API client
+
+The OpenAPI spec is committed at `frontend/src/shared/api/generated/openapi.json`, with TypeScript
+types generated from it (`schema.ts`, via `openapi-typescript`) and called through `openapi-fetch`.
+Backend tests rewrite the spec on every run (`OpenApiSpecExportTest`, which boots the app against a
+Testcontainers Postgres). After changing the API, run `bun run api:generate` from the repo root and
+commit both files; CI regenerates them and fails on any difference.
 
 Bookings move through:
 
@@ -79,7 +112,7 @@ not inferred by controllers.
 
 ```bash
 cp .env.example .env
-# Set POSTGRES_PASSWORD and JWT_SECRET in .env.
+# Set POSTGRES_PASSWORD and JWT_SECRET in .env, and ADMIN_EMAIL/ADMIN_PASSWORD for an admin login.
 docker compose up --build
 ```
 
@@ -105,7 +138,8 @@ engine is required for `./gradlew test`.
 ## Build and test
 
 ```bash
-bun run verify   # backend: ./gradlew build; frontend: lint, type-check, build
+bun run verify        # backend: ./gradlew build; API client regen; frontend: lint, type-check, test, build
+bun run api:generate  # re-export the OpenAPI spec and regenerate the TypeScript types
 ```
 
 The modular-monolith revival is in flight but stalled: the foundation (schema, security, and

@@ -1,0 +1,393 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "description" : "Booking marketplace for home services. Errors are problem+json.",
+    "title" : "SnapServe API",
+    "version" : "v1"
+  },
+  "servers" : [ {
+    "url" : "/"
+  } ],
+  "tags" : [ {
+    "description" : "Sign up, log in, refresh and log out",
+    "name" : "Auth"
+  }, {
+    "description" : "The signed-in account",
+    "name" : "Account"
+  } ],
+  "paths" : {
+    "/api/v1/auth/login" : {
+      "post" : {
+        "operationId" : "login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthResponse"
+                }
+              }
+            },
+            "description" : "Logged in",
+            "headers" : {
+              "Set-Cookie" : {
+                "description" : "The rotating refresh token: httpOnly, Secure, SameSite=Strict, Path=/api/v1/auth",
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing email or password; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Email or password is incorrect (one message for both)"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          }
+        },
+        "summary" : "Log in and start a session",
+        "tags" : [ "Auth" ]
+      }
+    },
+    "/api/v1/auth/logout" : {
+      "post" : {
+        "description" : "Idempotent: succeeds without a cookie or with an already-ended session.",
+        "operationId" : "logout",
+        "responses" : {
+          "204" : {
+            "description" : "Logged out",
+            "headers" : {
+              "Set-Cookie" : {
+                "description" : "Clears the refresh cookie",
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "End this device's session and clear the refresh cookie",
+        "tags" : [ "Auth" ]
+      }
+    },
+    "/api/v1/auth/refresh" : {
+      "post" : {
+        "description" : "Reads the refresh cookie. Each refresh token works once; presenting a used one again ends the whole session.",
+        "operationId" : "refresh",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthResponse"
+                }
+              }
+            },
+            "description" : "Session refreshed",
+            "headers" : {
+              "Set-Cookie" : {
+                "description" : "The rotating refresh token: httpOnly, Secure, SameSite=Strict, Path=/api/v1/auth",
+                "style" : "simple"
+              }
+            }
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No usable refresh cookie: missing, expired, revoked or reused"
+          }
+        },
+        "summary" : "Swap the refresh cookie for a new access token and a new refresh cookie",
+        "tags" : [ "Auth" ]
+      }
+    },
+    "/api/v1/auth/register" : {
+      "post" : {
+        "operationId" : "register",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AuthResponse"
+                }
+              }
+            },
+            "description" : "Account created and logged in",
+            "headers" : {
+              "Set-Cookie" : {
+                "description" : "The rotating refresh token: httpOnly, Secure, SameSite=Strict, Path=/api/v1/auth",
+                "style" : "simple"
+              }
+            }
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Invalid input; see fieldErrors"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Email already in use (ignoring case); fieldErrors.email is set"
+          }
+        },
+        "summary" : "Sign up as a customer or a pro, and start a session",
+        "tags" : [ "Auth" ]
+      }
+    },
+    "/api/v1/me" : {
+      "get" : {
+        "operationId" : "getMe",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Account"
+                }
+              }
+            },
+            "description" : "The account"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The signed-in account",
+        "tags" : [ "Account" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "Account" : {
+        "type" : "object",
+        "description" : "The signed-in account",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "displayName" : {
+            "type" : "string",
+            "example" : "Asha Rao"
+          },
+          "email" : {
+            "type" : "string",
+            "example" : "asha@example.com"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "CUSTOMER", "PROVIDER", "ADMIN" ]
+          }
+        },
+        "required" : [ "createdAt", "displayName", "email", "id", "role" ]
+      },
+      "ApiProblem" : {
+        "type" : "object",
+        "description" : "RFC 9457 problem details returned for every error",
+        "properties" : {
+          "detail" : {
+            "type" : "string",
+            "example" : "Request validation failed"
+          },
+          "fieldErrors" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Per-field messages, keyed by request field name",
+            "example" : {
+              "email" : "An account with this email already exists"
+            }
+          },
+          "instance" : {
+            "type" : "string",
+            "example" : "/api/v1/auth/register"
+          },
+          "requestId" : {
+            "type" : "string",
+            "description" : "Correlates the response with server logs"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32",
+            "example" : 400
+          },
+          "title" : {
+            "type" : "string",
+            "example" : "Bad Request"
+          },
+          "type" : {
+            "type" : "string",
+            "example" : "about:blank"
+          }
+        },
+        "required" : [ "detail", "instance", "status", "title" ]
+      },
+      "AuthResponse" : {
+        "type" : "object",
+        "description" : "A new access token. The rotating refresh token is set separately, as an httpOnly cookie.",
+        "properties" : {
+          "accessToken" : {
+            "type" : "string",
+            "description" : "Bearer token for API calls"
+          },
+          "account" : {
+            "$ref" : "#/components/schemas/Account"
+          },
+          "expiresIn" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Seconds until the access token expires",
+            "example" : 900
+          },
+          "tokenType" : {
+            "type" : "string",
+            "enum" : [ "Bearer" ]
+          }
+        },
+        "required" : [ "accessToken", "account", "expiresIn", "tokenType" ]
+      },
+      "LoginRequest" : {
+        "type" : "object",
+        "description" : "Log in with email and password",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "example" : "asha@example.com",
+            "maxLength" : 320,
+            "minLength" : 0
+          },
+          "password" : {
+            "type" : "string",
+            "format" : "password",
+            "maxLength" : 256,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "email", "password" ]
+      },
+      "RegisterRequest" : {
+        "type" : "object",
+        "description" : "Sign up as a customer or a pro",
+        "properties" : {
+          "displayName" : {
+            "type" : "string",
+            "example" : "Asha Rao",
+            "maxLength" : 120,
+            "minLength" : 0
+          },
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "example" : "asha@example.com",
+            "maxLength" : 320,
+            "minLength" : 0
+          },
+          "password" : {
+            "type" : "string",
+            "format" : "password",
+            "description" : "At least 10 characters and at most 72 bytes",
+            "maxLength" : 2147483647,
+            "minLength" : 10
+          },
+          "role" : {
+            "type" : "string",
+            "description" : "Admins cannot sign up; the first admin is created at startup",
+            "enum" : [ "CUSTOMER", "PROVIDER" ]
+          }
+        },
+        "required" : [ "displayName", "email", "password", "role" ]
+      }
+    },
+    "securitySchemes" : {
+      "bearerAuth" : {
+        "bearerFormat" : "JWT",
+        "description" : "Short-lived access token from login, register or refresh",
+        "scheme" : "bearer",
+        "type" : "http"
+      }
+    }
+  }
+}

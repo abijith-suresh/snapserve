@@ -2,8 +2,10 @@ package com.snapserve;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -132,6 +134,46 @@ class ProblemJsonIntegrationTest {
         .contains("Unhandled exception")
         .contains("java.lang.IllegalStateException: secret internal detail")
         .contains("at com.snapserve.support.ProblemTestController.boom");
+  }
+
+  @Test
+  void disallowedOriginIsProblem403() throws Exception {
+    assertProblem(
+            mockMvc.perform(
+                post("/api/v1/auth/login")
+                    .header("Origin", "http://evil.example")
+                    .header("X-Request-Id", "cors-1")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{}")),
+            403,
+            "/api/v1/auth/login")
+        .andExpect(jsonPath("$.title").value("Forbidden"))
+        .andExpect(
+            jsonPath("$.detail").value("This origin is not allowed to call the SnapServe API"))
+        .andExpect(jsonPath("$.requestId").value("cors-1"));
+  }
+
+  @Test
+  void disallowedOriginPreflightIsProblem403() throws Exception {
+    assertProblem(
+        mockMvc.perform(
+            options("/api/v1/auth/refresh")
+                .header("Origin", "http://evil.example")
+                .header("Access-Control-Request-Method", "POST")),
+        403,
+        "/api/v1/auth/refresh");
+  }
+
+  @Test
+  void allowedOriginPreflightSucceedsWithCredentials() throws Exception {
+    mockMvc
+        .perform(
+            options("/api/v1/auth/refresh")
+                .header("Origin", "http://localhost:5173")
+                .header("Access-Control-Request-Method", "POST"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+        .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
   }
 
   private ResultActions assertProblem(ResultActions actions, int status, String instance)

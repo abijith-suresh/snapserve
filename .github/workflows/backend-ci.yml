@@ -41,4 +41,20 @@ jobs:
           java-version: '25'
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v5
+      # Also re-exports the OpenAPI spec to frontend/src/shared/api/generated/openapi.json.
       - run: ./gradlew test
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: '1.4.1' }
+      - name: Regenerate the TypeScript API types
+        run: |
+          bun install --frozen-lockfile
+          bun run api:types
+        env:
+          HUSKY: '0'
+      - name: Fail if the committed API client is stale
+        run: |
+          if ! git diff --exit-code -- frontend/src/shared/api/generated \
+            || [ -n "$(git status --porcelain -- frontend/src/shared/api/generated)" ]; then
+            echo "::error::The OpenAPI spec or generated client is out of date. Run 'bun run api:generate' and commit the result."
+            exit 1
+          fi
