@@ -11,17 +11,8 @@
     <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)" />
     <title>SnapServe</title>
-    <script>
-      // Apply the saved theme before first paint so dark mode never flashes light.
-      // Keep the key in sync with src/app/theme.tsx.
-      try {
-        var saved = localStorage.getItem('snapserve-theme')
-        var dark =
-          saved === 'dark' ||
-          (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-        if (dark) document.documentElement.classList.add('dark')
-      } catch (_) {}
-    </script>
+    <!-- External (not inline) so the production CSP needs no script-src exception. -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -8,7 +8,8 @@ app under `frontend/`.
 - Any JDK 17+ to launch Gradle; it downloads the JDK 25 toolchain automatically (foojay resolver). No `JAVA_HOME` setup needed.
 - Bun for the frontend and root scripts.
 - Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` and `JWT_SECRET`, then start PostgreSQL
-  with Docker Compose.
+  with Docker Compose (`docker compose up db`, with its `ports` entry uncommented), or run the whole
+  stack with `docker compose up --build`.
 
 The API runs at `http://localhost:8080`; Vite serves the frontend at `http://localhost:5173`.
 
