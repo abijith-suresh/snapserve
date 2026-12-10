@@ -70,18 +70,25 @@ export function useMyProfile() {
   return useQuery(profileQuery(account.id))
 }
 
+/** Where the signed-in pro is with set-up; `complete` for everyone who isn't a pro. */
+export type ProSetupState = 'loading' | 'pending' | 'complete'
+
 /**
- * True while a signed-in pro hasn't finished onboarding; false for everyone else, and while the
- * pro's profile is still loading. Shares the profile query, so it costs no extra request.
+ * The signed-in pro's set-up state: `loading` until their profile arrives, so the header never
+ * flashes links an unfinished pro can't use. A failed profile request counts as `complete`; the
+ * route guard still decides where the pro may go. Shares the profile query, so it costs no extra
+ * request.
  */
-export function useProSetupPending(): boolean {
+export function useProSetupState(): ProSetupState {
   const session = useSession()
   const proId =
     session.status === 'authenticated' && session.account.role === 'PROVIDER'
       ? session.account.id
       : null
   const profile = useQuery({ ...profileQuery(proId ?? ''), enabled: proId !== null })
-  return proId !== null && profile.data !== undefined && !profile.data.onboarding.complete
+  if (proId === null || profile.isError) return 'complete'
+  if (profile.data === undefined) return 'loading'
+  return profile.data.onboarding.complete ? 'complete' : 'pending'
 }
 
 export function useMyOfferings() {

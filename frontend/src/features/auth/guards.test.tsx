@@ -96,7 +96,7 @@ describe('route guards', () => {
     const { user, router } = renderApp('/pro/dashboard')
 
     const banner = screen.getByRole('banner')
-    expect(within(banner).getByRole('link', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(await within(banner).findByRole('link', { name: 'Dashboard' })).toBeInTheDocument()
     expect(within(banner).queryByRole('link', { name: 'Log in' })).not.toBeInTheDocument()
 
     await user.click(within(banner).getByRole('button', { name: /Account menu/ }))

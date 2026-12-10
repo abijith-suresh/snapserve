@@ -1,3 +1,4 @@
+import type { ProSetupState } from '@/features/pro/api'
 import { type AccountRole, useSession } from '@/shared/api/session'
 
 /** Role-aware navigation for the app shell. Accounts have exactly one role. */
@@ -39,8 +40,17 @@ const VIEWER_ROLE: Record<AccountRole, ViewerRole> = {
 /** A pro mid-onboarding sees only the way back to it; the rest of the pro area waits. */
 const PRO_SETUP_NAV: NavItem[] = [{ label: 'Finish set-up', to: '/pro/onboarding' }]
 
-export function navFor(role: ViewerRole, options: { setupPending?: boolean } = {}): NavItem[] {
-  return role === 'provider' && options.setupPending ? PRO_SETUP_NAV : NAV_BY_ROLE[role]
+/** A pro's links depend on their set-up, so none show until their profile has loaded. */
+export function navFor(role: ViewerRole, options: { proSetup?: ProSetupState } = {}): NavItem[] {
+  if (role !== 'provider') return NAV_BY_ROLE[role]
+  switch (options.proSetup ?? 'complete') {
+    case 'loading':
+      return []
+    case 'pending':
+      return PRO_SETUP_NAV
+    case 'complete':
+      return NAV_BY_ROLE.provider
+  }
 }
 
 /** The signed-in account's role, or `guest` (also while the session is still being restored). */

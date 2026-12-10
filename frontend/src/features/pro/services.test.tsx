@@ -272,6 +272,30 @@ describe('pro area guards', () => {
     expect(within(banner).queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument()
   })
 
+  it('shows a pro no pro links until their profile has loaded', async () => {
+    let release: (() => void) | undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('*/api/v1/providers/me/profile', async () => {
+        await held
+        return HttpResponse.json(newProProfile())
+      })
+    )
+    signedInPro()
+    renderApp('/pro/onboarding')
+
+    const banner = screen.getByRole('banner')
+    for (const name of ['Dashboard', 'Services', 'Bookings', 'My profile', 'Finish set-up']) {
+      expect(within(banner).queryByRole('link', { name })).not.toBeInTheDocument()
+    }
+
+    release?.()
+    expect(await within(banner).findByRole('link', { name: 'Finish set-up' })).toBeInTheDocument()
+    expect(within(banner).queryByRole('link', { name: 'Services' })).not.toBeInTheDocument()
+  })
+
   it('shows a set-up pro the full pro navigation', async () => {
     signedInPro()
     renderApp('/pro/services')
