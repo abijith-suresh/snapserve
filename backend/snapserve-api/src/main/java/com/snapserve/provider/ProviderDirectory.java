@@ -4,10 +4,11 @@ import com.snapserve.account.AccountService;
 import com.snapserve.catalog.CatalogService;
 import com.snapserve.catalog.CategorySummary;
 import com.snapserve.catalog.CitySummary;
+import com.snapserve.review.ReviewService;
+import com.snapserve.review.ReviewService.RatingSummary;
 import com.snapserve.shared.Paging;
 import com.snapserve.shared.exception.ApiException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -42,9 +43,15 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Keyword matching is a case-insensitive substring match ({@code ILIKE}) on the pro's name,
  * headline and active offering titles; every word must match one of them. The schema deliberately
  * installs no extensions, which rules out {@code pg_trgm}, and full-text search would lose the
- * partial words ("plumb", "elec") people type into a marketplace search box. The other filters run
- * first on indexed columns, and the candidate set is bounded by the number of listed pros, so a
- * scan of those few rows is cheap.
+ * partial words ("plumb", "elec") people type into a marketplace search box. The candidate set is
+ * bounded by the number of listed pros, so matching those few rows is cheap.
+ *
+ * <p>The baseline's indexes serve the rest, so discovery adds no migration: {@code
+ * provider_cities_city_idx} for the city filter, {@code provider_cities_pkey} for each pro's
+ * cities, {@code service_offerings_category_active_idx} for the category filter and the cheapest
+ * offering within it, {@code service_offerings_provider_title_key} (led by {@code provider_id}) for
+ * each pro's active offerings, {@code reviews_provider_visible_idx} for ratings and {@code
+ * working_hours_start_key} (also led by {@code provider_id}) for whether a pro is bookable.
  */
 @Service
 public class ProviderDirectory {
@@ -57,6 +64,15 @@ public class ProviderDirectory {
 
   private static final String PRIOR_WEIGHT = "3";
 
+  /**
+   * What the cheapest job costs, for an offering aliased {@code o}: the fixed price, or for hourly
+   * work the rate times the shortest booking. Search shows and sorts on this, so a low hourly rate
+   * with a long minimum doesn't undercut a cheaper fixed job.
+   */
+  static final String JOB_PRICE_SQL =
+      "CASE WHEN o.pricing_type = 'HOURLY'"
+          + " THEN round(o.price * o.minimum_duration_minutes / 60.0, 2) ELSE o.price END";
+
   static final String UNKNOWN_CATEGORY = "Choose one of the listed services";
   static final String UNKNOWN_CITY = "Choose one of the listed cities";
   static final String QUERY_TOO_LONG = "Use at most " + MAX_QUERY_LENGTH + " characters";
@@ -68,6 +84,7 @@ public class ProviderDirectory {
   private final ServiceOfferingRepository offerings;
   private final AccountService accounts;
   private final WorkingHoursService workingHours;
+  private final ReviewService reviews;
 
   ProviderDirectory(
       JdbcClient jdbc,
@@ -76,7 +93,8 @@ public class ProviderDirectory {
       ProviderProfileRepository profiles,
       ServiceOfferingRepository offerings,
       AccountService accounts,
-      WorkingHoursService workingHours) {
+      WorkingHoursService workingHours,
+      ReviewService reviews) {
     this.jdbc = jdbc;
     this.catalog = catalog;
     this.visibility = visibility;
@@ -84,6 +102,7 @@ public class ProviderDirectory {
     this.offerings = offerings;
     this.accounts = accounts;
     this.workingHours = workingHours;
+    this.reviews = reviews;
   }
 
   /**
@@ -117,8 +136,11 @@ public class ProviderDirectory {
                 """
                 SELECT p.account_id, a.display_name, a.photo_media_id, p.headline,
                        p.years_experience, p.verified_at IS NOT NULL AS verified,
-                       cheapest.price, cheapest.pricing_type, cheapest.currency,
+                       cheapest.job_price, cheapest.price, cheapest.pricing_type,
+                       cheapest.currency, cheapest.minutes,
                        rating.review_count, rating.average_rating,
+                       EXISTS (SELECT 1 FROM working_hours wh
+                               WHERE wh.provider_id = p.account_id) AS bookable,
                        ARRAY(SELECT pc.city_id FROM provider_cities pc
                              WHERE pc.provider_id = p.account_id) AS city_ids,
                        ARRAY(SELECT DISTINCT oc.category_id FROM service_offerings oc
@@ -126,20 +148,29 @@ public class ProviderDirectory {
                 FROM provider_profiles p
                 JOIN accounts a ON a.id = p.account_id
                 CROSS JOIN LATERAL (
-                    SELECT o.price, o.pricing_type, o.currency
-                    FROM service_offerings o
-                    WHERE o.provider_id = p.account_id AND o.active
+                    SELECT o.price, o.pricing_type, o.currency,
+                           coalesce(o.duration_minutes, o.minimum_duration_minutes) AS minutes,
                 """
+                    + JOB_PRICE_SQL
+                    + """
+                         AS job_price
+                        FROM service_offerings o
+                        WHERE o.provider_id = p.account_id AND o.active
+                    """
                     + (filter.categoryId() == null ? "" : " AND o.category_id = :categoryId\n")
                     + """
-                        ORDER BY o.price, o.id
+                        ORDER BY job_price, o.id
                         LIMIT 1
                     ) cheapest
                     CROSS JOIN LATERAL (
                         SELECT count(*) AS review_count, sum(r.rating) AS rating_sum,
                                round(avg(r.rating), 2) AS average_rating
-                        FROM reviews r
-                        WHERE r.provider_id = p.account_id AND r.hidden_at IS NULL
+                        FROM (\
+                    """
+                    + ReviewService.VISIBLE_RATINGS_SQL
+                    + """
+                    ) r
+                        WHERE r.provider_id = p.account_id
                     ) rating
                     """
                     + where
@@ -176,41 +207,9 @@ public class ProviderDirectory {
             profile.createdAt(),
             catalog.cities(profile.cityIds()),
             active.stream().map(o -> offering(o, categories.get(o.state().categoryId()))).toList(),
-            ratingSummary(providerId),
+            reviews.ratingSummary(providerId),
             workingHours.hasWorkingHours(providerId),
             workingHours.zone()));
-  }
-
-  private RatingSummary ratingSummary(UUID providerId) {
-    var counts = new long[5];
-    jdbc.sql(
-            """
-            SELECT rating, count(*) AS n FROM reviews
-            WHERE provider_id = :providerId AND hidden_at IS NULL
-            GROUP BY rating
-            """)
-        .param("providerId", providerId)
-        .query(rs -> {
-          counts[rs.getInt("rating") - 1] = rs.getLong("n");
-        });
-    long total = Arrays.stream(counts).sum();
-    long sum = 0;
-    for (int stars = 1; stars <= 5; stars++) {
-      sum += stars * counts[stars - 1];
-    }
-    var average =
-        total == 0
-            ? null
-            : BigDecimal.valueOf(sum).divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
-    return new RatingSummary(
-        average,
-        total,
-        List.of(
-            new StarCount(5, counts[4]),
-            new StarCount(4, counts[3]),
-            new StarCount(3, counts[2]),
-            new StarCount(2, counts[1]),
-            new StarCount(1, counts[0])));
   }
 
   private Filter resolve(SearchCriteria criteria) {
@@ -255,7 +254,7 @@ public class ProviderDirectory {
     return "\nORDER BY "
         + switch (sort == null ? ProviderSort.RECOMMENDED : sort) {
           case RECOMMENDED ->
-              "(p.verified_at IS NOT NULL) DESC, (coalesce(rating.rating_sum, 0) + "
+              "bookable DESC, (p.verified_at IS NOT NULL) DESC, (coalesce(rating.rating_sum, 0) + "
                   + PRIOR_MEAN
                   + " * "
                   + PRIOR_WEIGHT
@@ -267,8 +266,8 @@ public class ProviderDirectory {
               "rating.average_rating DESC NULLS LAST, rating.review_count DESC, " + tieBreak;
           case REVIEWS ->
               "rating.review_count DESC, rating.average_rating DESC NULLS LAST, " + tieBreak;
-          case PRICE_LOW -> "cheapest.price ASC, " + tieBreak;
-          case PRICE_HIGH -> "cheapest.price DESC, " + tieBreak;
+          case PRICE_LOW -> "cheapest.job_price ASC, " + tieBreak;
+          case PRICE_HIGH -> "cheapest.job_price DESC, " + tieBreak;
         };
   }
 
@@ -295,7 +294,8 @@ public class ProviderDirectory {
               cities.stream().filter(c -> row.cityIds().contains(c.id())).toList(),
               categories.stream().filter(c -> row.categoryIds().contains(c.id())).toList(),
               row.startingPrice(),
-              new Rating(row.averageRating(), row.reviewCount())));
+              new Rating(row.averageRating(), row.reviewCount()),
+              row.bookable()));
     }
     return out;
   }
@@ -310,14 +310,22 @@ public class ProviderDirectory {
         rs.getString("headline"),
         yearsExperience,
         rs.getBoolean("verified"),
-        new StartingPrice(
-            rs.getBigDecimal("price"),
-            rs.getString("currency"),
-            PricingType.valueOf(rs.getString("pricing_type"))),
+        startingPrice(rs),
         rs.getBigDecimal("average_rating"),
         rs.getLong("review_count"),
         uuids(rs, "city_ids"),
-        uuids(rs, "category_ids"));
+        uuids(rs, "category_ids"),
+        rs.getBoolean("bookable"));
+  }
+
+  private static StartingPrice startingPrice(ResultSet rs) throws SQLException {
+    var type = PricingType.valueOf(rs.getString("pricing_type"));
+    return new StartingPrice(
+        rs.getBigDecimal("job_price"),
+        rs.getString("currency"),
+        type,
+        type == PricingType.HOURLY ? rs.getBigDecimal("price") : null,
+        rs.getInt("minutes"));
   }
 
   private static Set<UUID> uuids(ResultSet rs, String column) throws SQLException {
@@ -397,7 +405,8 @@ public class ProviderDirectory {
       BigDecimal averageRating,
       long reviewCount,
       Set<UUID> cityIds,
-      Set<UUID> categoryIds) {}
+      Set<UUID> categoryIds,
+      boolean bookable) {}
 
   /**
    * What to search for. Blank values mean "any".
@@ -419,18 +428,19 @@ public class ProviderDirectory {
       List<CitySummary> cities,
       List<CategorySummary> categories,
       StartingPrice startingPrice,
-      Rating rating) {}
+      Rating rating,
+      boolean bookable) {}
 
-  /** The pro's lowest active price (within the searched category, if any). */
-  public record StartingPrice(BigDecimal amount, String currency, PricingType pricingType) {}
+  /**
+   * The pro's cheapest job (within the searched category, if any): {@code amount} is the fixed
+   * price, or for hourly work the rate times the shortest booking ({@code rate} for {@code
+   * minutes}). For a fixed job, {@code minutes} is how long it takes and {@code rate} is null.
+   */
+  public record StartingPrice(
+      BigDecimal amount, String currency, PricingType pricingType, BigDecimal rate, int minutes) {}
 
   /** Average of visible reviews (null with none) and how many there are. */
   public record Rating(BigDecimal average, long count) {}
-
-  /** A rating with how many reviews gave each star count, 5 down to 1. */
-  public record RatingSummary(BigDecimal average, long count, List<StarCount> distribution) {}
-
-  public record StarCount(int stars, long count) {}
 
   /** A pro's public page. */
   public record PublicProfile(

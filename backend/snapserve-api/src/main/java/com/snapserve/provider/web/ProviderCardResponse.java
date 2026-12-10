@@ -30,7 +30,11 @@ public record ProviderCardResponse(
             description = "Categories of the pro's active services, in display order")
         List<CategoryResponse> categories,
     @Schema(requiredMode = RequiredMode.REQUIRED) StartingPriceResponse startingPrice,
-    @Schema(requiredMode = RequiredMode.REQUIRED) RatingResponse rating) {
+    @Schema(requiredMode = RequiredMode.REQUIRED) RatingResponse rating,
+    @Schema(
+            requiredMode = RequiredMode.REQUIRED,
+            description = "Whether the pro has working hours, so customers can book them")
+        boolean bookable) {
 
   static ProviderCardResponse from(ProviderCard card) {
     return new ProviderCardResponse(
@@ -43,21 +47,34 @@ public record ProviderCardResponse(
         card.cities().stream().map(CityResponse::from).toList(),
         card.categories().stream().map(CategoryResponse::from).toList(),
         StartingPriceResponse.from(card.startingPrice()),
-        RatingResponse.from(card.rating()));
+        RatingResponse.from(card.rating()),
+        card.bookable());
   }
 
   @Schema(
       name = "StartingPrice",
       description =
-          "The pro's lowest active price, within the searched category if there is one: a fixed"
-              + " price, or an hourly rate")
+          "The pro's cheapest job, within the searched category if there is one. Search sorts on"
+              + " amount")
   public record StartingPriceResponse(
-      @Schema(requiredMode = RequiredMode.REQUIRED, example = "499") BigDecimal amount,
+      @Schema(
+              requiredMode = RequiredMode.REQUIRED,
+              description =
+                  "The fixed price, or for hourly work the rate times the shortest booking",
+              example = "499")
+          BigDecimal amount,
       @Schema(requiredMode = RequiredMode.REQUIRED, example = "INR") String currency,
-      @Schema(requiredMode = RequiredMode.REQUIRED) PricingType pricingType) {
+      @Schema(requiredMode = RequiredMode.REQUIRED) PricingType pricingType,
+      @Schema(description = "The hourly rate; set for HOURLY", example = "450") BigDecimal rate,
+      @Schema(
+              requiredMode = RequiredMode.REQUIRED,
+              description = "How long a FIXED job takes, or the shortest HOURLY booking",
+              example = "60")
+          int durationMinutes) {
 
     static StartingPriceResponse from(StartingPrice price) {
-      return new StartingPriceResponse(price.amount(), price.currency(), price.pricingType());
+      return new StartingPriceResponse(
+          price.amount(), price.currency(), price.pricingType(), price.rate(), price.minutes());
     }
   }
 

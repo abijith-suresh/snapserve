@@ -28,12 +28,23 @@ boundaries inside that application:
 | `media` | Stored images (profile photos): content-type sniffing, the 5 MB limit, and the file-system storage behind a `MediaStorage` interface |
 | `catalog` | Service categories and cities (reference data) |
 | `provider` | Professional profile, onboarding, offerings, availability |
-| `booking` | Request, accept, decline, cancel, and complete flows |
-| `review` | Reviews attached to completed bookings |
+| `booking` | Free slots (the slot finder) so far; request, accept, decline, cancel, and complete flows are planned |
+| `review` | Reviews attached to completed bookings: reading and rating summaries so far |
 
-`shared`, `account`, `media`, `catalog` and `provider` (profile, onboarding and offerings) exist so far; the other modules are planned
-packages under `backend/snapserve-api/src/main/java/com/snapserve`. Modules expose use cases to each other through
-application services rather than reaching into another module's repositories or persistence models.
+`shared`, `account`, `media`, `catalog` and `provider` (profile, onboarding, offerings, working
+hours and pro search) exist, with the read side of `review` and the slot finder in `booking`; the
+rest is planned under `backend/snapserve-api/src/main/java/com/snapserve`. Modules expose use cases
+to each other through application services rather than reaching into another module's repositories
+or persistence models.
+
+One deliberate exception: **read-model queries**. Pro search (`ProviderDirectory`) filters, sorts and
+pages on data several modules own (the account's name and suspension, the pro's offerings and
+cities, and review ratings), which can't be done through per-module services without N+1 queries or
+paging in memory. So it is a single read-only SQL query. It writes nothing, and each rule it applies
+comes from the module that owns it as a SQL fragment next to the Java version:
+`ProviderProfileService.VISIBLE_SQL` (who is listed, with a test proving it matches
+`isPubliclyVisible`) and `ReviewService.VISIBLE_RATINGS_SQL` (which reviews count). Writes always go
+through the owning module's service.
 
 PostgreSQL is the source of truth. Flyway owns schema changes and JPA owns object mapping; runtime
 schema generation is disabled with `ddl-auto=validate`. The first migration creates the core
@@ -59,11 +70,12 @@ target for the next slices; rows marked built exist.
 | Catalog | `GET /categories`, `GET /cities` | Public (built) |
 | Pro profile | `GET/PUT /providers/me/profile` | Provider (built) |
 | Offerings | `GET/POST /providers/me/offerings`, `PATCH /providers/me/offerings/{id}` | Provider (built) |
-| Professionals | `GET /providers`, `GET /providers/{id}` | Public |
+| Professionals | `GET /providers` (search: `category`, `city`, `q`, `sort`, `page`, `size`), `GET /providers/{id}` | Public (built) |
+| Free slots | `GET /providers/{id}/slots?durationMinutes=` | Public (built) |
 | Availability | `GET/PUT /providers/me/availability` | Provider |
 | Bookings | `POST /bookings`, `GET /bookings`, `GET /bookings/{id}` | Authenticated |
 | Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | Role-dependent |
-| Reviews | `POST /bookings/{id}/review`, `GET /providers/{id}/reviews` | Role-dependent/public |
+| Reviews | `POST /bookings/{id}/review`, `GET /providers/{id}/reviews` (built) | Role-dependent/public |
 
 A pro's onboarding is complete once the profile (name, headline, bio, phone, at least one city)
 and at least one active offering are in place. It is recorded once in

@@ -71,6 +71,37 @@ public final class SlotFinder {
     return slots;
   }
 
+  /**
+   * Whether one start time is free for a job of {@code minutes}, under exactly the rules of {@link
+   * #freeSlots}: the check booking creation repeats while holding the pro's lock.
+   */
+  public static boolean isFree(
+      List<Range> hours, List<Busy> busy, ZoneId zone, Instant now, Instant start, int minutes) {
+    if (hours.isEmpty() || minutes <= 0) {
+      return false;
+    }
+    if (start.isBefore(now.plus(LEAD_TIME)) || start.isAfter(now.plus(HORIZON))) {
+      return false;
+    }
+    var local = LocalDateTime.ofInstant(start, zone);
+    int at = local.getHour() * 60 + local.getMinute();
+    if (local.getSecond() != 0 || local.getNano() != 0 || at % STEP_MINUTES != 0) {
+      return false;
+    }
+    var day = local.toLocalDate();
+    var end = instant(day.atStartOfDay().plusMinutes(at + minutes), zone);
+    if (!start.equals(instant(local, zone))
+        || end == null
+        || !Duration.between(start, end).equals(Duration.ofMinutes(minutes))) {
+      return false;
+    }
+    var fits =
+        stretchesByDay(hours).get(day.getDayOfWeek().getValue() - 1).stream()
+            .anyMatch(stretch -> stretch.start() <= at && at + minutes <= stretch.end());
+    return fits
+        && free(start, end, busy.stream().sorted(Comparator.comparing(Busy::start)).toList());
+  }
+
   /** The instant for a wall-clock time, or null when the zone skips or repeats it. */
   private static Instant instant(LocalDateTime time, ZoneId zone) {
     var offsets = zone.getRules().getValidOffsets(time);
