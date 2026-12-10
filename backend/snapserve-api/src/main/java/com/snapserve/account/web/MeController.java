@@ -81,7 +81,12 @@ class MeController {
       @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UpdateMeRequest body) {
     var id = accountId(jwt);
     current(id);
-    accounts.updateOwnContact(id, body.displayName(), body.phone());
+    if (!body.isPhoneSent()) {
+      var message = "Send the phone, or null to remove it";
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST, "Request validation failed", Map.of("phone", message));
+    }
+    accounts.updateOwnContact(id, body.getDisplayName(), body.getPhone());
     return current(id);
   }
 

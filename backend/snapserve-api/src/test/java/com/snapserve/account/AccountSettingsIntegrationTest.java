@@ -110,6 +110,32 @@ class AccountSettingsIntegrationTest {
     }
 
     @Test
+    void thePhoneMustBeSentEvenIfItIsNull() throws Exception {
+      var customer = TestAccounts.customer(mockMvc);
+      updateMe(customer, "Asha Rao", "+91 98765 43210").andExpect(status().isOk());
+
+      mockMvc
+          .perform(
+              put("/api/v1/me")
+                  .header(HttpHeaders.AUTHORIZATION, customer.bearer())
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"displayName\": \"Asha Rao\"}"))
+          .andExpect(status().isBadRequest())
+          .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
+          .andExpect(jsonPath("$.fieldErrors.phone").isNotEmpty());
+      me(customer).andExpect(jsonPath("$.phone").value("+91 98765 43210"));
+
+      mockMvc
+          .perform(
+              put("/api/v1/me")
+                  .header(HttpHeaders.AUTHORIZATION, customer.bearer())
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"displayName\": \"Asha Rao\", \"phone\": null}"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.phone").value(nullValue()));
+    }
+
+    @Test
     void aProCannotRemoveTheirPhone() throws Exception {
       var pro = TestAccounts.pro(mockMvc, "Ravi Kumar");
 
@@ -196,6 +222,12 @@ class AccountSettingsIntegrationTest {
       // 40x20 landscape with orientation 6 comes back 20x40, rotated into place.
       assertThat(image.getWidth()).isEqualTo(20);
       assertThat(image.getHeight()).isEqualTo(40);
+      // The fixture is blue on the left, red on the right; turned 90 degrees clockwise that is
+      // blue on top, red below.
+      assertThat(new Color(image.getRGB(10, 5)).getBlue()).isGreaterThan(150);
+      assertThat(new Color(image.getRGB(10, 5)).getRed()).isLessThan(90);
+      assertThat(new Color(image.getRGB(10, 35)).getRed()).isGreaterThan(150);
+      assertThat(new Color(image.getRGB(10, 35)).getBlue()).isLessThan(90);
     }
 
     @Test
@@ -211,6 +243,24 @@ class AccountSettingsIntegrationTest {
                   mockMvc.perform(get(url)).andReturn().getResponse().getContentAsByteArray()));
       assertThat(image.getWidth()).isEqualTo(1024);
       assertThat(image.getHeight()).isEqualTo(512);
+    }
+
+    @Test
+    void aLargeImageUnderTheLimitIsDecodedSubsampledAndComesBackBounded() throws Exception {
+      var customer = TestAccounts.customer(mockMvc);
+
+      // 9000 x 4500 = 40.5 MP is over the cap; this one is 8000 x 4500 = 36 MP, a ~144 MB raster
+      // if decoded at full size.
+      var url =
+          photoUrlOf(
+              upload(customer, "large.jpg", resource("large.jpg")).andExpect(status().isOk()));
+
+      var image =
+          ImageIO.read(
+              new ByteArrayInputStream(
+                  mockMvc.perform(get(url)).andReturn().getResponse().getContentAsByteArray()));
+      assertThat(image.getWidth()).isEqualTo(1024);
+      assertThat(image.getHeight()).isEqualTo(576);
     }
 
     @Test

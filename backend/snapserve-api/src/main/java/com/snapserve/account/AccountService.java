@@ -12,7 +12,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Creates accounts and checks credentials. Sessions are {@link AuthService}'s concern. */
 @Service
@@ -30,6 +32,7 @@ public class AccountService {
   private final ApplicationEventPublisher events;
   private final PasswordEncoder passwordEncoder;
   private final MediaService media;
+  private final TransactionTemplate transactions;
 
   /** Compared against when the email is unknown, so both failure paths cost one BCrypt check. */
   private final String timingDummyHash;
@@ -39,7 +42,9 @@ public class AccountService {
       CustomerProfileRepository customerProfiles,
       ApplicationEventPublisher events,
       PasswordEncoder passwordEncoder,
-      MediaService media) {
+      MediaService media,
+      PlatformTransactionManager transactionManager) {
+    this.transactions = new TransactionTemplate(transactionManager);
     this.media = media;
     this.accounts = accounts;
     this.customerProfiles = customerProfiles;
@@ -149,22 +154,25 @@ public class AccountService {
   }
 
   /**
-   * Replaces the account's photo with a new upload and removes the old file.
+   * Replaces the account's photo with a new upload and removes the old file. The image is cleaned
+   * first, outside any transaction or lock; only the swap itself holds the account row.
    *
    * @throws ApiException 400 when the upload is not a JPEG, PNG or WebP; 413 when over 5 MB
    * @throws IllegalArgumentException when there is no such account
    */
-  @Transactional
   public Contact replacePhoto(UUID id, byte[] content) {
-    var account = loadForUpdate(id);
-    var previous = account.photoMediaId();
-    account.changePhoto(media.storeImage(id, content));
-    // Flushes the account's new photo before the old row goes: the FK would otherwise null it.
-    accounts.flush();
-    if (previous != null) {
-      media.delete(previous);
-    }
-    return contactOf(account);
+    var prepared = media.prepare(content);
+    return transactions.execute(status -> {
+      var account = loadForUpdate(id);
+      var previous = account.photoMediaId();
+      account.changePhoto(media.store(id, prepared));
+      // Flushes the account's new photo before the old row goes: the FK would otherwise null it.
+      accounts.flush();
+      if (previous != null) {
+        media.delete(previous);
+      }
+      return contactOf(account);
+    });
   }
 
   /** Removes the account's photo and its file; initials show again. Idempotent. */

@@ -114,7 +114,13 @@ over 5 MB a 413. Replacing or removing a photo deletes the old row and file. Fil
 `MEDIA_STORAGE_PATH` (`./data/media` by default; the `media_data` volume at
 `/var/lib/snapserve/media` under Compose); `GET /media/{id}` is public so a
 plain `<img>` can load it, and is cached for a year because a replaced photo gets a new id.
-nginx's `client_max_body_size 7m` (and Spring's 6 MB file cap) leave headroom over the 5 MB limit, so the API answers an oversized photo with problem+json. Uploads are decoded and re-encoded: metadata such as GPS is dropped, the copy is a JPEG (a PNG when transparent) of at most 1024 px on its long edge, and images over 40 megapixels are refused.
+A body over nginx's `client_max_body_size 7m` is answered by nginx itself with a problem+json 413
+(`@too_large` in the nginx config); anything nginx lets through is checked by the API (Spring caps
+files at 6 MB, the service at 5 MB), which answers with its own problem+json. Uploads are decoded
+and re-encoded: metadata such as GPS is dropped, the copy is a JPEG (a PNG when transparent) of at
+most 1024 px on its long edge, and images over 40 megapixels are refused from the header. Large
+images are decoded subsampled and at most two at a time, so memory stays bounded; running out
+anyway is a 503.
 
 Failed logins are throttled in memory per account and per client IP (5 and 20 failures per 15
 minutes by default, then a 15 minute lockout that refuses even the right password with a 429 and

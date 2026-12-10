@@ -9,6 +9,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -23,7 +25,8 @@ import org.springframework.stereotype.Component;
  * starts with an image's signature cannot be decoded and is refused. The copy is a JPEG, or a PNG
  * when the image has transparency, and is scaled down to at most {@value #MAX_EDGE} pixels on its
  * long edge. A phone's EXIF rotation is applied before the metadata is dropped, so photos stay
- * upright.
+ * upright. Large images are decoded subsampled, and decodes run a couple at a time, to bound
+ * memory; running out of memory anyway is a 503, not a 400.
  */
 @Component
 class ImageSanitizer {
@@ -39,6 +42,11 @@ class ImageSanitizer {
   private static final Set<String> FORMATS = Set.of("jpeg", "png", "webp");
   private static final float JPEG_QUALITY = 0.85f;
 
+  /** Only a couple of decodes at once, so a few big uploads cannot exhaust the heap together. */
+  private static final Semaphore DECODING = new Semaphore(2, true);
+
+  private static final long ACQUIRE_SECONDS = 15;
+
   /** A re-encoded image and what to store it as. */
   record Clean(byte[] content, String contentType, String extension) {}
 
@@ -47,6 +55,26 @@ class ImageSanitizer {
    *     pixel limit
    */
   Clean clean(byte[] upload) {
+    boolean acquired = false;
+    try {
+      acquired = DECODING.tryAcquire(ACQUIRE_SECONDS, TimeUnit.SECONDS);
+      if (!acquired) {
+        throw busy();
+      }
+      return decode(upload);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw busy();
+    } catch (OutOfMemoryError e) {
+      throw busy();
+    } finally {
+      if (acquired) {
+        DECODING.release();
+      }
+    }
+  }
+
+  private Clean decode(byte[] upload) {
     // Cheap first check on the signature, so obvious non-images never reach a decoder.
     if (ImageType.detect(upload).isEmpty()) {
       throw notAnImage();
@@ -68,18 +96,27 @@ class ImageSanitizer {
           throw new ApiException(
               HttpStatus.BAD_REQUEST, TOO_MANY_PIXELS, Map.of("file", TOO_MANY_PIXELS));
         }
-        BufferedImage decoded = reader.read(0);
+        // Decode at a fraction of the size: a 40 MP image at full size is ~160 MB of pixels. The
+        // reader skips pixels while reading, so the full-size raster never exists.
+        var param = reader.getDefaultReadParam();
+        int step =
+            (int) Math.max(1, Math.max(reader.getWidth(0), reader.getHeight(0)) / (2L * MAX_EDGE));
+        param.setSourceSubsampling(step, step, 0, 0);
+        BufferedImage decoded = reader.read(0, param);
         if (decoded == null) {
           throw notAnImage();
         }
-        var upright = orient(decoded, exifOrientation(upload));
-        return encode(scale(upright));
+        // Scale first, then rotate: the rotation only ever touches a small image.
+        return encode(orient(scale(decoded), exifOrientation(upload)));
       } finally {
         reader.dispose();
       }
     } catch (IOException | RuntimeException e) {
       if (e instanceof ApiException api) {
         throw api;
+      }
+      if (e.getCause() instanceof OutOfMemoryError) {
+        throw busy();
       }
       // Truncated, corrupt, or an image signature followed by something else.
       throw notAnImage();
@@ -255,6 +292,12 @@ class ImageSanitizer {
     long low = u16(data, at, little);
     long high = u16(data, at + 2, little);
     return little ? (high << 16) | low : (low << 16) | high;
+  }
+
+  private static ApiException busy() {
+    return new ApiException(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "We couldn’t process that image right now. Try again shortly.");
   }
 
   private static ApiException notAnImage() {

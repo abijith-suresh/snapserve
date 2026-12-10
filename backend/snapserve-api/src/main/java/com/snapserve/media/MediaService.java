@@ -55,18 +55,35 @@ public class MediaService {
     }
   }
 
+  /** An upload that has been checked and cleaned, ready to store. */
+  public static final class PreparedImage {
+    private final ImageSanitizer.Clean clean;
+
+    private PreparedImage(ImageSanitizer.Clean clean) {
+      this.clean = clean;
+    }
+  }
+
   /**
-   * Stores a clean copy of an image owned by {@code ownerAccountId} and returns its id. The upload
-   * is decoded and re-encoded (see {@link ImageSanitizer}), so metadata such as GPS location is
-   * dropped; the stored type is that of the copy, whatever the client claimed.
+   * Checks and cleans an upload: decoded and re-encoded (see {@link ImageSanitizer}), so metadata
+   * such as GPS location is dropped. This is the slow, memory-hungry part, so it takes no
+   * transaction and no locks; call it before opening either, then {@link #store}.
    *
    * @throws ApiException 413 when over 5 MB; 400 when empty, not a decodable JPEG, PNG or WebP, or
-   *     over 40 megapixels
+   *     over 40 megapixels; 503 when the server cannot process it right now
+   */
+  public PreparedImage prepare(byte[] content) {
+    requireWithinLimit(content.length);
+    return new PreparedImage(sanitizer.clean(content));
+  }
+
+  /**
+   * Stores a prepared image owned by {@code ownerAccountId} and returns its id. The stored type is
+   * that of the clean copy, whatever the client claimed.
    */
   @Transactional
-  public UUID storeImage(UUID ownerAccountId, byte[] content) {
-    requireWithinLimit(content.length);
-    var clean = sanitizer.clean(content);
+  public UUID store(UUID ownerAccountId, PreparedImage image) {
+    var clean = image.clean;
     var id = UUID.randomUUID();
     var key = id + "." + clean.extension();
     try {
