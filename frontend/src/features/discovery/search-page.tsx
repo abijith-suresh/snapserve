@@ -72,7 +72,9 @@ export function SearchPage() {
       <header className="max-w-3xl">
         <h1 className="font-bold text-headline">{heading}</h1>
         <p className="mt-3 text-lead text-muted-foreground">
-          See what each pro offers and what it costs, then pick one who works in your city.
+          {data && !results.isPlaceholderData
+            ? leadFor(data.totalItems, state)
+            : 'See what each pro offers and what it costs, then pick one who works in your city.'}
         </p>
       </header>
 
@@ -156,6 +158,26 @@ export function SearchPage() {
       <p className="sr-only">Up to {PAGE_SIZE} pros are shown on each page.</p>
     </div>
   )
+}
+
+/**
+ * The line under the heading once results are in: how many matched, for what words, and in what
+ * order, so the page says what it is showing without reading the filters back.
+ */
+export function leadFor(total: number, state: SearchState): string {
+  if (total === 0) return 'Nobody matches yet. Loosen a filter or try other words.'
+  const count = `${total.toLocaleString('en-IN')} ${total === 1 ? 'pro' : 'pros'}`
+  const words = state.q ? ` matching “${state.q}”` : ''
+  const order = ORDER_PHRASES[state.sort]
+  return `${count}${words}, ${order}.`
+}
+
+const ORDER_PHRASES: Record<Sort, string> = {
+  RECOMMENDED: 'open for bookings and best reviewed first',
+  RATING: 'highest rated first',
+  REVIEWS: 'most reviewed first',
+  PRICE_LOW: 'cheapest first',
+  PRICE_HIGH: 'priciest first',
 }
 
 function headingFor(category: string | null, city: string | null): string {
@@ -281,8 +303,11 @@ function CategoryChips({
   categories: Category[] | undefined
 }) {
   return (
-    <nav aria-label="Filter by service" className="-mx-5 mt-6 overflow-x-auto px-5 sm:mx-0 sm:px-0">
-      <ul className="flex w-max gap-2 pb-1 sm:w-auto sm:flex-wrap">
+    <nav
+      aria-label="Filter by service"
+      className="-mx-5 mt-6 overflow-x-auto px-5 [mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] sm:-mx-8 sm:px-8"
+    >
+      <ul className="flex w-max gap-2 pb-1">
         <li>
           <Chip to={searchHref(state, { category: null })} active={state.category === null}>
             All services
@@ -311,7 +336,7 @@ function Chip({ to, active, children }: { to: string; active: boolean; children:
   return (
     <Link
       to={to}
-      aria-current={active ? 'page' : undefined}
+      aria-current={active ? 'true' : undefined}
       className={cn(
         'inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full border px-4 font-medium text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
         active

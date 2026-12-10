@@ -132,8 +132,9 @@ export function proCard(overrides: Partial<ProviderCard> = {}): ProviderCard {
     verified: true,
     cities: [CITIES[2] as City],
     categories: [CATEGORIES[0] as Category],
-    startingPrice: { amount: 499, currency: 'INR', pricingType: 'FIXED' },
+    startingPrice: { amount: 499, currency: 'INR', pricingType: 'FIXED', durationMinutes: 60 },
     rating: { average: 4.75, count: 12 },
+    bookable: true,
     ...overrides,
   }
 }

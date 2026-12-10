@@ -1,5 +1,6 @@
 import { MapPin } from 'lucide-react'
 import { useId } from 'react'
+import { Perforation } from '@/components/ui/perforation'
 import { UserAvatar } from '@/components/user-avatar'
 import { categoryIcon } from '@/features/catalog/categories'
 import { cn } from '@/lib/utils'
@@ -80,11 +81,7 @@ export function OfferingPreview({
           </div>
         </div>
 
-        {/* Perforation: a dashed rule with a notch cut from each side. */}
-        <div aria-hidden="true" className="relative h-0 border-t-2 border-dashed">
-          <span className="absolute -top-3 -left-3 size-6 rounded-full border-r bg-background" />
-          <span className="absolute -top-3 -right-3 size-6 rounded-full border-l bg-background" />
-        </div>
+        <Perforation />
 
         <div className="p-5 sm:p-6">
           <p className="flex flex-wrap items-baseline gap-x-2">

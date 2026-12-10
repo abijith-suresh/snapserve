@@ -581,6 +581,8 @@ export interface components {
         };
         /** @description A listed pro, as a search result */
         ProviderCard: {
+            /** @description Whether the pro has working hours, so customers can book them */
+            bookable: boolean;
             /** @description Categories of the pro's active services, in display order */
             categories: components["schemas"]["Category"][];
             /** @description Cities served, in display order */
@@ -820,14 +822,28 @@ export interface components {
              */
             stars: number;
         };
-        /** @description The pro's lowest active price, within the searched category if there is one: a fixed price, or an hourly rate */
+        /** @description The pro's cheapest job, within the searched category if there is one. Search sorts on amount */
         StartingPrice: {
-            /** @example 499 */
+            /**
+             * @description The fixed price, or for hourly work the rate times the shortest booking
+             * @example 499
+             */
             amount: number;
             /** @example INR */
             currency: string;
+            /**
+             * Format: int32
+             * @description How long a FIXED job takes, or the shortest HOURLY booking
+             * @example 60
+             */
+            durationMinutes: number;
             /** @enum {string} */
             pricingType: "FIXED" | "HOURLY";
+            /**
+             * @description The hourly rate; set for HOURLY
+             * @example 450
+             */
+            rate?: number;
         };
         /** @description The name and phone on the signed-in account, replaced as a whole */
         UpdateMeRequest: {

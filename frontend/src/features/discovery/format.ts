@@ -1,4 +1,4 @@
-import { formatInr } from '@/features/pro/format'
+import { formatDuration, formatInr } from '@/features/pro/format'
 
 /** 4.75 -> "4.8", 5 -> "5.0": one decimal, as people read star ratings. */
 export function formatRating(average: number): string {
@@ -10,14 +10,31 @@ export function reviewCount(count: number): string {
   return count === 1 ? '1 review' : `${count.toLocaleString('en-IN')} reviews`
 }
 
-/** How a starting price reads on a card: "₹499" with "fixed price", or "₹350" with "an hour". */
-export function startingPrice(price: { amount: number; pricingType: 'FIXED' | 'HOURLY' }): {
-  amount: string
-  unit: string
-} {
+/**
+ * How a starting price reads on a card. The headline amount is what the cheapest job costs: the
+ * fixed price, or for hourly work the rate times the shortest booking. Hourly work adds its rate on
+ * a second line, in the same words the pro page uses: "₹450 per hour · at least 2 hours".
+ */
+export function startingPrice(price: {
+  amount: number
+  pricingType: 'FIXED' | 'HOURLY'
+  rate?: number
+  durationMinutes: number
+}): { amount: string; unit: string; detail: string | null } {
+  if (price.pricingType === 'FIXED') {
+    return { amount: formatInr(price.amount), unit: 'fixed price', detail: null }
+  }
+  // An hour-long minimum costs exactly the rate, so the second line would only repeat it.
+  if (price.durationMinutes === 60) {
+    return { amount: formatInr(price.amount), unit: 'per hour', detail: null }
+  }
   return {
     amount: formatInr(price.amount),
-    unit: price.pricingType === 'FIXED' ? 'fixed price' : 'an hour',
+    unit: `for ${formatDuration(price.durationMinutes)}`,
+    detail:
+      price.rate === undefined
+        ? null
+        : `${formatInr(price.rate)} per hour · at least ${formatDuration(price.durationMinutes)}`,
   }
 }
 

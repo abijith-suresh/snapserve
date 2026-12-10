@@ -14,15 +14,27 @@ interface UserAvatarProps {
   photoUrl?: string | null
   size?: 'sm' | 'default' | 'lg' | 'xl'
   className?: string
+  /** Classes for the initials, e.g. a tint that says something about the person. */
+  fallbackClassName?: string
 }
 
 /** A person's photo, falling back to their initials when there is none. */
-export function UserAvatar({ name, photoUrl, size = 'default', className }: UserAvatarProps) {
+export function UserAvatar({
+  name,
+  photoUrl,
+  size = 'default',
+  className,
+  fallbackClassName,
+}: UserAvatarProps) {
   const large = size === 'xl'
   return (
     <Avatar size={large ? 'default' : size} className={cn(large && 'size-24', className)}>
       {photoUrl ? <AvatarImage src={photoUrl} alt="" className="object-cover" /> : null}
-      <AvatarFallback role="img" aria-label={name} className={large ? 'text-3xl' : undefined}>
+      <AvatarFallback
+        role="img"
+        aria-label={name}
+        className={cn(large && 'text-3xl', fallbackClassName)}
+      >
         {initialsOf(name)}
       </AvatarFallback>
     </Avatar>

@@ -1,6 +1,7 @@
 import { CalendarClock, CalendarOff, Clock } from 'lucide-react'
-import { useId, useState } from 'react'
+import { type KeyboardEvent, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Perforation } from '@/components/ui/perforation'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDuration } from '@/features/pro/format'
 import { cn } from '@/lib/utils'
@@ -34,6 +35,46 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
   const days = slots.data?.days.slice(0, DAYS_SHOWN) ?? []
   const day = days.find((item) => item.date === chosenDay) ?? days[0]
   const times = day ? (showAll ? day.starts : day.starts.slice(0, TIMES_SHOWN)) : []
+
+  function choose(date: string) {
+    setChosenDay(date)
+    setShowAll(false)
+  }
+
+  /** Arrow keys, Home and End move between day tabs and select the one they land on. */
+  function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = days.length - 1
+    const target =
+      event.key === 'ArrowRight'
+        ? index === last
+          ? 0
+          : index + 1
+        : event.key === 'ArrowLeft'
+          ? index === 0
+            ? last
+            : index - 1
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : null
+    const next = target === null ? undefined : days[target]
+    if (!next) return
+    event.preventDefault()
+    choose(next.date)
+    document.getElementById(`${ids}-tab-${next.date}`)?.focus()
+  }
+
+  // One short line for screen readers when the times change, instead of re-reading the whole list.
+  const status = !minutes
+    ? ''
+    : slots.isPending
+      ? 'Loading free times'
+      : slots.isError
+        ? ''
+        : !day
+          ? 'Fully booked for the next 30 days'
+          : `${day.starts.length} free ${day.starts.length === 1 ? 'time' : 'times'}, ${dayLabel(day.date, pro.timeZone).long}`
 
   return (
     <section aria-labelledby={`${ids}-heading`} className="rounded-2xl border bg-card shadow-md">
@@ -86,7 +127,10 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
               </p>
             ) : null}
 
-            <div aria-live="polite" aria-busy={slots.isFetching} className="mt-5">
+            <p role="status" className="sr-only">
+              {status}
+            </p>
+            <div className="mt-5">
               {slots.isPending ? (
                 <SlotsSkeleton />
               ) : slots.isError ? (
@@ -120,9 +164,9 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                   <div
                     role="tablist"
                     aria-label="Days"
-                    className="flex snap-x gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]"
+                    className="-mr-5 flex snap-x scroll-px-0 gap-2 overflow-x-auto pr-10 pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] sm:-mr-6"
                   >
-                    {days.map((item) => {
+                    {days.map((item, index) => {
                       const label = dayLabel(item.date, pro.timeZone)
                       const selected = item.date === day.date
                       return (
@@ -132,12 +176,11 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                           role="tab"
                           id={`${ids}-tab-${item.date}`}
                           aria-selected={selected}
+                          tabIndex={selected ? 0 : -1}
                           aria-controls={`${ids}-times`}
                           aria-label={`${label.long}, ${item.starts.length} ${item.starts.length === 1 ? 'time' : 'times'}`}
-                          onClick={() => {
-                            setChosenDay(item.date)
-                            setShowAll(false)
-                          }}
+                          onClick={() => choose(item.date)}
+                          onKeyDown={(event) => onTabKey(event, index)}
                           className={cn(
                             'flex min-w-[4.75rem] shrink-0 snap-start flex-col items-center rounded-xl border px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
                             selected
@@ -165,12 +208,17 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                     aria-labelledby={`${ids}-tab-${day.date}`}
                     className="mt-4"
                   >
-                    <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3">
+                    {/* Plain text on purpose: times become choosable when booking lands (#19). */}
+                    <ul
+                      aria-label="Free start times"
+                      className="grid grid-cols-3 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-3"
+                    >
                       {times.map((start) => (
-                        <li
-                          key={start}
-                          className="flex h-10 items-center justify-center rounded-lg border border-success/30 bg-success-soft font-medium text-sm text-success tabular-nums"
-                        >
+                        <li key={start} className="flex items-center gap-2 text-sm tabular-nums">
+                          <span
+                            aria-hidden="true"
+                            className="size-1.5 shrink-0 rounded-full bg-success"
+                          />
                           {slotTime(start, pro.timeZone)}
                         </li>
                       ))}
@@ -195,10 +243,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
 
       {pro.bookable ? (
         <>
-          <div aria-hidden="true" className="relative h-0 border-t-2 border-dashed">
-            <span className="absolute -top-3 -left-3 size-6 rounded-full border-r bg-background" />
-            <span className="absolute -top-3 -right-3 size-6 rounded-full border-l bg-background" />
-          </div>
+          <Perforation />
           <p className="flex gap-2.5 p-5 text-muted-foreground text-sm leading-relaxed sm:p-6">
             <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>
@@ -214,16 +259,15 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
 
 function SlotsSkeleton() {
   return (
-    <div role="status">
-      <span className="sr-only">Loading free times</span>
+    <div aria-hidden="true">
       <div className="flex gap-2">
         {['a', 'b', 'c', 'd'].map((key) => (
           <Skeleton key={key} className="h-14 w-[4.75rem] rounded-xl" />
         ))}
       </div>
-      <div className="mt-4 grid grid-cols-3 gap-2">
+      <div className="mt-4 grid grid-cols-3 gap-x-4 gap-y-3">
         {['a', 'b', 'c', 'd', 'e', 'f'].map((key) => (
-          <Skeleton key={key} className="h-10 rounded-lg" />
+          <Skeleton key={key} className="h-4 w-16" />
         ))}
       </div>
     </div>
