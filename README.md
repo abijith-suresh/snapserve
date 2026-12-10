@@ -118,7 +118,7 @@ A body over nginx's `client_max_body_size 7m` is answered by nginx itself with a
 (`@too_large` in the nginx config); anything nginx lets through is checked by the API (Spring caps
 files at 6 MB, the service at 5 MB), which answers with its own problem+json. Uploads are decoded
 and re-encoded: metadata such as GPS is dropped, the copy is a JPEG (a PNG when transparent) of at
-most 1024 px on its long edge, and images over 40 megapixels are refused from the header. Large
+most 1024 px on its long edge, and images over 40 megapixels (16 for WebP) are refused from the header. Large
 images are decoded subsampled and at most two at a time, so memory stays bounded; running out
 anyway is a 503.
 

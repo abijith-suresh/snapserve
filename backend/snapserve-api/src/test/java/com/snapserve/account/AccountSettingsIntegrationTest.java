@@ -264,6 +264,18 @@ class AccountSettingsIntegrationTest {
     }
 
     @Test
+    void aWebpHasATighterPixelCapBecauseItsDecoderIgnoresSubsampling() throws Exception {
+      var customer = TestAccounts.customer(mockMvc);
+
+      // 5000 x 4000 = 20 MP: fine for a JPEG or PNG, over the 16 MP WebP cap.
+      upload(customer, "big.webp", resource("huge.webp"))
+          .andExpect(status().isBadRequest())
+          .andExpect(
+              jsonPath("$.fieldErrors.file")
+                  .value("The image is too large. Use one under 16 megapixels."));
+    }
+
+    @Test
     void somethingThatIsNotAnImageIsRejectedWhateverItIsCalled() throws Exception {
       var customer = TestAccounts.customer(mockMvc);
 

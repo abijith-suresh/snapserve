@@ -36,8 +36,9 @@ class ImageSanitizer {
   /** Decoding costs memory per pixel, so size is checked from the header, before decoding. */
   static final long MAX_PIXELS = 40_000_000L;
 
+  static final long MAX_WEBP_PIXELS = 16_000_000L;
+
   static final String NOT_AN_IMAGE = "Upload a JPEG, PNG or WebP image";
-  static final String TOO_MANY_PIXELS = "The image is too large. Use one under 40 megapixels.";
 
   private static final Set<String> FORMATS = Set.of("jpeg", "png", "webp");
   private static final float JPEG_QUALITY = 0.85f;
@@ -87,20 +88,29 @@ class ImageSanitizer {
       }
       ImageReader reader = readers.next();
       try {
-        if (!FORMATS.contains(reader.getFormatName().toLowerCase(java.util.Locale.ROOT))) {
+        var format = reader.getFormatName().toLowerCase(java.util.Locale.ROOT);
+        if (!FORMATS.contains(format)) {
           throw notAnImage();
         }
         reader.setInput(input, true, true);
         long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
-        if (pixels > MAX_PIXELS) {
-          throw new ApiException(
-              HttpStatus.BAD_REQUEST, TOO_MANY_PIXELS, Map.of("file", TOO_MANY_PIXELS));
+        // The WebP reader decodes whole frames whatever subsampling is asked for, so it gets a
+        // tighter cap.
+        long limit = format.equals("webp") ? MAX_WEBP_PIXELS : MAX_PIXELS;
+        if (pixels > limit) {
+          var message =
+              "The image is too large. Use one under " + (limit / 1_000_000) + " megapixels.";
+          throw new ApiException(HttpStatus.BAD_REQUEST, message, Map.of("file", message));
         }
         // Decode at a fraction of the size: a 40 MP image at full size is ~160 MB of pixels. The
         // reader skips pixels while reading, so the full-size raster never exists.
         var param = reader.getDefaultReadParam();
         int step =
-            (int) Math.max(1, Math.max(reader.getWidth(0), reader.getHeight(0)) / (2L * MAX_EDGE));
+            (int)
+                Math.max(
+                    1,
+                    Math.ceil(
+                        Math.max(reader.getWidth(0), reader.getHeight(0)) / (2.0 * MAX_EDGE)));
         param.setSourceSubsampling(step, step, 0, 0);
         BufferedImage decoded = reader.read(0, param);
         if (decoded == null) {

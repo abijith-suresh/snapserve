@@ -15,6 +15,7 @@ server {
   # A body over that limit never reaches the API, so nginx answers it, in the API's error shape.
   error_page 413 = @too_large;
   location @too_large {
+    include /etc/nginx/snippets/security-headers.conf;
     default_type application/problem+json;
     return 413 '{"type":"about:blank","title":"Content Too Large","status":413,"detail":"The file must be 5 MB or smaller","fieldErrors":{"file":"The file must be 5 MB or smaller"}}';
   }
