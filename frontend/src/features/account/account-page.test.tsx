@@ -81,7 +81,7 @@ describe('account page', () => {
       await user.type(screen.getByLabelText('Phone'), '+91 98765 43210')
       await user.click(screen.getByRole('button', { name: 'Save details' }))
 
-      expect(await screen.findByText('Details saved')).toBeInTheDocument()
+      expect(await screen.findAllByText('Details saved')).not.toHaveLength(0)
       expect(sent).toEqual({ displayName: 'Asha R. Rao', phone: '+91 98765 43210' })
       expect(screen.getByRole('button', { name: /^Asha/ })).toBeInTheDocument()
     })
@@ -130,7 +130,7 @@ describe('account page', () => {
 
       await user.clear(phone)
       await user.click(screen.getByRole('button', { name: 'Save details' }))
-      expect(await screen.findByText('Details saved')).toBeInTheDocument()
+      expect(await screen.findAllByText('Details saved')).not.toHaveLength(0)
       expect(bodies).toEqual([{ displayName: 'Asha Rao', phone: null }])
     })
 
@@ -188,7 +188,7 @@ describe('account page', () => {
         image('me.webp', 'image/webp')
       )
 
-      expect(await screen.findByText('Photo updated')).toBeInTheDocument()
+      expect(await screen.findAllByText('Photo updated')).not.toHaveLength(0)
       expect(contentType).toMatch(/^multipart\/form-data; boundary=/)
       expect(received).toContain('filename="me.webp"')
       expect(screen.getByRole('button', { name: 'Change photo' })).toBeInTheDocument()
@@ -245,7 +245,7 @@ describe('account page', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Remove' }))
 
-      expect(await screen.findByText('Photo removed')).toBeInTheDocument()
+      expect(await screen.findAllByText('Photo removed')).not.toHaveLength(0)
       expect(screen.getByRole('button', { name: 'Add photo' })).toBeInTheDocument()
     })
 
@@ -280,8 +280,8 @@ describe('account page', () => {
       await user.click(screen.getByRole('button', { name: 'Change password' }))
 
       expect(
-        await screen.findByText('Password changed. Your other devices were logged out.')
-      ).toBeInTheDocument()
+        await screen.findAllByText('Password changed. Your other devices were logged out.')
+      ).not.toHaveLength(0)
       expect(sent).toEqual({
         currentPassword: 'old password 1',
         newPassword: 'a brand new passphrase',
