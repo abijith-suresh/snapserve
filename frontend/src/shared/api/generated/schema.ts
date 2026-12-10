@@ -247,6 +247,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/me/working-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in pro's weekly working hours */
+        get: operations["getMyWorkingHours"];
+        /** Replace the signed-in pro's whole week of working hours */
+        put: operations["replaceMyWorkingHours"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -524,6 +542,49 @@ export interface components {
             /** @enum {string} */
             pricingType?: "FIXED" | "HOURLY";
             title?: string;
+        };
+        WorkingHours: {
+            /** @description Whether customers can book this pro: listed and working at least one range. A pro with no hours is unavailable. */
+            bookable: boolean;
+            /** @description Ranges ordered by day, then start */
+            intervals: components["schemas"]["WorkingHoursRange"][];
+            /**
+             * @description IANA zone the times are in; the same for every pro
+             * @example Asia/Kolkata
+             */
+            timeZone: string;
+        };
+        WorkingHoursRange: {
+            /**
+             * Format: int32
+             * @description ISO weekday: 1 is Monday, 7 is Sunday
+             */
+            dayOfWeek: number;
+            /** @example 17:30 */
+            end: string;
+            /** @example 09:00 */
+            start: string;
+        };
+        WorkingHoursRangeRequest: {
+            /**
+             * Format: int32
+             * @description ISO weekday: 1 is Monday, 7 is Sunday
+             */
+            dayOfWeek: number;
+            /**
+             * @description End, HH:mm, after the start; the latest allowed is 23:30
+             * @example 17:30
+             */
+            end: string;
+            /**
+             * @description Start, HH:mm in the deployment's time zone
+             * @example 09:00
+             */
+            start: string;
+        };
+        /** @description The pro's whole week. Each range is on one weekday, in 30-minute steps, and ranges on the same day must not overlap. Days with no range are days off. At most 6 ranges a day and 42 in all. The latest end time is 23:30 (11:30 pm). */
+        WorkingHoursRequest: {
+            intervals: components["schemas"]["WorkingHoursRangeRequest"][];
         };
     };
     responses: never;
@@ -1276,6 +1337,104 @@ export interface operations {
             };
             /** @description Not a pro, a suspended account, or another pro's service */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    getMyWorkingHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The week */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkingHours"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not a pro, a suspended account, or another pro's service */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    replaceMyWorkingHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkingHoursRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved week */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkingHours"];
+                };
+            };
+            /** @description A range is inverted, ends after 23:30, is off the 30-minute steps or overlaps another; fieldErrors is keyed intervals[<index>] */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not a pro, a suspended account, or another pro's service */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Another save changed the hours at the same moment */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

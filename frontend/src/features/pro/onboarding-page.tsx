@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { type Path, useForm } from 'react-hook-form'
 import { Navigate, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { PageLoading } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { FormAlert } from '@/features/auth/form-fields'
 import { applyProblem, NETWORK_ERROR } from '@/features/auth/server-errors'
@@ -17,9 +18,13 @@ import {
   type ProviderProfile,
   proKeys,
   saveProfile,
+  saveWorkingHours,
   useCities,
   useMyProfile,
+  useMyWorkingHours,
 } from './api'
+import { defaultWeek, weekFrom } from './hours'
+import { HoursEditor } from './hours-editor'
 import { OfferingForm } from './offering-form'
 import { BasicsFields, CityPicker } from './profile-fields'
 import { QueryState } from './query-state'
@@ -35,7 +40,7 @@ import {
 } from './schemas'
 import { SetupProgress } from './setup-progress'
 
-const STEPS = ['Your profile', 'Where you work', 'Your first service']
+const STEPS = ['Your profile', 'Where you work', 'Your hours', 'Your first service']
 
 const STEP_COPY = [
   {
@@ -45,6 +50,10 @@ const STEP_COPY = [
   {
     title: 'Where do you work?',
     lead: 'Customers in these cities can find you and book you.',
+  },
+  {
+    title: 'When do you work?',
+    lead: 'Customers can only book you inside these hours. We’ve suggested a normal week; change anything.',
   },
   {
     title: 'Add your first service',
@@ -68,20 +77,47 @@ export function OnboardingPage() {
         data.onboarding.complete ? (
           <Navigate to="/pro/dashboard" replace />
         ) : (
-          <OnboardingFlow profile={data} />
+          <Resume profile={data} />
         )
       }
     </QueryState>
   )
 }
 
-function OnboardingFlow({ profile }: { profile: ProviderProfile }) {
+/**
+ * Where to start. Judged once, when the page opens: saving the profile mid-flow also makes it
+ * complete, and must not restart the flow. A pro who saved their profile on an earlier visit may
+ * have saved hours too, which decides where they resume.
+ */
+function Resume({ profile }: { profile: ProviderProfile }) {
+  const [resuming] = useState(profile.onboarding.profileComplete)
+  return resuming ? (
+    <ResumeFlow profile={profile} />
+  ) : (
+    <OnboardingFlow profile={profile} hasHours={false} />
+  )
+}
+
+function ResumeFlow({ profile }: { profile: ProviderProfile }) {
+  const hours = useMyWorkingHours()
+  // Decided once, from the first answer. If the hours can't be loaded, resume at the hours step:
+  // it asks again, so nothing is lost. Later refetches must not move the pro to another step.
+  const hasHours = useRef<boolean | null>(null)
+  if (hasHours.current === null && (hours.data !== undefined || hours.isError)) {
+    hasHours.current = (hours.data?.intervals.length ?? 0) > 0
+  }
+  if (hasHours.current === null) return <PageLoading label="Loading set-up" />
+  return <OnboardingFlow profile={profile} hasHours={hasHours.current} />
+}
+
+function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHours: boolean }) {
   const account = useSignedInAccount()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const cities = useCities()
-  // A pro who left after saving their profile picks up at the first service.
-  const [step, setStep] = useState(profile.onboarding.profileComplete ? 2 : 0)
+  // A pro who left after saving their profile picks up at their hours, or at their first
+  // service if those are saved too.
+  const [step, setStep] = useState(profile.onboarding.profileComplete ? (hasHours ? 3 : 2) : 0)
   const [basics, setBasics] = useState<BasicsValues>(() => basicsFrom(profile))
   const [cityIds, setCityIds] = useState<string[]>(() => profile.cities.map((city) => city.id))
   const [basicsErrors, setBasicsErrors] = useState<BasicsErrors>({})
@@ -104,7 +140,7 @@ function OnboardingFlow({ profile }: { profile: ProviderProfile }) {
   return (
     <div
       className={
-        step === 2
+        step === 3
           ? 'mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 lg:py-14'
           : 'mx-auto w-full max-w-2xl px-5 py-10 sm:px-8 lg:py-14'
       }
@@ -157,7 +193,8 @@ function OnboardingFlow({ profile }: { profile: ProviderProfile }) {
             }}
           />
         ) : null}
-        {step === 2 ? (
+        {step === 2 ? <HoursStep onBack={() => setStep(1)} onSaved={() => setStep(3)} /> : null}
+        {step === 3 ? (
           <OfferingForm
             idPrefix="onboarding-offering"
             defaultValues={EMPTY_OFFERING}
@@ -170,7 +207,7 @@ function OnboardingFlow({ profile }: { profile: ProviderProfile }) {
             submitLabel="Save and finish"
             submittingLabel="Saving…"
             secondaryAction={
-              <Button type="button" variant="ghost" size="lg" onClick={() => setStep(1)}>
+              <Button type="button" variant="ghost" size="lg" onClick={() => setStep(2)}>
                 <ArrowLeft aria-hidden="true" />
                 Back
               </Button>
@@ -181,6 +218,38 @@ function OnboardingFlow({ profile }: { profile: ProviderProfile }) {
         ) : null}
       </div>
     </div>
+  )
+}
+
+function HoursStep({ onBack, onSaved }: { onBack: () => void; onSaved: () => void }) {
+  const account = useSignedInAccount()
+  const queryClient = useQueryClient()
+  const hours = useMyWorkingHours()
+
+  return (
+    <QueryState query={hours} title="Your hours" errorTitle="Your hours couldn’t be loaded">
+      {(data) => (
+        <HoursEditor
+          idPrefix="onboarding-hours"
+          // Suggest a normal week until the pro has saved their own.
+          initial={data.intervals.length > 0 ? weekFrom(data) : defaultWeek()}
+          timeZone={data.timeZone}
+          save={saveWorkingHours}
+          onSaved={(saved) => {
+            queryClient.setQueryData(proKeys.hours(account.id), saved)
+            onSaved()
+          }}
+          submitLabel="Save and continue"
+          submittingLabel="Saving…"
+          secondaryAction={
+            <Button type="button" variant="ghost" size="lg" onClick={onBack}>
+              <ArrowLeft aria-hidden="true" />
+              Back
+            </Button>
+          }
+        />
+      )}
+    </QueryState>
   )
 }
 

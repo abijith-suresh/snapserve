@@ -6,6 +6,7 @@ import { AccountPage } from '@/features/account/account-page'
 import { GuestOnly, RequireRole } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/login-page'
 import { SignupPage } from '@/features/auth/signup-page'
+import { HoursPage } from '@/features/pro/hours-page'
 import { OfferingEditorPage } from '@/features/pro/offering-editor-page'
 import { OnboardingPage } from '@/features/pro/onboarding-page'
 import { ProfilePage } from '@/features/pro/profile-page'
@@ -80,6 +81,7 @@ export const routes: RouteObject[] = [
               { path: 'pro/services', element: <ServicesPage /> },
               { path: 'pro/services/new', element: <OfferingEditorPage /> },
               { path: 'pro/services/:offeringId', element: <OfferingEditorPage /> },
+              { path: 'pro/hours', element: <HoursPage /> },
               { path: 'pro/profile', element: <ProfilePage /> },
             ],
           },

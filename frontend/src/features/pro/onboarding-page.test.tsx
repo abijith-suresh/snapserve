@@ -12,6 +12,7 @@ import {
   problem,
   proProfile,
   server,
+  workingHours,
 } from '@/test/server'
 
 type User = ReturnType<typeof renderApp>['user']
@@ -111,7 +112,7 @@ describe('pro onboarding', () => {
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Add your first service' })
+      await screen.findByRole('heading', { level: 1, name: 'When do you work?' })
     ).toBeInTheDocument()
     expect(sent).toEqual({
       displayName: 'Ravi Kumar',
@@ -157,6 +158,9 @@ describe('pro onboarding', () => {
           ),
         { once: true }
       ),
+      http.get('*/api/v1/providers/me/working-hours', () =>
+        HttpResponse.json(workingHours({ intervals: [], bookable: false }))
+      ),
       http.post('*/api/v1/providers/me/offerings', async ({ request }) => {
         sent = await request.json()
         return HttpResponse.json(offering(), { status: 201 })
@@ -165,7 +169,11 @@ describe('pro onboarding', () => {
     startSession(authResponse({ role: 'PROVIDER' }))
     const { user, router } = renderApp('/pro/onboarding')
 
-    // The profile was saved on an earlier visit, so set-up resumes at the first service.
+    // The profile was saved on an earlier visit, so set-up resumes at the hours.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'When do you work?' })
+    ).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Save and continue' }))
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Add your first service' })
     ).toBeInTheDocument()
@@ -194,6 +202,98 @@ describe('pro onboarding', () => {
       price: 1499,
       durationMinutes: 90,
     })
+  })
+
+  it('suggests Monday to Saturday hours and saves them before the first service', async () => {
+    let sent: unknown
+    server.use(
+      http.get(
+        '*/api/v1/providers/me/profile',
+        () =>
+          HttpResponse.json(
+            proProfile({
+              onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
+              publiclyVisible: false,
+            })
+          ),
+        { once: true }
+      ),
+      http.get('*/api/v1/providers/me/working-hours', () =>
+        HttpResponse.json(workingHours({ intervals: [], bookable: false }))
+      ),
+      http.put('*/api/v1/providers/me/working-hours', async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json(workingHours())
+      })
+    )
+    startSession(authResponse({ role: 'PROVIDER' }))
+    const { user } = renderApp('/pro/onboarding')
+
+    const sunday = await screen.findByRole('switch', { name: 'Sunday' })
+    expect(sunday).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('switch', { name: 'Monday' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByLabelText('Monday, range 1, starts at')).toHaveValue('09:00')
+    expect(screen.getByLabelText('Saturday, range 1, ends at')).toHaveValue('18:00')
+
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Add your first service' })
+    ).toBeInTheDocument()
+    expect(sent).toEqual({
+      intervals: [1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
+        dayOfWeek,
+        start: '09:00',
+        end: '18:00',
+      })),
+    })
+  })
+
+  it('resumes at the first service when hours were already saved', async () => {
+    server.use(
+      http.get(
+        '*/api/v1/providers/me/profile',
+        () =>
+          HttpResponse.json(
+            proProfile({
+              onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
+              publiclyVisible: false,
+            })
+          ),
+        { once: true }
+      )
+    )
+    startSession(authResponse({ role: 'PROVIDER' }))
+    renderApp('/pro/onboarding')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Add your first service' })
+    ).toBeInTheDocument()
+  })
+
+  it('resumes at the hours when the saved hours can’t be loaded', async () => {
+    server.use(
+      http.get(
+        '*/api/v1/providers/me/profile',
+        () =>
+          HttpResponse.json(
+            proProfile({
+              onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
+              publiclyVisible: false,
+            })
+          ),
+        { once: true }
+      ),
+      http.get('*/api/v1/providers/me/working-hours', () => problem(500, 'Server error'), {
+        once: true,
+      })
+    )
+    startSession(authResponse({ role: 'PROVIDER' }))
+    renderApp('/pro/onboarding')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'When do you work?' })
+    ).toBeInTheDocument()
   })
 
   it('sends a pro who hasn’t finished from the dashboard to set-up', async () => {

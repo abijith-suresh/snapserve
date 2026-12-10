@@ -43,6 +43,9 @@ app:
       window: 15m
       lockout: 15m
       max-tracked-keys: 10000
+  scheduling:
+    # Working hours are wall-clock times in this zone; bookings are stored in UTC.
+    time-zone: ${APP_TIME_ZONE:Asia/Kolkata}
   media:
     # Compose mounts the media_data volume here.
     storage-path: ${MEDIA_STORAGE_PATH:./data/media}

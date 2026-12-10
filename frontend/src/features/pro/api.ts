@@ -11,6 +11,8 @@ export type ProviderProfileRequest = components['schemas']['ProviderProfileReque
 export type Offering = components['schemas']['Offering']
 export type CreateOfferingRequest = components['schemas']['CreateOfferingRequest']
 export type UpdateOfferingRequest = components['schemas']['UpdateOfferingRequest']
+export type WorkingHours = components['schemas']['WorkingHours']
+export type WorkingHoursRequest = components['schemas']['WorkingHoursRequest']
 
 /** The API answered with an error status; `problem` is its problem+json body, if any. */
 export class ApiError extends Error {
@@ -56,6 +58,7 @@ export function useCities() {
 export const proKeys = {
   profile: (accountId: string) => ['pro', accountId, 'profile'] as const,
   offerings: (accountId: string) => ['pro', accountId, 'offerings'] as const,
+  hours: (accountId: string) => ['pro', accountId, 'working-hours'] as const,
 }
 
 function profileQuery(accountId: string) {
@@ -97,6 +100,18 @@ export function useMyOfferings() {
     queryKey: proKeys.offerings(account.id),
     queryFn: () => unwrap(api.GET('/api/v1/providers/me/offerings')),
   })
+}
+
+export function useMyWorkingHours() {
+  const account = useSignedInAccount()
+  return useQuery({
+    queryKey: proKeys.hours(account.id),
+    queryFn: () => unwrap(api.GET('/api/v1/providers/me/working-hours')),
+  })
+}
+
+export function saveWorkingHours(body: WorkingHoursRequest) {
+  return api.PUT('/api/v1/providers/me/working-hours', { body })
 }
 
 export function saveProfile(body: ProviderProfileRequest) {

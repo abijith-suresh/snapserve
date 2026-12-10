@@ -9,6 +9,7 @@ type Category = components['schemas']['Category']
 type City = components['schemas']['City']
 type ProviderProfile = components['schemas']['ProviderProfile']
 type Offering = components['schemas']['Offering']
+type WorkingHours = components['schemas']['WorkingHours']
 
 export const CATEGORIES: Category[] = [
   {
@@ -55,7 +56,12 @@ export const server = setupServer(
   http.get('*/api/v1/cities', () => HttpResponse.json(CITIES)),
   // A pro who finished onboarding, with one service.
   http.get('*/api/v1/providers/me/profile', () => HttpResponse.json(proProfile())),
-  http.get('*/api/v1/providers/me/offerings', () => HttpResponse.json([offering()]))
+  http.get('*/api/v1/providers/me/offerings', () => HttpResponse.json([offering()])),
+  http.get('*/api/v1/providers/me/working-hours', () => HttpResponse.json(workingHours())),
+  http.put('*/api/v1/providers/me/working-hours', async ({ request }) => {
+    const body = (await request.json()) as { intervals: WorkingHours['intervals'] }
+    return HttpResponse.json(workingHours({ intervals: body.intervals }))
+  })
 )
 
 export function proProfile(overrides: Partial<ProviderProfile> = {}): ProviderProfile {
@@ -84,6 +90,16 @@ export function newProProfile(): ProviderProfile {
     onboarding: { profileComplete: false, hasActiveOffering: false, complete: false },
     publiclyVisible: false,
   })
+}
+
+/** Monday to Saturday, nine to six, in the deployment's zone. */
+export function workingHours(overrides: Partial<WorkingHours> = {}): WorkingHours {
+  return {
+    timeZone: 'Asia/Kolkata',
+    intervals: [1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({ dayOfWeek, start: '09:00', end: '18:00' })),
+    bookable: true,
+    ...overrides,
+  }
 }
 
 export function offering(overrides: Partial<Offering> = {}): Offering {
