@@ -142,7 +142,13 @@ class PublicProviderIntegrationTest {
   @Test
   void unknownProsAreNotFound() throws Exception {
     assertProblem(mockMvc.perform(get(PROVIDERS + UUID.randomUUID())), 404);
-    assertProblem(mockMvc.perform(get(PROVIDERS + "not-a-uuid")), 400);
+    // Public routes only take a UUID, so any other segment is an unknown, private path.
+    assertProblem(mockMvc.perform(get(PROVIDERS + "not-a-uuid")), 401);
+    assertProblem(mockMvc.perform(get(PROVIDERS + "stats")), 401);
+    assertProblem(mockMvc.perform(get(PROVIDERS + "not-a-uuid/reviews")), 401);
+    assertProblem(mockMvc.perform(get(PROVIDERS + UUID.randomUUID() + "/reviews")), 404);
+    assertProblem(
+        mockMvc.perform(get(PROVIDERS + UUID.randomUUID() + "/slots?durationMinutes=60")), 404);
   }
 
   @Test
@@ -154,6 +160,7 @@ class PublicProviderIntegrationTest {
         .perform(get(PROVIDERS + pro.id() + "/slots?durationMinutes=60"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.bookable").value(false))
+        .andExpect(jsonPath("$.longestStretchMinutes").value(0))
         .andExpect(jsonPath("$.days").isEmpty());
 
     market.hours(
@@ -194,10 +201,11 @@ class PublicProviderIntegrationTest {
             day.withHour(11).withMinute(30).toInstant());
     assertThat(startsOn(pro.id(), 60, day)).doesNotContain(tenThirty);
 
-    // A job longer than any stretch has no slots at all.
+    // A job longer than any stretch has no slots at all, and the response says why.
     mockMvc
         .perform(get(PROVIDERS + pro.id() + "/slots?durationMinutes=240"))
         .andExpect(jsonPath("$.bookable").value(true))
+        .andExpect(jsonPath("$.longestStretchMinutes").value(180))
         .andExpect(jsonPath("$.days").isEmpty());
 
     assertProblem(mockMvc.perform(get(PROVIDERS + pro.id() + "/slots?durationMinutes=45")), 400)

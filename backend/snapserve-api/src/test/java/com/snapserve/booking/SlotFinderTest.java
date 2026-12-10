@@ -128,6 +128,43 @@ class SlotFinderTest {
   }
 
   @Test
+  void wallClockTimesRepeatedByDaylightSavingAreNotOffered() {
+    // Europe/London falls back on 2027-10-31 (a Sunday): 01:00 to 01:59 happens twice, once in
+    // BST and once in GMT, so a start or end there is ambiguous.
+    var london = ZoneId.of("Europe/London");
+    var sunday = LocalDate.of(2027, 10, 31);
+    var hours = List.of(range(7, "00:00", "04:00"));
+    var now = sunday.minusDays(1).atStartOfDay(london).toInstant();
+    var slots = SlotFinder.freeSlots(hours, List.of(), london, now, 60);
+
+    var local =
+        slots.stream()
+            .map(s -> LocalDateTime.ofInstant(s, london))
+            .filter(t -> t.toLocalDate().equals(sunday))
+            .map(t -> t.toLocalTime().toString())
+            .toList();
+    // 00:00 and 00:30 would end in the repeated hour, 01:00 and 01:30 start in it.
+    assertThat(local).containsExactly("02:00", "02:30", "03:00");
+
+    // isFree agrees for both readings of the repeated hour.
+    for (var t = sunday.atStartOfDay(london).toInstant();
+        t.isBefore(sunday.plusDays(1).atStartOfDay(london).toInstant());
+        t = t.plusSeconds(30 * 60)) {
+      assertThat(SlotFinder.isFree(hours, List.of(), london, now, t, 60))
+          .as("%s", t)
+          .isEqualTo(slots.contains(t));
+    }
+  }
+
+  @Test
+  void theLongestStretchJoinsTouchingRanges() {
+    var hours =
+        List.of(range(1, "09:00", "12:00"), range(1, "12:00", "13:30"), range(3, "08:00", "12:00"));
+    assertThat(SlotFinder.longestStretchMinutes(hours)).isEqualTo(270);
+    assertThat(SlotFinder.longestStretchMinutes(List.of())).isZero();
+  }
+
+  @Test
   void isFreeAgreesWithTheListForEveryCandidateStart() {
     var hours =
         List.of(

@@ -36,6 +36,10 @@ import org.springframework.web.filter.CorsFilter;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+  /** A canonical UUID, any case: the only path segment public pro routes accept as an id. */
+  static final String UUID_PATTERN =
+      "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+
   /** The JWT claim holding the account's single role, e.g. {@code CUSTOMER}. */
   public static final String ROLE_CLAIM = "role";
 
@@ -76,13 +80,14 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers("/api/v1/providers/me/**")
                 .hasRole("PROVIDER")
-                // Discovery: anyone may find pros. Listed after /me/** so that rule wins.
+                // Discovery: anyone may find pros. Only a UUID matches {id}, so a later GET such
+                // as /providers/stats stays private unless it is opened on purpose.
                 .requestMatchers(
                     HttpMethod.GET,
                     "/api/v1/providers",
-                    "/api/v1/providers/*",
-                    "/api/v1/providers/*/reviews",
-                    "/api/v1/providers/*/slots")
+                    "/api/v1/providers/{id:" + UUID_PATTERN + "}",
+                    "/api/v1/providers/{id:" + UUID_PATTERN + "}/reviews",
+                    "/api/v1/providers/{id:" + UUID_PATTERN + "}/slots")
                 .permitAll()
                 .anyRequest()
                 .authenticated())
