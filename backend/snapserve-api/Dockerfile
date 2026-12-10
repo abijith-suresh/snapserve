@@ -15,13 +15,11 @@ RUN ./gradlew :backend:snapserve-api:bootJar --no-daemon
 
 FROM docker.io/library/eclipse-temurin:25-jre-alpine
 
-ENV MEDIA_STORAGE_PATH=/var/lib/snapserve/media
-
-# busybox wget (already in the image) serves the Compose health check.
+# Media directory: the media_data volume is mounted here and inherits this ownership.
 RUN addgroup -S snapserve \
     && adduser -S snapserve -G snapserve \
-    && mkdir -p "$MEDIA_STORAGE_PATH" \
-    && chown snapserve:snapserve "$MEDIA_STORAGE_PATH"
+    && mkdir -p /var/lib/snapserve/media \
+    && chown snapserve:snapserve /var/lib/snapserve/media
 
 WORKDIR /app
 
@@ -30,8 +28,5 @@ COPY --from=builder /workspace/backend/snapserve-api/build/libs/*.jar app.jar
 USER snapserve
 
 EXPOSE 8080
-
-HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=12 \
-    CMD wget --quiet --spider http://127.0.0.1:8080/actuator/health/readiness || exit 1
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

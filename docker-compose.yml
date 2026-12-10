@@ -43,12 +43,8 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-SnapServe admin}
-      # Not used yet: email arrives with #17 and photo uploads with #40.
-      SPRING_MAIL_HOST: mailpit
-      SPRING_MAIL_PORT: 1025
-      MEDIA_STORAGE_PATH: ${MEDIA_STORAGE_PATH:-/var/lib/snapserve/media}
     volumes:
-      - media_data:${MEDIA_STORAGE_PATH:-/var/lib/snapserve/media}
+      - media_data:/var/lib/snapserve/media
     depends_on:
       db:
         condition: service_healthy
@@ -82,11 +78,11 @@ services:
       - snapserve-network
 
   mailpit:
-    image: docker.io/axllent/mailpit:latest
+    image: docker.io/axllent/mailpit:v1.34.1
     restart: unless-stopped
     ports:
       - "${MAILPIT_PORT:-8025}:8025"
-    # SMTP (1025) is only reachable from other services as mailpit:1025.
+    # SMTP (1025) is only reachable from other services as mailpit:1025; nothing sends mail yet.
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 10s

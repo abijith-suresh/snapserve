@@ -40,6 +40,14 @@ jobs:
           curl --fail --silent --show-error http://localhost:8080/ > /dev/null
           curl --fail --silent --show-error http://localhost:8080/api/v1/categories > /dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/actuator/health)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/pro/dashboard)" = 200
+          curl --fail --silent --head http://localhost:8080/ | grep -i '^content-security-policy:'
+          login=$(curl -s -o /tmp/login.json -w '%{http_code} %{content_type}' \
+            -X POST http://localhost:8080/api/v1/auth/login \
+            -H 'Content-Type: application/json' -H 'Origin: http://localhost:8080' \
+            -d '{"email":"nobody@example.com","password":"wrong-password-1"}')
+          echo "$login"
+          test "$login" = "401 application/problem+json" || { cat /tmp/login.json; exit 1; }
       - name: Compose logs on failure
         if: failure()
         run: docker compose logs --no-color
