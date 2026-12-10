@@ -132,6 +132,32 @@ public class AccountService {
     return accounts.findById(id).map(AccountService::contactOf);
   }
 
+  /** Names, phones and photos by account id, in one query; unknown ids are left out. */
+  @Transactional(readOnly = true)
+  public Map<UUID, Contact> contacts(Collection<UUID> ids) {
+    return accounts.findAllById(new HashSet<>(ids)).stream()
+        .collect(Collectors.toMap(Account::id, AccountService::contactOf));
+  }
+
+  /** The customer's saved service address; empty when none is saved or they aren't a customer. */
+  @Transactional(readOnly = true)
+  public Optional<CustomerAddress> savedAddress(UUID customerId) {
+    return customerProfiles.findById(customerId).flatMap(CustomerProfile::address);
+  }
+
+  /**
+   * Replaces the customer's saved service address. Bookings already made keep their own copy.
+   *
+   * @throws IllegalArgumentException when the account has no customer profile
+   */
+  @Transactional
+  public void saveAddress(UUID customerId, CustomerAddress address) {
+    customerProfiles
+        .findById(customerId)
+        .orElseThrow(() -> new IllegalArgumentException("No customer " + customerId))
+        .saveAddress(address);
+  }
+
   /**
    * Replaces an account's display name and phone. Surrounding whitespace is dropped; a blank phone
    * clears it.
