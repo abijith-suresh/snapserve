@@ -76,6 +76,14 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers("/api/v1/providers/me/**")
                 .hasRole("PROVIDER")
+                // Discovery: anyone may find pros. Listed after /me/** so that rule wins.
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/v1/providers",
+                    "/api/v1/providers/*",
+                    "/api/v1/providers/*/reviews",
+                    "/api/v1/providers/*/slots")
+                .permitAll()
                 .anyRequest()
                 .authenticated())
         .exceptionHandling(exceptions ->
