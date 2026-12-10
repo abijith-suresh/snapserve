@@ -505,7 +505,7 @@ export interface components {
             /** @example Asha Rao */
             displayName: string;
             /**
-             * @description 7 to 15 digits, with spaces, brackets and dashes and an optional leading +. Always sent; null or empty removes it (pros must keep one).
+             * @description 7 to 15 digits, with spaces, brackets and dashes and an optional leading +. Always sent: null or empty removes it (pros must keep one), a missing field is a 400.
              * @example +91 98765 43210
              */
             phone: string | null;

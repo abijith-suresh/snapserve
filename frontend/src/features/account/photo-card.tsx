@@ -131,11 +131,10 @@ export function PhotoCard({ account, bare = false }: { account: Account; bare?: 
         aria-describedby={error ? errorId : undefined}
         onChange={(event) => void onPick(event)}
       />
-      {error ? (
-        <div role="alert">
-          <FieldError id={errorId}>{error}</FieldError>
-        </div>
-      ) : null}
+      {/* Always mounted, so the message is announced when it appears. */}
+      <div role="alert" id={errorId}>
+        {error ? <FieldError>{error}</FieldError> : null}
+      </div>
     </div>
   )
 

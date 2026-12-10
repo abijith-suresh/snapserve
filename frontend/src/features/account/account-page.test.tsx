@@ -168,6 +168,8 @@ describe('account page', () => {
       expect(within(card).getByRole('img', { name: 'Asha Rao' })).toHaveTextContent('AR')
       expect(within(card).getByRole('button', { name: 'Add photo' })).toBeInTheDocument()
       expect(within(card).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+      // The live region exists before any error, so a later message is announced.
+      expect(card.querySelector('[role="alert"]')).toBeEmptyDOMElement()
     })
 
     it('uploads the chosen file as multipart and shows the result', async () => {
@@ -357,9 +359,7 @@ describe('account page', () => {
       await fill(user, ['not it at all', 'a brand new passphrase', 'a brand new passphrase'])
       await user.click(screen.getByRole('button', { name: 'Change password' }))
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Too many attempts. Try again in 10 minutes.'
-      )
+      expect(await screen.findByText('Too many attempts. Try again in 10 minutes.')).toBeVisible()
     })
   })
 })
