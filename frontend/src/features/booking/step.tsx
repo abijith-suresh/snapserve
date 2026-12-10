@@ -29,7 +29,7 @@ export function Step({
   className,
 }: StepProps) {
   return (
-    <section aria-labelledby={`${id}-heading`} className={cn('relative', className)}>
+    <section aria-labelledby={`${id}-heading`} className={cn('relative min-w-0', className)}>
       <div className="flex items-start gap-3.5">
         <span
           aria-hidden="true"
@@ -57,7 +57,7 @@ export function Step({
           ) : null}
         </div>
       </div>
-      <div className="mt-4 sm:pl-[2.875rem]">{children}</div>
+      <div className="mt-4 min-w-0 sm:pl-[2.875rem]">{children}</div>
     </section>
   )
 }

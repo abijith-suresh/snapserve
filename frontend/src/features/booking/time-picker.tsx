@@ -78,7 +78,7 @@ export function TimePicker({
   const day = slots.days.find((item) => item.date === date) ?? slots.days[0]
 
   return (
-    <div aria-busy={refreshing} className="grid gap-4">
+    <div aria-busy={refreshing} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       {notice ? (
         <div
           role="alert"
@@ -114,7 +114,7 @@ export function TimePicker({
         </div>
       ) : (
         <>
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="mb-2 font-medium text-sm">Day</legend>
             <div className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pt-1 pb-2 [scrollbar-width:thin]">
               {slots.days.map((item) => {
@@ -140,14 +140,15 @@ export function TimePicker({
                       className="sr-only"
                       aria-label={`${label.long}, ${item.starts.length} free ${item.starts.length === 1 ? 'time' : 'times'}`}
                     />
-                    <span className="font-semibold">{weekday}</span>
+                    <span className="font-semibold">{weekday?.replace(/,$/, '')}</span>
                     <span
                       className={cn(
                         'text-xs tabular-nums',
                         checked ? 'text-primary-foreground/80' : 'text-muted-foreground'
                       )}
                     >
-                      {rest.join(' ') || `${item.starts.length} times`}
+                      {rest.join(' ') ||
+                        `${item.starts.length} ${item.starts.length === 1 ? 'time' : 'times'}`}
                     </span>
                   </label>
                 )
@@ -155,7 +156,7 @@ export function TimePicker({
             </div>
           </fieldset>
 
-          <fieldset aria-describedby={error ? `${ids}-error` : undefined}>
+          <fieldset className="min-w-0" aria-describedby={error ? `${ids}-error` : undefined}>
             <legend className="mb-2 font-medium text-sm">
               Start time on {dayLabel(day.date, timeZone).long}
             </legend>

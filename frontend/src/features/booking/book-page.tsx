@@ -265,7 +265,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
           noValidate
           onSubmit={(event) => void onSubmit(event)}
           aria-label={`Book ${pro.displayName}`}
-          className="grid gap-10"
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-10"
         >
           <Step
             id="service"
@@ -474,7 +474,7 @@ function ServicePicker({
   onSelect: (id: string) => void
 }) {
   return (
-    <fieldset aria-describedby={error ? 'service-error' : undefined}>
+    <fieldset aria-describedby={error ? 'service-error' : undefined} className="min-w-0">
       <legend className="sr-only">Service</legend>
       {error ? (
         <p id="service-error" role="alert" className="mb-3 font-medium text-destructive text-sm">
