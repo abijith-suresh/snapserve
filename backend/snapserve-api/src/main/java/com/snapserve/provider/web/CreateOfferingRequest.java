@@ -11,7 +11,7 @@ import java.util.UUID;
 @Schema(
     description =
         "A new service. FIXED needs durationMinutes; HOURLY needs minimumDurationMinutes. Durations"
-            + " are 30-minute steps from 30 to 1440. Amounts are INR.")
+            + " are 30-minute steps from 30 to 720. Amounts are INR, with two decimals.")
 public record CreateOfferingRequest(
     @Schema(
             requiredMode = RequiredMode.REQUIRED,

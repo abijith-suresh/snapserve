@@ -11,6 +11,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -84,7 +85,8 @@ class ServiceOffering {
     this.title = state.title();
     this.description = state.description();
     this.pricingType = state.pricingType();
-    this.price = state.price();
+    // Always two decimals, so every response reads the same way (499.00, 499.50).
+    this.price = state.price().setScale(2, RoundingMode.UNNECESSARY);
     this.durationMinutes = state.durationMinutes();
     this.minimumDurationMinutes = state.minimumDurationMinutes();
     this.active = state.active();

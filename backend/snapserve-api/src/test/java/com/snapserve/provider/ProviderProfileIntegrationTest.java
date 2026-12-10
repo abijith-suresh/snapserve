@@ -43,6 +43,7 @@ class ProviderProfileIntegrationTest {
 
   @Autowired MockMvc mockMvc;
   @Autowired JdbcTemplate jdbc;
+  @Autowired ProviderProfileService profiles;
 
   @Test
   void aNewProStartsWithAnEmptyProfile() throws Exception {
@@ -192,13 +193,22 @@ class ProviderProfileIntegrationTest {
                         .formatted(PLUMBING)))
         .andExpect(status().isCreated());
 
+    // An empty profile with a service is not something customers should see.
     getProfile(pro)
         .andExpect(jsonPath("$.onboarding.hasActiveOffering").value(true))
-        .andExpect(jsonPath("$.onboarding.complete").value(false));
+        .andExpect(jsonPath("$.onboarding.complete").value(false))
+        .andExpect(jsonPath("$.publiclyVisible").value(false));
+    assertThat(profiles.isPubliclyVisible(pro.id())).isFalse();
 
     // Finishing the profile afterwards completes it.
     putProfile(pro, validBody("Ravi", "[\"%s\"]".formatted(BENGALURU)))
-        .andExpect(jsonPath("$.onboarding.complete").value(true));
+        .andExpect(jsonPath("$.onboarding.complete").value(true))
+        .andExpect(jsonPath("$.publiclyVisible").value(true));
+    assertThat(profiles.isPubliclyVisible(pro.id())).isTrue();
+
+    // A suspended pro is hidden even though everything else is in place.
+    jdbc.update("UPDATE accounts SET suspended_at = now() WHERE id = ?", pro.id());
+    assertThat(profiles.isPubliclyVisible(pro.id())).isFalse();
   }
 
   @Test

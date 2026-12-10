@@ -2,11 +2,13 @@ package com.snapserve.provider;
 
 import static com.snapserve.provider.ProviderProfileIntegrationTest.PLUMBING;
 import static com.snapserve.provider.ProviderProfileIntegrationTest.assertProblem;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -42,7 +44,7 @@ class OfferingIntegrationTest {
 
   static final String OFFERINGS = "/api/v1/providers/me/offerings";
   static final String ELECTRICAL = "10000000-0000-4000-8000-000000000002";
-  static final String STEPS = "Use 30-minute steps, from 30 minutes to 24 hours";
+  static final String STEPS = "Use 30-minute steps, from 30 minutes to 12 hours";
 
   @Autowired MockMvc mockMvc;
   @Autowired JdbcTemplate jdbc;
@@ -74,6 +76,8 @@ class OfferingIntegrationTest {
           .andExpect(jsonPath("$.description").value("Parts extra."))
           .andExpect(jsonPath("$.pricingType").value("FIXED"))
           .andExpect(jsonPath("$.price").value(499))
+          // Money always carries two decimals.
+          .andExpect(content().string(containsString("\"price\":499.00")))
           .andExpect(jsonPath("$.currency").value("INR"))
           .andExpect(jsonPath("$.durationMinutes").value(60))
           .andExpect(jsonPath("$.minimumDurationMinutes").value(nullValue()))
@@ -89,6 +93,7 @@ class OfferingIntegrationTest {
           .andExpect(status().isCreated())
           .andExpect(jsonPath("$.pricingType").value("HOURLY"))
           .andExpect(jsonPath("$.price").value(350.5))
+          .andExpect(content().string(containsString("\"price\":350.50")))
           .andExpect(jsonPath("$.minimumDurationMinutes").value(120))
           .andExpect(jsonPath("$.durationMinutes").value(nullValue()));
     }
@@ -112,7 +117,7 @@ class OfferingIntegrationTest {
 
       assertProblem(create(pro, fixed("Tap", "499", null)), 400)
           .andExpect(jsonPath("$.fieldErrors.durationMinutes").value("Choose how long it takes"));
-      for (var minutes : new int[] {0, 15, 45, 1470}) {
+      for (var minutes : new int[] {0, 15, 45, 750, 1440}) {
         assertProblem(create(pro, fixed("Tap", "499", minutes)), 400)
             .andExpect(jsonPath("$.fieldErrors.durationMinutes").value(STEPS));
       }
@@ -128,7 +133,7 @@ class OfferingIntegrationTest {
           .andExpect(
               jsonPath("$.fieldErrors.minimumDurationMinutes")
                   .value("Only hourly services have a minimum length"));
-      create(pro, fixed("Tap", "499", 1440)).andExpect(status().isCreated());
+      create(pro, fixed("Tap", "499", 720)).andExpect(status().isCreated());
     }
 
     @Test

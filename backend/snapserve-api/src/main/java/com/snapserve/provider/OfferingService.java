@@ -24,14 +24,17 @@ public class OfferingService {
   static final int TITLE_MAX = 120;
   static final int DESCRIPTION_MAX = 2000;
   static final int STEP_MINUTES = 30;
-  static final int MAX_MINUTES = 24 * 60;
+
+  /** Matches the choices the web app offers; the table allows up to a day. */
+  static final int MAX_MINUTES = 12 * 60;
+
   static final BigDecimal MAX_PRICE = new BigDecimal("1000000");
 
   static final String TITLE_TAKEN = "You already have a service with this title";
   static final String NOT_FOUND = "There is no such service";
   static final String NOT_YOURS = "This service belongs to another pro";
   private static final String TITLE_INDEX = "service_offerings_provider_title_key";
-  static final String STEPS = "Use 30-minute steps, from 30 minutes to 24 hours";
+  static final String STEPS = "Use 30-minute steps, from 30 minutes to 12 hours";
 
   private final ServiceOfferingRepository offerings;
   private final CatalogService catalog;

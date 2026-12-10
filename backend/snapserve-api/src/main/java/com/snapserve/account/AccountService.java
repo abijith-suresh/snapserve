@@ -1,12 +1,12 @@
 package com.snapserve.account;
 
-import com.snapserve.provider.ProviderProfileService;
 import com.snapserve.shared.exception.ApiException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,7 +26,7 @@ public class AccountService {
 
   private final AccountRepository accounts;
   private final CustomerProfileRepository customerProfiles;
-  private final ProviderProfileService providerProfiles;
+  private final ApplicationEventPublisher events;
   private final PasswordEncoder passwordEncoder;
 
   /** Compared against when the email is unknown, so both failure paths cost one BCrypt check. */
@@ -35,17 +35,19 @@ public class AccountService {
   AccountService(
       AccountRepository accounts,
       CustomerProfileRepository customerProfiles,
-      ProviderProfileService providerProfiles,
+      ApplicationEventPublisher events,
       PasswordEncoder passwordEncoder) {
     this.accounts = accounts;
     this.customerProfiles = customerProfiles;
-    this.providerProfiles = providerProfiles;
+    this.events = events;
     this.passwordEncoder = passwordEncoder;
     this.timingDummyHash = passwordEncoder.encode(SecureTokens.newToken());
   }
 
   /**
-   * Creates a CUSTOMER or PROVIDER account together with its empty profile.
+   * Creates a CUSTOMER or PROVIDER account together with its empty profile. A customer profile is
+   * created here; other modules create theirs from the {@link AccountRegistered} event, in the same
+   * transaction.
    *
    * @throws ApiException 409 with a field error on {@code email} when the email is taken, ignoring
    *     case
@@ -58,11 +60,11 @@ public class AccountService {
       throw new IllegalArgumentException("Admin accounts cannot be created through sign-up");
     }
     var account = create(displayName, email, password, role);
-    switch (role) {
-      case CUSTOMER -> customerProfiles.save(new CustomerProfile(account.id()));
-      case PROVIDER -> providerProfiles.createEmptyProfile(account.id());
-      case ADMIN -> throw new IllegalStateException("unreachable");
+    if (role == AccountRole.CUSTOMER) {
+      customerProfiles.save(new CustomerProfile(account.id()));
     }
+    // Synchronous: the provider module creates the pro's profile in this transaction.
+    events.publishEvent(new AccountRegistered(account.id(), role));
     return account.toSummary();
   }
 

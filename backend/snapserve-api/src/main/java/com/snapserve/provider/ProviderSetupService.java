@@ -26,6 +26,7 @@ public class ProviderSetupService {
 
   private final ProviderProfileRepository profiles;
   private final ServiceOfferingRepository offerings;
+  private final ProviderProfileService visibility;
   private final AccountService accounts;
   private final CatalogService catalog;
   private final Clock clock;
@@ -33,11 +34,13 @@ public class ProviderSetupService {
   ProviderSetupService(
       ProviderProfileRepository profiles,
       ServiceOfferingRepository offerings,
+      ProviderProfileService visibility,
       AccountService accounts,
       CatalogService catalog,
       Clock clock) {
     this.profiles = profiles;
     this.offerings = offerings;
+    this.visibility = visibility;
     this.accounts = accounts;
     this.catalog = catalog;
     this.clock = clock;
@@ -113,7 +116,7 @@ public class ProviderSetupService {
         catalog.cities(profile.cityIds()),
         new OnboardingStatus(
             profileComplete(profile), hasActiveOffering, profile.isOnboardingComplete()),
-        hasActiveOffering);
+        visibility.isPubliclyVisible(profile, hasActiveOffering));
   }
 
   private static boolean notBlank(String value) {
