@@ -6,7 +6,7 @@ import com.snapserve.media.MediaService;
 import com.snapserve.provider.PricingType;
 import com.snapserve.provider.ProviderDirectory.PublicOffering;
 import com.snapserve.provider.ProviderDirectory.PublicProfile;
-import com.snapserve.provider.ProviderDirectory.RatingSummary;
+import com.snapserve.review.ReviewService.RatingSummary;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.math.BigDecimal;

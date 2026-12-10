@@ -84,8 +84,11 @@ public class AvailabilityService {
         byDay.entrySet().stream().map(e -> new Day(e.getKey(), e.getValue())).toList());
   }
 
-  /** The pro's REQUESTED and CONFIRMED bookings overlapping {@code [from, to)}. */
-  private List<Busy> busy(UUID providerId, Instant from, Instant to) {
+  /**
+   * The pro's REQUESTED and CONFIRMED bookings overlapping {@code [from, to)}. Package-level so
+   * booking creation can re-check a slot with {@link SlotFinder#isFree} while holding a lock.
+   */
+  List<Busy> busy(UUID providerId, Instant from, Instant to) {
     return jdbc.sql(
             """
             SELECT scheduled_start, scheduled_end FROM bookings

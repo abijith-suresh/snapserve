@@ -248,6 +248,47 @@ class ProviderSearchIntegrationTest {
         .andExpect(jsonPath("$.items[0].headline").value("Plumber"));
   }
 
+  @Test
+  void hourlyWorkIsPricedAtItsShortestBooking() throws Exception {
+    // ₹300 an hour for at least 4 hours is a ₹1,200 job: dearer than a ₹499 fixed one.
+    var hourly = market.pro("Hourly " + tag, "Gardener", KOCHI);
+    market.hourly(hourly, CLEANING, "Garden care", 300, 240);
+    var fixed = market.pro("Fixed " + tag, "Gardener", KOCHI);
+    market.fixed(fixed, CLEANING, "Trim a hedge", 499, 60);
+
+    assertThat(names(ids(search("q", tag, "sort", "PRICE_LOW"))))
+        .containsExactly("Fixed", "Hourly");
+    search("q", tag, "sort", "PRICE_LOW")
+        .andExpect(jsonPath("$.items[0].startingPrice.amount").value(499))
+        .andExpect(jsonPath("$.items[0].startingPrice.rate").doesNotExist())
+        .andExpect(jsonPath("$.items[0].startingPrice.durationMinutes").value(60))
+        .andExpect(jsonPath("$.items[1].startingPrice.amount").value(1200))
+        .andExpect(jsonPath("$.items[1].startingPrice.rate").value(300))
+        .andExpect(jsonPath("$.items[1].startingPrice.durationMinutes").value(240))
+        .andExpect(jsonPath("$.items[1].startingPrice.pricingType").value("HOURLY"));
+  }
+
+  @Test
+  void bookableProsComeFirstInRecommended() throws Exception {
+    // Verified with a strong record, but no working hours: listed, not bookable.
+    var star = market.pro("Star " + tag, "Plumber", KOCHI);
+    var job = market.fixed(star, PLUMBING, "Fix a tap", 499, 60);
+    market.verify(star);
+    for (int i = 0; i < 3; i++) {
+      market.review(star, job, 5, null);
+    }
+    var ready = market.pro("Ready " + tag, "Plumber", KOCHI);
+    market.fixed(ready, PLUMBING, "Fix a tap", 499, 60);
+    market.hours(ready, "[{\"dayOfWeek\": 1, \"start\": \"09:00\", \"end\": \"17:00\"}]");
+
+    assertThat(names(ids(search("q", tag)))).containsExactly("Ready", "Star");
+    search("q", tag)
+        .andExpect(jsonPath("$.items[0].bookable").value(true))
+        .andExpect(jsonPath("$.items[1].bookable").value(false));
+    // Other sorts ignore it.
+    assertThat(names(ids(search("q", tag, "sort", "RATING")))).containsExactly("Star", "Ready");
+  }
+
   private ResultActions search(String... params) throws Exception {
     var uri = UriComponentsBuilder.fromPath(SEARCH);
     for (int i = 0; i < params.length; i += 2) {

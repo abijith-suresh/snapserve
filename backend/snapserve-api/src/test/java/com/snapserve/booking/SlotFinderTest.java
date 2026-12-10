@@ -127,6 +127,42 @@ class SlotFinderTest {
     assertThat(local).containsExactly("02:00", "02:30", "03:00");
   }
 
+  @Test
+  void isFreeAgreesWithTheListForEveryCandidateStart() {
+    var hours =
+        List.of(
+            range(1, "09:00", "12:00"),
+            range(1, "12:00", "13:30"),
+            range(2, "22:00", "23:30"),
+            range(3, "00:00", "02:00"));
+    var busy = List.of(new Busy(at(MONDAY, "10:00"), at(MONDAY, "11:00")));
+    var now = at(MONDAY, "07:10");
+    for (int minutes : new int[] {30, 60, 90, 240}) {
+      var listed = SlotFinder.freeSlots(hours, busy, KOLKATA, now, minutes);
+      // Every 15 minutes over three days, so off-grid starts are checked too.
+      for (var t = at(MONDAY, "00:00"); t.isBefore(at(MONDAY.plusDays(3), "00:00")); ) {
+        assertThat(SlotFinder.isFree(hours, busy, KOLKATA, now, t, minutes))
+            .as("%s for %d minutes", t, minutes)
+            .isEqualTo(listed.contains(t));
+        t = t.plusSeconds(15 * 60);
+      }
+    }
+  }
+
+  @Test
+  void isFreeRejectsStartsTooSoonOrTooFar() {
+    var everyDay = week(1, 2, 3, 4, 5, 6, 7);
+    var now = at(MONDAY, "08:00");
+    assertThat(SlotFinder.isFree(everyDay, List.of(), KOLKATA, now, at(MONDAY, "09:30"), 30))
+        .isFalse();
+    assertThat(SlotFinder.isFree(everyDay, List.of(), KOLKATA, now, at(MONDAY, "10:00"), 30))
+        .isTrue();
+    assertThat(
+            SlotFinder.isFree(
+                everyDay, List.of(), KOLKATA, now, at(MONDAY.plusDays(31), "10:00"), 30))
+        .isFalse();
+  }
+
   private static Instant at(LocalDate date, String time) {
     return LocalDateTime.of(date, LocalTime.parse(time)).atZone(KOLKATA).toInstant();
   }

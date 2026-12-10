@@ -2,10 +2,14 @@ package com.snapserve.review;
 
 import com.snapserve.account.AccountService;
 import com.snapserve.shared.Paging;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,12 +21,46 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReviewService {
 
+  /**
+   * The visible reviews as {@code (provider_id, rating)} rows. Hidden reviews never count toward a
+   * rating; read-model queries in other modules (pro search sorts on ratings) select from this
+   * instead of the table, so the rule stays here.
+   */
+  public static final String VISIBLE_RATINGS_SQL =
+      "SELECT provider_id, rating FROM reviews WHERE hidden_at IS NULL";
+
   private final JdbcClient jdbc;
   private final AccountService accounts;
 
   ReviewService(JdbcClient jdbc, AccountService accounts) {
     this.jdbc = jdbc;
     this.accounts = accounts;
+  }
+
+  /** A pro's average rating and how many visible reviews gave each star count. */
+  @Transactional(readOnly = true)
+  public RatingSummary ratingSummary(UUID providerId) {
+    var counts = new long[5];
+    jdbc.sql(
+            "SELECT rating, count(*) AS n FROM ("
+                + VISIBLE_RATINGS_SQL
+                + ") visible WHERE provider_id = :providerId GROUP BY rating")
+        .param("providerId", providerId)
+        .query((RowCallbackHandler) rs -> counts[rs.getInt("rating") - 1] = rs.getLong("n"));
+    long total = 0;
+    long sum = 0;
+    var distribution = new ArrayList<StarCount>();
+    for (int stars = 5; stars >= 1; stars--) {
+      var count = counts[stars - 1];
+      total += count;
+      sum += stars * count;
+      distribution.add(new StarCount(stars, count));
+    }
+    var average =
+        total == 0
+            ? null
+            : BigDecimal.valueOf(sum).divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
+    return new RatingSummary(average, total, List.copyOf(distribution));
   }
 
   /** A pro's visible reviews, newest first, each with the pro's reply if there is one. */
@@ -115,4 +153,9 @@ public class ReviewService {
       UUID id, String authorName, int rating, String comment, Instant createdAt, Reply reply) {}
 
   public record Reply(String body, Instant createdAt) {}
+
+  /** Average of visible reviews (null with none), their count, and the spread from 5 to 1. */
+  public record RatingSummary(BigDecimal average, long count, List<StarCount> distribution) {}
+
+  public record StarCount(int stars, long count) {}
 }
