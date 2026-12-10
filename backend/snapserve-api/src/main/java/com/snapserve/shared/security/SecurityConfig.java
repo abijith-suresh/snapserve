@@ -80,6 +80,11 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers("/api/v1/providers/me/**")
                 .hasRole("PROVIDER")
+                // Only customers book; a pro can never book anyone, themselves included.
+                .requestMatchers(HttpMethod.POST, "/api/v1/bookings")
+                .hasRole("CUSTOMER")
+                .requestMatchers("/api/v1/me/address")
+                .hasRole("CUSTOMER")
                 // Discovery: anyone may find pros. Only a UUID matches {id}, so a later GET such
                 // as /providers/stats stays private unless it is opened on purpose.
                 .requestMatchers(

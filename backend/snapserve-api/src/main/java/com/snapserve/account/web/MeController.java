@@ -152,6 +152,32 @@ class MeController {
     return current(id);
   }
 
+  @GetMapping("/address")
+  @Operation(
+      operationId = "getMyAddress",
+      summary = "The signed-in customer's saved service address",
+      description =
+          "Customers only. Saved when they book with saveAddress set; every field is unset until"
+              + " then. Bookings keep their own copy, so changing it never changes a booking.",
+      security = @SecurityRequirement(name = SECURITY))
+  @ApiResponse(responseCode = "200", description = "The saved address")
+  @AccountProblems
+  SavedAddressResponse address(@AuthenticationPrincipal Jwt jwt) {
+    var id = accountId(jwt);
+    current(id);
+    return accounts
+        .savedAddress(id)
+        .map(a -> new SavedAddressResponse(a.line1(), a.line2(), a.city(), a.postalCode()))
+        .orElse(new SavedAddressResponse(null, null, null, null));
+  }
+
+  @Schema(name = "SavedAddress", description = "A customer's saved service address")
+  record SavedAddressResponse(
+      @Schema(example = "Flat 4B, Lake View Apartments") String line1,
+      String line2,
+      @Schema(example = "Kochi") String city,
+      @Schema(example = "682001") String postalCode) {}
+
   @PostMapping(path = "/password", consumes = MediaType.APPLICATION_JSON_VALUE)
   @Operation(
       operationId = "changeMyPassword",
