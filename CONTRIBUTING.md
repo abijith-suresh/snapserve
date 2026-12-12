@@ -19,6 +19,27 @@ Run `bun run verify` from the repo root before handoff. It is the only gate that
 Java backend and the React frontend. Add focused tests for what you touched; CI owns the full
 suite.
 
+## Local checks and memory
+
+Several agents often work at once, each in its own worktree, on a 15 GB laptop. The repo's
+commands are bounded by default, so use them as they are:
+
+- `bun run verify`, `bun run test:backend`, `bun run api:spec` and the frontend's `bun run test`
+  take turns through one per-user lock. A second run prints one waiting line and starts when the
+  first ends. Ctrl+C releases the lock, and a lock left by a killed run is taken over
+  automatically. CI never takes it; `SNAPSERVE_NO_CHECK_LOCK=1` skips it locally.
+- JVMs are capped: the Gradle daemon at 512 MB of heap (it exits after 15 idle minutes), the test
+  JVM at 512 MB, and `bootRun` at 1 GB (enough for two large photo decodes at once). A Gradle
+  build runs at most four worker processes.
+- Integration tests share one Postgres container per test run (512 MB cap) and keep at most four
+  Spring contexts. Vitest runs at most four workers locally.
+- In Docker Compose the API is limited to 1.5 GB, Postgres to 512 MB, and nginx and Mailpit to
+  128 MB each. The API's heap is 75% of its own limit.
+
+For dev stacks and screenshots, run at most one dev stack (`bootRun` plus Vite, or `docker compose
+up`) and one browser at a time across all your work. Stop them when you are done
+(`docker compose down`, close the browser) so nothing is left running.
+
 ## Commits and pull requests
 
 - Branch from the latest `main`; never commit directly to `main`.
