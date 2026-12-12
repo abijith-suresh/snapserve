@@ -39,7 +39,7 @@ class AdminBootstrapIntegrationTest {
 
   @Test
   void firstAdminExistsAfterStartupAndCanLogIn() throws Exception {
-    assertThat(adminCount()).isOne();
+    assertThat(adminsWithEmail(ADMIN_EMAIL)).isOne();
     mockMvc
         .perform(
             post("/api/v1/auth/login")
@@ -69,23 +69,25 @@ class AdminBootstrapIntegrationTest {
 
   @Test
   void runningAgainIsANoOp(CapturedOutput output) throws Exception {
+    long admins = adminCount();
     var other = new AdminProperties("second-admin@snapserve.test", "another-long-password", "Two");
     new AdminBootstrap(accounts, other).run(new DefaultApplicationArguments());
     new AdminBootstrap(accounts, adminProperties()).run(new DefaultApplicationArguments());
 
-    assertThat(adminCount()).isOne();
+    assertThat(adminCount()).isEqualTo(admins);
     assertThat(accountRepository.findByEmail("second-admin@snapserve.test")).isEmpty();
     assertThat(output.getAll()).contains("An admin account already exists");
   }
 
   @Test
   void unsetEmailSkipsCleanly(CapturedOutput output) throws Exception {
+    long admins = adminCount();
     new AdminBootstrap(accounts, new AdminProperties(null, null, "Admin"))
         .run(new DefaultApplicationArguments());
     new AdminBootstrap(accounts, new AdminProperties("", "", "Admin"))
         .run(new DefaultApplicationArguments());
 
-    assertThat(adminCount()).isOne();
+    assertThat(adminCount()).isEqualTo(admins);
     assertThat(output.getAll()).contains("ADMIN_EMAIL is not set");
   }
 
@@ -103,8 +105,15 @@ class AdminBootstrapIntegrationTest {
     assertThat(output.getAll()).doesNotContain(ADMIN_PASSWORD);
   }
 
+  // Every integration test shares one database, and other tests insert admins of their own, so
+  // these count only what the bootstrap itself could have changed.
   private long adminCount() {
     return jdbc.queryForObject("SELECT count(*) FROM accounts WHERE role = 'ADMIN'", Long.class);
+  }
+
+  private long adminsWithEmail(String email) {
+    return jdbc.queryForObject(
+        "SELECT count(*) FROM accounts WHERE role = 'ADMIN' AND email = ?", Long.class, email);
   }
 
   private void bootstrap(AdminProperties properties) throws Exception {
