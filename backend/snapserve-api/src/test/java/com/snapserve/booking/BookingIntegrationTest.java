@@ -359,12 +359,15 @@ class BookingIntegrationTest {
     assertProblem(book(customer, body(otherJob, ten, null)), 404)
         .andExpect(jsonPath("$.detail").value(BookingService.NO_SERVICE));
 
-    assertProblem(book(customer, body(tap, ten, null).replace("Kochi", "Mumbai")), 400)
-        .andExpect(jsonPath("$.fieldErrors.city").value(BookingService.OTHER_CITY));
-    // City names match whatever the case.
-    book(customer, body(tap, at(12, 0), null).replace("Kochi", "kochi"))
+    // Mumbai is a real city, just not one this pro works in.
+    assertProblem(book(customer, body(tap, ten, null).replace("\"kochi\"", "\"mumbai\"")), 400)
+        .andExpect(jsonPath("$.fieldErrors.citySlug").value(BookingService.OTHER_CITY));
+    assertProblem(book(customer, body(tap, ten, null).replace("\"kochi\"", "\"atlantis\"")), 400)
+        .andExpect(jsonPath("$.fieldErrors.citySlug").value(BookingService.OTHER_CITY));
+    // The booking keeps the city's name as it is now.
+    book(customer, body(tap, at(12, 0), null).replace("\"kochi\"", "\"bengaluru\""))
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.address.city").value("Kochi"));
+        .andExpect(jsonPath("$.address.city").value("Bengaluru"));
 
     market.pause(pro, tap);
     assertProblem(book(customer, body(tap, ten, null)), 409)
@@ -387,7 +390,7 @@ class BookingIntegrationTest {
             book(
                 customer,
                 """
-                {"addressLine1": " ", "city": "", "postalCode": "12345", "note": "%s"}
+                {"addressLine1": " ", "citySlug": "", "postalCode": "12345", "note": "%s"}
                 """
                     .formatted("x".repeat(1001))),
             400)
@@ -396,7 +399,7 @@ class BookingIntegrationTest {
         .andExpect(jsonPath("$.fieldErrors.start").value("Choose a time"))
         .andExpect(
             jsonPath("$.fieldErrors.addressLine1").value("Enter the house or flat and street"))
-        .andExpect(jsonPath("$.fieldErrors.city").value("Choose a city"))
+        .andExpect(jsonPath("$.fieldErrors.citySlug").value("Choose a city"))
         .andExpect(jsonPath("$.fieldErrors.postalCode").value("Enter a 6-digit PIN code"))
         .andExpect(jsonPath("$.fieldErrors.note").value("Use at most 1000 characters"));
   }
@@ -412,6 +415,53 @@ class BookingIntegrationTest {
         mockMvc.perform(get("/api/v1/me/address").header(HttpHeaders.AUTHORIZATION, pro.bearer())),
         403);
     assertProblem(mockMvc.perform(get("/api/v1/me/address")), 401);
+  }
+
+  @Test
+  void aCustomerMayHaveTwoRequestsWaitingWithOneProAndTenInAll() throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    // Answered bookings don't count: only requests still waiting for the pro.
+    market.booking(customer.id(), pro.id(), tap, "CONFIRMED", at(9, 0), at(10, 0));
+    market.booking(customer.id(), pro.id(), tap, "CANCELLED", at(9, 0), at(10, 0));
+
+    book(customer, body(tap, at(10, 0), null)).andExpect(status().isCreated());
+    book(customer, body(tap, at(12, 0), null)).andExpect(status().isCreated());
+    assertProblem(book(customer, body(tap, at(14, 0), null)), 409)
+        .andExpect(jsonPath("$.detail").value(BookingService.TOO_MANY_WITH_PRO))
+        .andExpect(jsonPath("$.fieldErrors").doesNotExist());
+
+    // Eight more with other pros make ten in all; then no pro can be asked.
+    var busy = TestAccounts.customer(mockMvc);
+    var other = market.pro("Meera Nair", "Electrician", KOCHI);
+    var otherJob = market.fixed(other, PLUMBING, "Fix a switch", 299, 30);
+    for (int i = 0; i < BookingService.MAX_OPEN; i++) {
+      market.booking(
+          busy.id(), other.id(), otherJob, "REQUESTED", at(9, 0).plusSeconds(i * 1800L), at(18, 0));
+    }
+    assertProblem(book(busy, body(tap, at(10, 0), null)), 409)
+        .andExpect(jsonPath("$.detail").value(BookingService.TOO_MANY));
+    assertThat(bookingsOf(pro.id())).isEqualTo(4);
+  }
+
+  @Test
+  void aRequestGivesUpWithA503WhenTheProStaysLocked() throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    try (var holder = dataSource.getConnection()) {
+      holder.setAutoCommit(false);
+      try (var lock =
+          holder.prepareStatement(
+              "SELECT 1 FROM provider_profiles WHERE account_id = ? FOR UPDATE")) {
+        lock.setObject(1, pro.id());
+        lock.executeQuery().close();
+      }
+      var started = System.nanoTime();
+      assertProblem(book(customer, body(tap, at(10, 0), null)), 503)
+          .andExpect(jsonPath("$.detail").value(BookingService.BUSY));
+      assertThat(System.nanoTime() - started).isGreaterThan(TimeUnit.SECONDS.toNanos(4));
+      holder.rollback();
+    }
+    // Once the pro is free again, the same request goes through.
+    book(customer, body(tap, at(10, 0), null)).andExpect(status().isCreated());
   }
 
   @Test
@@ -501,7 +551,7 @@ class BookingIntegrationTest {
     return """
     {"providerId": "%s", "offeringId": "%s", "start": "%s", "durationMinutes": %s,
      "addressLine1": "Flat 4B, Lake View Apartments", "addressLine2": "Near the metro",
-     "city": "Kochi", "postalCode": "682001", "note": "The tap is under the kitchen sink",
+     "citySlug": "kochi", "postalCode": "682001", "note": "The tap is under the kitchen sink",
      "saveAddress": false}
     """
         .formatted(pro.id(), offeringId, start, minutes == null ? "null" : minutes);

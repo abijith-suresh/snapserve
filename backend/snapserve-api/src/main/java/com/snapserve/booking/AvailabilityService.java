@@ -121,9 +121,10 @@ public class AvailabilityService {
     return jdbc.sql(
             """
             SELECT scheduled_start, scheduled_end FROM bookings
-            WHERE provider_id = :providerId AND status IN ('REQUESTED', 'CONFIRMED')
+            WHERE provider_id = :providerId AND status IN %s
               AND scheduled_start < :to AND scheduled_end > :from
-            """)
+            """
+                .formatted(BookingStatus.HOLDS_TIME_SQL))
         .param("providerId", providerId)
         .param("from", from.atOffset(ZoneOffset.UTC))
         .param("to", to.atOffset(ZoneOffset.UTC))

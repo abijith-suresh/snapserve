@@ -8,7 +8,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -107,8 +106,13 @@ class Booking {
 
   protected Booking() {}
 
-  /** A new request. Every argument is already validated by {@link BookingService}. */
+  /**
+   * A new request. Every argument is already validated by {@link BookingService}.
+   *
+   * @param now the service clock's time, which the booking records as its creation
+   */
   static Booking request(
+      Instant now,
       UUID customerId,
       UUID providerId,
       Snapshot.Service service,
@@ -137,6 +141,8 @@ class Booking {
     booking.city = address.city();
     booking.postalCode = address.postalCode();
     booking.customerNote = customerNote;
+    booking.createdAt = now;
+    booking.updatedAt = now;
     return booking;
   }
 
@@ -162,12 +168,6 @@ class Booking {
         new Snapshot.Address(addressLine1, addressLine2, city, postalCode),
         customerNote,
         createdAt);
-  }
-
-  @PrePersist
-  void onCreate() {
-    createdAt = Instant.now();
-    updatedAt = createdAt;
   }
 
   @PreUpdate

@@ -57,6 +57,9 @@ class QuoteTest {
         () -> Quote.of(hourly("350", 90), 60), "Book at least 1.5 hours for this service");
     assertRejected(() -> Quote.of(hourly("350", 60), 75), Quote.STEPS);
     assertRejected(() -> Quote.of(hourly("350", 60), 750), Quote.STEPS);
+    // Zero and negative lengths are multiples of 30 too, but never a booking.
+    assertRejected(() -> Quote.of(hourly("350", 0), 0), Quote.STEPS);
+    assertRejected(() -> Quote.of(hourly("350", 0), -30), Quote.STEPS);
     assertThat(Quote.of(hourly("350", 60), 720).price()).isEqualByComparingTo("4200");
   }
 

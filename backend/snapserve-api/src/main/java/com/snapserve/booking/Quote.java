@@ -47,7 +47,9 @@ public record Quote(int durationMinutes, BigDecimal price, boolean estimate) {
       throw invalid(HOURS_REQUIRED);
     }
     int minutes = requestedMinutes;
-    if (minutes % SlotFinder.STEP_MINUTES != 0 || minutes > AvailabilityService.MAX_MINUTES) {
+    if (minutes < SlotFinder.STEP_MINUTES
+        || minutes % SlotFinder.STEP_MINUTES != 0
+        || minutes > AvailabilityService.MAX_MINUTES) {
       throw invalid(STEPS);
     }
     if (minutes < offering.minimumDurationMinutes()) {

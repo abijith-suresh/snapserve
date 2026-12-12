@@ -1,7 +1,6 @@
 package com.snapserve.booking.web;
 
 import com.snapserve.booking.BookingService.NewBooking;
-import com.snapserve.booking.Snapshot;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.constraints.NotBlank;
@@ -40,11 +39,11 @@ public record CreateBookingRequest(
         String addressLine2,
     @Schema(
             requiredMode = RequiredMode.REQUIRED,
-            description = "One of the cities the pro works in, by name",
-            example = "Kochi")
+            description = "One of the cities the pro works in, by slug",
+            example = "kochi")
         @NotBlank(message = "Choose a city")
         @Size(max = 80, message = "Use at most 80 characters")
-        String city,
+        String citySlug,
     @Schema(
             requiredMode = RequiredMode.REQUIRED,
             description = "6-digit PIN code",
@@ -64,7 +63,7 @@ public record CreateBookingRequest(
         offeringId,
         start,
         durationMinutes,
-        new Snapshot.Address(addressLine1, addressLine2, city, postalCode),
+        new NewBooking.Place(addressLine1, addressLine2, citySlug, postalCode),
         note,
         Boolean.TRUE.equals(saveAddress));
   }

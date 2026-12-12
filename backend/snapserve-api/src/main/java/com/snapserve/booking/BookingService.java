@@ -8,29 +8,35 @@ import com.snapserve.booking.AvailabilityService.SlotCheck;
 import com.snapserve.provider.BookingTermsService;
 import com.snapserve.shared.Paging;
 import com.snapserve.shared.exception.ApiException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The booking module's entry point: every booking is created, and later moved through its states,
  * here and nowhere else.
  *
- * <p>Creating a booking locks the pro's row first (see {@link BookingTermsService#lockForBooking}),
- * then checks the chosen start against the pro's working hours and bookings with the same rules the
- * slot list uses. A second request for an overlapping time waits for the lock, then sees the first
- * booking and is refused, so a pro is never booked twice. A partial unique index on the start time
- * backs this up in the database.
+ * <p>Creating a booking locks the customer's row, then the pro's (see {@link
+ * BookingTermsService#lockForBooking}), and only then checks the chosen start against the pro's
+ * working hours and bookings with the same rules the slot list uses, and the customer's open
+ * requests against the limits. A second request for an overlapping time waits for the lock, then
+ * sees the first booking and is refused, so a pro is never booked twice. A partial unique index on
+ * the start time backs this up in the database. Every request takes the locks in the same order, so
+ * two requests never wait for each other in a circle.
  */
 @Service
 public class BookingService {
@@ -44,25 +50,55 @@ public class BookingService {
   static final String OTHER_CITY = "This pro doesn’t work in that city";
   static final String CUSTOMERS_ONLY = "Only customers can book";
   static final String NOT_FOUND = "There is no such booking";
-  private static final String ONE_ACTIVE_PER_START = "bookings_provider_active_start_key";
+  static final String BUSY =
+      "Lots of people are booking this pro right now. Try again in a moment.";
+
+  /** Open requests one customer may have waiting with one pro. */
+  static final int MAX_OPEN_PER_PRO = 2;
+
+  /** Open requests one customer may have waiting in all. */
+  static final int MAX_OPEN = 10;
+
+  static final String TOO_MANY_WITH_PRO =
+      "You already have "
+          + MAX_OPEN_PER_PRO
+          + " requests waiting for this pro. Wait for an answer before asking for another time.";
+  static final String TOO_MANY =
+      "You have "
+          + MAX_OPEN
+          + " requests waiting for answers. Wait for some before asking for more.";
+
+  /**
+   * How long a request waits for another booking of the same customer or pro to finish before
+   * giving up with a 503, instead of piling up connections behind a stuck transaction.
+   */
+  static final String LOCK_TIMEOUT = "5s";
+
+  static final String ONE_ACTIVE_PER_START = "bookings_provider_active_start_key";
 
   private final BookingRepository bookings;
   private final BookingTermsService terms;
   private final AvailabilityService availability;
   private final AccountService accounts;
   private final ApplicationEventPublisher events;
+  private final JdbcClient jdbc;
+  private final Clock clock;
 
   BookingService(
       BookingRepository bookings,
       BookingTermsService terms,
       AvailabilityService availability,
       AccountService accounts,
-      ApplicationEventPublisher events) {
+      ApplicationEventPublisher events,
+      JdbcClient jdbc,
+      Clock clock) {
     this.bookings = bookings;
     this.terms = terms;
     this.availability = availability;
     this.accounts = accounts;
     this.events = events;
+    this.jdbc = jdbc;
+    this.clock = clock;
   }
 
   /**
@@ -71,10 +107,15 @@ public class BookingService {
    *
    * @throws ApiException 403 for anyone but an active customer; 404 when the pro isn't listed or
    *     doesn't offer the service; 400 with field errors for a bad length or address; 409 when the
-   *     service is paused, the pro takes no bookings, or the start is no longer free (a field error
-   *     on {@code start})
+   *     service is paused, the pro takes no bookings, the customer has too many open requests, or
+   *     the start is no longer free (a field error on {@code start}); 503 when another booking
+   *     holds the customer's or the pro's lock for longer than {@link #LOCK_TIMEOUT}
    */
-  @Transactional
+  // READ COMMITTED on purpose, whatever the database default: after waiting for the locks, each
+  // statement must see the bookings that the transactions it waited for committed. Under
+  // REPEATABLE READ or SERIALIZABLE the snapshot would predate them and the overlap check would
+  // miss the booking that just took the slot.
+  @Transactional(isolation = Isolation.READ_COMMITTED)
   public BookingView request(UUID customerId, NewBooking input) {
     var customer =
         accounts
@@ -88,12 +129,18 @@ public class BookingService {
       throw new ApiException(HttpStatus.FORBIDDEN, CUSTOMERS_ONLY);
     }
 
-    // Everything below runs under the pro's lock.
-    var pro =
-        terms
-            .lockForBooking(input.providerId())
-            .filter(BookingTermsService.ProviderTerms::listed)
-            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, NO_PRO));
+    // Everything below runs under the customer's lock, then the pro's.
+    var pro = lock(customerId, input.providerId());
+    long open = bookings.countByCustomerIdAndStatus(customerId, BookingStatus.REQUESTED);
+    if (open >= MAX_OPEN) {
+      throw new ApiException(HttpStatus.CONFLICT, TOO_MANY);
+    }
+    long openWithPro =
+        bookings.countByCustomerIdAndProviderIdAndStatus(
+            customerId, pro.providerId(), BookingStatus.REQUESTED);
+    if (openWithPro >= MAX_OPEN_PER_PRO) {
+      throw new ApiException(HttpStatus.CONFLICT, TOO_MANY_WITH_PRO);
+    }
     var offering =
         terms
             .offering(pro.providerId(), input.offeringId())
@@ -103,18 +150,17 @@ public class BookingService {
           HttpStatus.CONFLICT, SERVICE_PAUSED, Map.of("offeringId", SERVICE_PAUSED));
     }
     var quote = Quote.of(offering, input.durationMinutes());
+    var place = input.place();
     var city =
         pro.cities().stream()
+            .filter(item -> item.slug().equals(place.citySlug().strip()))
             .map(item -> item.name())
-            .filter(name ->
-                name.toLowerCase(Locale.ROOT)
-                    .equals(input.address().city().strip().toLowerCase(Locale.ROOT)))
             .findFirst()
             .orElseThrow(() ->
                 new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "Request validation failed",
-                    Map.of("city", OTHER_CITY)));
+                    Map.of("citySlug", OTHER_CITY)));
     if (pro.hours().isEmpty()) {
       throw new ApiException(HttpStatus.CONFLICT, NOT_TAKING);
     }
@@ -127,15 +173,12 @@ public class BookingService {
       throw slotProblem(TAKEN);
     }
 
-    var address = input.address();
     var stored =
         new Snapshot.Address(
-            address.line1().strip(),
-            blankToNull(address.line2()),
-            city,
-            address.postalCode().strip());
+            place.line1().strip(), blankToNull(place.line2()), city, place.postalCode().strip());
     var booking =
         Booking.request(
+            clock.instant(),
             customerId,
             pro.providerId(),
             new Snapshot.Service(
@@ -154,10 +197,12 @@ public class BookingService {
     try {
       booking = bookings.saveAndFlush(booking);
     } catch (DataIntegrityViolationException e) {
-      if (String.valueOf(e.getMostSpecificCause().getMessage()).contains(ONE_ACTIVE_PER_START)) {
+      if (isSlotClash(e)) {
         throw slotProblem(TAKEN);
       }
       throw e;
+    } catch (PessimisticLockingFailureException e) {
+      throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY);
     }
     if (input.saveAddress()) {
       accounts.saveAddress(
@@ -217,6 +262,45 @@ public class BookingService {
         .toList();
   }
 
+  /**
+   * Takes the customer's lock, then the pro's, each waiting at most {@link #LOCK_TIMEOUT}.
+   *
+   * @return the pro's terms, read under the lock
+   */
+  private BookingTermsService.ProviderTerms lock(UUID customerId, UUID providerId) {
+    // Local to this transaction: the setting ends with it.
+    jdbc.sql("SELECT set_config('lock_timeout', :timeout, true)")
+        .param("timeout", LOCK_TIMEOUT)
+        .query(String.class)
+        .single();
+    try {
+      if (!accounts.lockCustomerForBooking(customerId)) {
+        throw new ApiException(HttpStatus.FORBIDDEN, CUSTOMERS_ONLY);
+      }
+      return terms
+          .lockForBooking(providerId)
+          .filter(BookingTermsService.ProviderTerms::listed)
+          .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, NO_PRO));
+    } catch (PessimisticLockingFailureException e) {
+      throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY);
+    }
+  }
+
+  /**
+   * Whether a failed insert broke the one-live-booking-per-start index: another booking took the
+   * slot, which the lock should have prevented, so the request gets the same answer as a taken
+   * slot. Matches the constraint by name, so other integrity failures still surface as errors.
+   */
+  static boolean isSlotClash(DataIntegrityViolationException e) {
+    for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+      if (cause instanceof ConstraintViolationException violation
+          && ONE_ACTIVE_PER_START.equals(violation.getConstraintName())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private static ApiException slotProblem(String message) {
     return new ApiException(HttpStatus.CONFLICT, message, Map.of("start", message));
   }
@@ -229,6 +313,7 @@ public class BookingService {
    * What a customer asks for.
    *
    * @param durationMinutes required for hourly services; optional for fixed ones
+   * @param place where the job is; the booking stores the city's name
    * @param saveAddress also keep the address on the customer's profile for next time
    */
   public record NewBooking(
@@ -236,9 +321,13 @@ public class BookingService {
       UUID offeringId,
       Instant start,
       Integer durationMinutes,
-      Snapshot.Address address,
+      Place place,
       String note,
-      boolean saveAddress) {}
+      boolean saveAddress) {
+
+    /** An address as entered, with the city named by its slug. */
+    public record Place(String line1, String line2, String citySlug, String postalCode) {}
+  }
 
   /** A booking with the names of the people on it, as they are now. */
   public record BookingView(Snapshot booking, Contact provider, String customerName) {}
