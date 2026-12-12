@@ -9,6 +9,9 @@
     "url" : "/"
   } ],
   "tags" : [ {
+    "description" : "Booking requests and their status",
+    "name" : "Bookings"
+  }, {
     "description" : "Sign up, log in, refresh and log out",
     "name" : "Auth"
   }, {
@@ -222,6 +225,230 @@
         "tags" : [ "Auth" ]
       }
     },
+    "/api/v1/bookings" : {
+      "get" : {
+        "description" : "A customer's own requests, or a pro's bookings.",
+        "operationId" : "listMyBookings",
+        "parameters" : [ {
+          "description" : "Page number, from 0",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page size, 1 to 50; default 10",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseBooking"
+                }
+              }
+            },
+            "description" : "One page of bookings"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A bad page or size; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The signed-in account's bookings, latest start first",
+        "tags" : [ "Bookings" ]
+      },
+      "post" : {
+        "description" : "Customers only. The booking starts REQUESTED and keeps a copy of the service, the price and the address. The start is checked again while the pro is locked, so one slot can never be booked twice.",
+        "operationId" : "requestBooking",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateBookingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description" : "The new booking request"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Invalid input, a length that doesn't fit the service, or a city the pro doesn't work in; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not a customer, or a suspended account"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such pro or service, or the pro isn't listed"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BookingConflictProblem"
+                }
+              }
+            },
+            "description" : "The time is no longer free (fieldErrors.start), the service is paused (fieldErrors.offeringId), the pro changed the service's terms (revisedQuote), the pro takes no bookings, or the customer already has too many requests waiting for an answer"
+          },
+          "503" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The pro is busy with other bookings right now; try again in a moment"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Ask a pro for a time slot",
+        "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/bookings/{bookingId}" : {
+      "get" : {
+        "operationId" : "getBooking",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "bookingId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description" : "The booking"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such booking, or the account is neither its customer nor its pro"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "One of the signed-in account's bookings",
+        "tags" : [ "Bookings" ]
+      }
+    },
     "/api/v1/categories" : {
       "get" : {
         "operationId" : "listCategories",
@@ -365,6 +592,49 @@
           "bearerAuth" : [ ]
         } ],
         "summary" : "Replace the signed-in account's name and phone",
+        "tags" : [ "Account" ]
+      }
+    },
+    "/api/v1/me/address" : {
+      "get" : {
+        "description" : "Customers only. Saved when they book with saveAddress set; every field is unset until then. Bookings keep their own copy, so changing it never changes a booking.",
+        "operationId" : "getMyAddress",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SavedAddress"
+                }
+              }
+            },
+            "description" : "The saved address"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The signed-in customer's saved service address",
         "tags" : [ "Account" ]
       }
     },
@@ -1401,6 +1671,199 @@
         },
         "required" : [ "accessToken", "account", "expiresIn", "tokenType" ]
       },
+      "BookedCategory" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "example" : "Cleaning"
+          },
+          "slug" : {
+            "type" : "string",
+            "example" : "cleaning"
+          }
+        },
+        "required" : [ "name", "slug" ]
+      },
+      "BookedService" : {
+        "type" : "object",
+        "description" : "The service as it was when booked",
+        "properties" : {
+          "category" : {
+            "$ref" : "#/components/schemas/BookedCategory"
+          },
+          "currency" : {
+            "type" : "string",
+            "example" : "INR"
+          },
+          "offeringId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The live service, which may have changed since"
+          },
+          "pricingType" : {
+            "type" : "string",
+            "enum" : [ "FIXED", "HOURLY" ]
+          },
+          "title" : {
+            "type" : "string",
+            "example" : "Deep clean a kitchen"
+          },
+          "unitPrice" : {
+            "type" : "number",
+            "description" : "Fixed price, or hourly rate for HOURLY",
+            "example" : 350
+          }
+        },
+        "required" : [ "category", "currency", "offeringId", "pricingType", "title", "unitPrice" ]
+      },
+      "Booking" : {
+        "type" : "object",
+        "description" : "A booking. The service, price and address are as they were when it was made; later edits to the pro's service or the customer's profile don't change them.",
+        "properties" : {
+          "address" : {
+            "$ref" : "#/components/schemas/ServiceAddress"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "customer" : {
+            "$ref" : "#/components/schemas/BookingCustomer"
+          },
+          "durationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "example" : 120
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "note" : {
+            "type" : "string",
+            "description" : "The customer's note to the pro"
+          },
+          "price" : {
+            "$ref" : "#/components/schemas/BookingPrice"
+          },
+          "pro" : {
+            "$ref" : "#/components/schemas/BookingPro"
+          },
+          "scheduledEnd" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "scheduledStart" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "service" : {
+            "$ref" : "#/components/schemas/BookedService"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "REQUESTED", "CONFIRMED", "DECLINED", "CANCELLED", "EXPIRED", "COMPLETED" ]
+          },
+          "timeZone" : {
+            "type" : "string",
+            "description" : "IANA zone to show times in",
+            "example" : "Asia/Kolkata"
+          }
+        },
+        "required" : [ "address", "createdAt", "customer", "durationMinutes", "id", "price", "pro", "scheduledEnd", "scheduledStart", "service", "status", "timeZone" ]
+      },
+      "BookingConflictProblem" : {
+        "type" : "object",
+        "description" : "A problem+json 409 from a booking request",
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "fieldErrors" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Per-field messages, keyed by request field name"
+          },
+          "instance" : {
+            "type" : "string",
+            "example" : "/api/v1/bookings"
+          },
+          "requestId" : {
+            "type" : "string",
+            "description" : "Correlates the response with server logs"
+          },
+          "revisedQuote" : {
+            "$ref" : "#/components/schemas/RevisedQuote",
+            "description" : "Set when the service's terms or price differ from what the request expected: the service as it is now, priced for the requested length where it still fits"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32",
+            "example" : 409
+          },
+          "title" : {
+            "type" : "string",
+            "example" : "Conflict"
+          },
+          "type" : {
+            "type" : "string",
+            "example" : "about:blank"
+          }
+        },
+        "required" : [ "detail", "instance", "status", "title" ]
+      },
+      "BookingCustomer" : {
+        "type" : "object",
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "displayName", "id" ]
+      },
+      "BookingPrice" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "number",
+            "description" : "The fixed price, or the hourly rate times the hours booked",
+            "example" : 700
+          },
+          "currency" : {
+            "type" : "string",
+            "example" : "INR"
+          },
+          "estimate" : {
+            "type" : "boolean",
+            "description" : "True for hourly work: the final bill depends on the time taken"
+          }
+        },
+        "required" : [ "amount", "currency", "estimate" ]
+      },
+      "BookingPro" : {
+        "type" : "object",
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "photoUrl" : {
+            "type" : "string",
+            "description" : "Where the photo loads from; unset means show initials"
+          }
+        },
+        "required" : [ "displayName", "id" ]
+      },
       "Category" : {
         "type" : "object",
         "description" : "A service category",
@@ -1466,6 +1929,79 @@
         },
         "required" : [ "id", "name", "slug" ]
       },
+      "CreateBookingRequest" : {
+        "type" : "object",
+        "description" : "A booking request. The start must be one of the pro's free slots for this length (GET /api/v1/providers/{providerId}/slots). The server prices the booking; the client sends the terms and price it showed, and gets a 409 with a revisedQuote when the pro changed the service since.",
+        "properties" : {
+          "addressLine1" : {
+            "type" : "string",
+            "example" : "Flat 4B, Lake View Apartments",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "addressLine2" : {
+            "type" : "string",
+            "example" : "Near the metro station",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "citySlug" : {
+            "type" : "string",
+            "description" : "One of the cities the pro works in, by slug",
+            "example" : "kochi",
+            "maxLength" : 80,
+            "minLength" : 0
+          },
+          "durationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "How long to book. Required for HOURLY: at least the service's minimum, in 30-minute steps up to 720. Optional for FIXED, and must match its length.",
+            "example" : 120,
+            "multipleOf" : 30.0
+          },
+          "expectedPrice" : {
+            "type" : "number",
+            "description" : "The price the customer's page showed for this booking",
+            "example" : 499
+          },
+          "expectedTerms" : {
+            "$ref" : "#/components/schemas/ExpectedTerms",
+            "description" : "The service's terms as the customer's page showed them"
+          },
+          "note" : {
+            "type" : "string",
+            "description" : "Anything the pro should know",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "offeringId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "One of the pro's active services"
+          },
+          "postalCode" : {
+            "type" : "string",
+            "description" : "6-digit PIN code",
+            "example" : "682001",
+            "minLength" : 1,
+            "pattern" : "^\\s*[1-9][0-9]{5}\\s*$"
+          },
+          "providerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "saveAddress" : {
+            "type" : "boolean",
+            "description" : "Also save this address on the profile for next time"
+          },
+          "start" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "A free slot's start, in UTC"
+          }
+        },
+        "required" : [ "addressLine1", "citySlug", "expectedPrice", "expectedTerms", "offeringId", "postalCode", "providerId", "start" ]
+      },
       "CreateOfferingRequest" : {
         "type" : "object",
         "description" : "A new service. FIXED needs durationMinutes; HOURLY needs minimumDurationMinutes. Durations are 30-minute steps from 30 to 720. Amounts are INR, with two decimals.",
@@ -1510,6 +2046,33 @@
           }
         },
         "required" : [ "categoryId", "price", "pricingType", "title" ]
+      },
+      "ExpectedTerms" : {
+        "type" : "object",
+        "properties" : {
+          "durationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Set for FIXED",
+            "example" : 60
+          },
+          "minimumDurationMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Set for HOURLY",
+            "example" : 120
+          },
+          "price" : {
+            "type" : "number",
+            "description" : "Fixed price, or hourly rate for HOURLY",
+            "example" : 499
+          },
+          "pricingType" : {
+            "type" : "string",
+            "enum" : [ "FIXED", "HOURLY" ]
+          }
+        },
+        "required" : [ "price", "pricingType" ]
       },
       "LoginRequest" : {
         "type" : "object",
@@ -1606,6 +2169,41 @@
           }
         },
         "required" : [ "complete", "hasActiveOffering", "profileComplete" ]
+      },
+      "PageResponseBooking" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "description" : "This page's items",
+            "items" : {
+              "$ref" : "#/components/schemas/Booking"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Page number, from 0",
+            "example" : 0
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Page size asked for",
+            "example" : 12
+          },
+          "totalItems" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Items across every page"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of pages"
+          }
+        },
+        "required" : [ "items", "page", "size", "totalItems", "totalPages" ]
       },
       "PageResponseProviderCard" : {
         "type" : "object",
@@ -2092,6 +2690,92 @@
           }
         },
         "required" : [ "body", "createdAt" ]
+      },
+      "RevisedQuote" : {
+        "type" : "object",
+        "properties" : {
+          "agreedPrice" : {
+            "type" : "number",
+            "description" : "What the booking would cost now",
+            "example" : 800
+          },
+          "bookedMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The length the revised price is for",
+            "example" : 60
+          },
+          "currency" : {
+            "type" : "string",
+            "example" : "INR"
+          },
+          "durationMinutes" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "The fixed length, for FIXED",
+            "example" : 60
+          },
+          "estimate" : {
+            "type" : "boolean",
+            "description" : "True for hourly work, whose final bill depends on the time taken"
+          },
+          "minimumDurationMinutes" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "description" : "The shortest booking, for HOURLY",
+            "example" : 120
+          },
+          "pricingType" : {
+            "type" : "string",
+            "enum" : [ "FIXED", "HOURLY" ]
+          },
+          "unitPrice" : {
+            "type" : "number",
+            "description" : "Fixed price, or hourly rate for HOURLY",
+            "example" : 800
+          }
+        },
+        "required" : [ "agreedPrice", "bookedMinutes", "currency", "estimate", "pricingType", "unitPrice" ]
+      },
+      "SavedAddress" : {
+        "type" : "object",
+        "description" : "A customer's saved service address",
+        "properties" : {
+          "city" : {
+            "type" : "string",
+            "example" : "Kochi"
+          },
+          "line1" : {
+            "type" : "string",
+            "example" : "Flat 4B, Lake View Apartments"
+          },
+          "line2" : {
+            "type" : "string"
+          },
+          "postalCode" : {
+            "type" : "string",
+            "example" : "682001"
+          }
+        }
+      },
+      "ServiceAddress" : {
+        "type" : "object",
+        "description" : "Where the job is",
+        "properties" : {
+          "city" : {
+            "type" : "string"
+          },
+          "line1" : {
+            "type" : "string"
+          },
+          "line2" : {
+            "type" : "string"
+          },
+          "postalCode" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "city", "line1", "postalCode" ]
       },
       "SlotDay" : {
         "type" : "object",

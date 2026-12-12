@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -130,6 +131,44 @@ public class AccountService {
   @Transactional(readOnly = true)
   public Optional<Contact> contact(UUID id) {
     return accounts.findById(id).map(AccountService::contactOf);
+  }
+
+  /** Names, phones and photos by account id, in one query; unknown ids are left out. */
+  @Transactional(readOnly = true)
+  public Map<UUID, Contact> contacts(Collection<UUID> ids) {
+    return accounts.findAllById(new HashSet<>(ids)).stream()
+        .collect(Collectors.toMap(Account::id, AccountService::contactOf));
+  }
+
+  /** The customer's saved service address; empty when none is saved or they aren't a customer. */
+  @Transactional(readOnly = true)
+  public Optional<CustomerAddress> savedAddress(UUID customerId) {
+    return customerProfiles.findById(customerId).flatMap(CustomerProfile::address);
+  }
+
+  /**
+   * Locks the customer's profile row until the caller's transaction ends, so one customer's booking
+   * requests run one after the other and limits on their open requests hold. Callers that also lock
+   * a pro must take this lock first.
+   *
+   * @return false when the account has no customer profile
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public boolean lockCustomerForBooking(UUID customerId) {
+    return customerProfiles.findByIdForUpdate(customerId).isPresent();
+  }
+
+  /**
+   * Replaces the customer's saved service address. Bookings already made keep their own copy.
+   *
+   * @throws IllegalArgumentException when the account has no customer profile
+   */
+  @Transactional
+  public void saveAddress(UUID customerId, CustomerAddress address) {
+    customerProfiles
+        .findById(customerId)
+        .orElseThrow(() -> new IllegalArgumentException("No customer " + customerId))
+        .saveAddress(address);
   }
 
   /**
