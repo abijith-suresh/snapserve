@@ -527,6 +527,29 @@ export interface components {
              */
             timeZone: string;
         };
+        /** @description A problem+json 409 from a booking request */
+        BookingConflictProblem: {
+            detail: string;
+            /** @description Per-field messages, keyed by request field name */
+            fieldErrors?: {
+                [key: string]: string;
+            };
+            /** @example /api/v1/bookings */
+            instance: string;
+            /** @description Correlates the response with server logs */
+            requestId?: string;
+            /** @description Set when the service's terms or price differ from what the request expected: the service as it is now, priced for the requested length where it still fits */
+            revisedQuote?: components["schemas"]["RevisedQuote"];
+            /**
+             * Format: int32
+             * @example 409
+             */
+            status: number;
+            /** @example Conflict */
+            title: string;
+            /** @example about:blank */
+            type?: string;
+        };
         BookingCustomer: {
             displayName: string;
             /** Format: uuid */
@@ -582,7 +605,7 @@ export interface components {
             /** @example Karnataka */
             state?: string;
         };
-        /** @description A booking request. The start must be one of the pro's free slots for this length (GET /api/v1/providers/{providerId}/slots). */
+        /** @description A booking request. The start must be one of the pro's free slots for this length (GET /api/v1/providers/{providerId}/slots). The server prices the booking; the client sends the terms and price it showed, and gets a 409 with a revisedQuote when the pro changed the service since. */
         CreateBookingRequest: {
             /** @example Flat 4B, Lake View Apartments */
             addressLine1: string;
@@ -599,6 +622,13 @@ export interface components {
              * @example 120
              */
             durationMinutes?: number;
+            /**
+             * @description The price the customer's page showed for this booking
+             * @example 499
+             */
+            expectedPrice: number;
+            /** @description The service's terms as the customer's page showed them */
+            expectedTerms: components["schemas"]["ExpectedTerms"];
             /** @description Anything the pro should know */
             note?: string;
             /**
@@ -653,6 +683,27 @@ export interface components {
              * @example Fix a leaking tap
              */
             title: string;
+        };
+        ExpectedTerms: {
+            /**
+             * Format: int32
+             * @description Set for FIXED
+             * @example 60
+             */
+            durationMinutes?: number;
+            /**
+             * Format: int32
+             * @description Set for HOURLY
+             * @example 120
+             */
+            minimumDurationMinutes?: number;
+            /**
+             * @description Fixed price, or hourly rate for HOURLY
+             * @example 499
+             */
+            price: number;
+            /** @enum {string} */
+            pricingType: "FIXED" | "HOURLY";
         };
         /** @description Log in with email and password */
         LoginRequest: {
@@ -1011,6 +1062,42 @@ export interface components {
             body: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        RevisedQuote: {
+            /**
+             * @description What the booking would cost now
+             * @example 800
+             */
+            agreedPrice: number;
+            /**
+             * Format: int32
+             * @description The length the revised price is for
+             * @example 60
+             */
+            bookedMinutes: number;
+            /** @example INR */
+            currency: string;
+            /**
+             * Format: int32
+             * @description The fixed length, for FIXED
+             * @example 60
+             */
+            durationMinutes?: number | null;
+            /** @description True for hourly work, whose final bill depends on the time taken */
+            estimate: boolean;
+            /**
+             * Format: int32
+             * @description The shortest booking, for HOURLY
+             * @example 120
+             */
+            minimumDurationMinutes?: number | null;
+            /** @enum {string} */
+            pricingType: "FIXED" | "HOURLY";
+            /**
+             * @description Fixed price, or hourly rate for HOURLY
+             * @example 800
+             */
+            unitPrice: number;
         };
         /** @description A customer's saved service address */
         SavedAddress: {
@@ -1419,13 +1506,13 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ApiProblem"];
                 };
             };
-            /** @description The time is no longer free (fieldErrors.start), the service is paused (fieldErrors.offeringId), the pro takes no bookings, or the customer already has too many requests waiting for an answer */
+            /** @description The time is no longer free (fieldErrors.start), the service is paused (fieldErrors.offeringId), the pro changed the service's terms (revisedQuote), the pro takes no bookings, or the customer already has too many requests waiting for an answer */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ApiProblem"];
+                    "application/problem+json": components["schemas"]["BookingConflictProblem"];
                 };
             };
             /** @description The pro is busy with other bookings right now; try again in a moment */

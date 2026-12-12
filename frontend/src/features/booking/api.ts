@@ -8,6 +8,13 @@ export type Booking = components['schemas']['Booking']
 export type BookingStatus = Booking['status']
 export type CreateBookingRequest = components['schemas']['CreateBookingRequest']
 export type SavedAddress = components['schemas']['SavedAddress']
+export type RevisedQuote = components['schemas']['RevisedQuote']
+
+/** The revised quote a 409 carries when the pro changed the service; null for other answers. */
+export function revisedQuoteOf(error: unknown): RevisedQuote | null {
+  if (typeof error !== 'object' || error === null || !('revisedQuote' in error)) return null
+  return (error as { revisedQuote?: RevisedQuote | null }).revisedQuote ?? null
+}
 
 export const BOOKINGS_PAGE_SIZE = 10
 
