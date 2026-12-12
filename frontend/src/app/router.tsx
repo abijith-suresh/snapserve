@@ -6,13 +6,14 @@ import { AccountPage } from '@/features/account/account-page'
 import { GuestOnly, RequireRole } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/login-page'
 import { SignupPage } from '@/features/auth/signup-page'
+import { ProPage } from '@/features/discovery/pro-page'
+import { SearchPage } from '@/features/discovery/search-page'
 import { HoursPage } from '@/features/pro/hours-page'
 import { OfferingEditorPage } from '@/features/pro/offering-editor-page'
 import { OnboardingPage } from '@/features/pro/onboarding-page'
 import { ProfilePage } from '@/features/pro/profile-page'
 import { RequireOnboarded } from '@/features/pro/require-onboarded'
 import { ServicesPage } from '@/features/pro/services-page'
-import { BrowsePage } from '@/pages/browse-page'
 import { ComingSoonPage } from '@/pages/coming-soon-page'
 import { AdminOverviewPage } from '@/pages/homes/admin-overview-page'
 import { CustomerBookingsPage } from '@/pages/homes/customer-bookings-page'
@@ -41,7 +42,8 @@ export const routes: RouteObject[] = [
     hydrateFallbackElement: <PageLoading />,
     children: [
       { index: true, element: <LandingPage /> },
-      { path: 'pros', element: <BrowsePage /> },
+      { path: 'pros', element: <SearchPage /> },
+      { path: 'pros/:proId', element: <ProPage /> },
       {
         element: <GuestOnly />,
         children: [

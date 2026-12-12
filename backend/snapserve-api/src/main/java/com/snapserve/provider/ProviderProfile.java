@@ -45,6 +45,10 @@ class ProviderProfile implements Persistable<UUID> {
   @Column(name = "onboarding_completed_at")
   private Instant onboardingCompletedAt;
 
+  /** Granted by an admin; read-only here. */
+  @Column(name = "verified_at", insertable = false, updatable = false)
+  private Instant verifiedAt;
+
   @ElementCollection
   @CollectionTable(name = "provider_cities", joinColumns = @JoinColumn(name = "provider_id"))
   @Column(name = "city_id", nullable = false)
@@ -88,6 +92,14 @@ class ProviderProfile implements Persistable<UUID> {
 
   Set<UUID> cityIds() {
     return Set.copyOf(cityIds);
+  }
+
+  boolean isVerified() {
+    return verifiedAt != null;
+  }
+
+  Instant createdAt() {
+    return createdAt;
   }
 
   boolean isOnboardingComplete() {
