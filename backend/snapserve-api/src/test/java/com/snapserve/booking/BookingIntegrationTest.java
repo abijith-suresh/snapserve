@@ -22,13 +22,17 @@ import com.snapserve.support.PostgresTestConfig;
 import com.snapserve.support.TestAccounts;
 import com.snapserve.support.TestAccounts.SignedIn;
 import com.snapserve.support.TestMarketplace;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -74,12 +78,17 @@ class BookingIntegrationTest {
   UUID clean;
   ZonedDateTime day;
 
+  /** The terms each service showed when the customer's page loaded; requests send them back. */
+  final Map<UUID, Seen> seen = new HashMap<>();
+
   @BeforeEach
   void setUp() throws Exception {
     market = new TestMarketplace(mockMvc, jdbc);
     pro = market.pro("Ravi Kumar", "Licensed plumber", KOCHI, BENGALURU);
     tap = market.fixed(pro, PLUMBING, "Fix a leaking tap", 499, 60);
     clean = market.hourly(pro, CLEANING, "Deep clean a kitchen", 350, 120);
+    seen.put(tap, Seen.fixed(499, 60));
+    seen.put(clean, Seen.hourly(350, 120));
     market.hours(pro, everyDay("09:00", "18:00"));
     // A day well inside the bookable window.
     day = ZonedDateTime.now(ZONE).plusDays(5).truncatedTo(ChronoUnit.DAYS);
@@ -153,6 +162,172 @@ class BookingIntegrationTest {
         .andExpect(jsonPath("$.line1").value("Flat 4B, Lake View Apartments"))
         .andExpect(jsonPath("$.city").value("Kochi"))
         .andExpect(jsonPath("$.postalCode").value("682001"));
+  }
+
+  @Test
+  void aFixedPriceRaisedAfterThePageLoadedIsNotBookedSilently() throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    // The customer's page shows ₹499; the pro then raises the price.
+    edit(tap, "{\"price\": 800}");
+
+    assertProblem(
+            book(
+                customer,
+                body(tap, at(10, 0), null)
+                    .replace("\"saveAddress\": false", "\"saveAddress\": true")),
+            409)
+        .andExpect(jsonPath("$.detail").value(BookingService.TERMS_CHANGED))
+        .andExpect(jsonPath("$.revisedQuote.pricingType").value("FIXED"))
+        .andExpect(jsonPath("$.revisedQuote.unitPrice").value(800.0))
+        .andExpect(jsonPath("$.revisedQuote.durationMinutes").value(60))
+        .andExpect(jsonPath("$.revisedQuote.bookedMinutes").value(60))
+        .andExpect(jsonPath("$.revisedQuote.agreedPrice").value(800.0))
+        .andExpect(jsonPath("$.revisedQuote.estimate").value(false));
+    assertNothingHappened(customer);
+
+    // Agreeing to the new price books it.
+    seen.put(tap, Seen.fixed(800, 60));
+    book(customer, body(tap, at(10, 0), null))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.price.amount").value(800.0));
+  }
+
+  @Test
+  void aFixedLengthChangedAfterThePageLoadedIsRevisedAndTheSlotRecheckedOnAgreeing()
+      throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    edit(tap, "{\"durationMinutes\": 90}");
+
+    // 17:00 fitted an hour before six; the revision is what the customer is asked about first.
+    assertProblem(book(customer, body(tap, at(17, 0), null)), 409)
+        .andExpect(jsonPath("$.detail").value(BookingService.TERMS_CHANGED))
+        .andExpect(jsonPath("$.revisedQuote.durationMinutes").value(90))
+        .andExpect(jsonPath("$.revisedQuote.bookedMinutes").value(90))
+        .andExpect(jsonPath("$.revisedQuote.agreedPrice").value(499.0))
+        .andExpect(jsonPath("$.fieldErrors").doesNotExist());
+    assertNothingHappened(customer);
+
+    // Having agreed, 90 minutes from 17:00 runs past six: the usual slot answer.
+    seen.put(tap, Seen.fixed(499, 90));
+    assertProblem(book(customer, body(tap, at(17, 0), null)), 409)
+        .andExpect(jsonPath("$.fieldErrors.start").value(BookingService.NOT_OFFERED));
+    book(customer, body(tap, at(10, 0), null))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.durationMinutes").value(90))
+        .andExpect(jsonPath("$.scheduledEnd").value(at(11, 30).toString()));
+  }
+
+  @Test
+  void anHourlyRateChangedAfterThePageLoadedIsRevisedForTheChosenLength() throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    edit(clean, "{\"price\": 400}");
+
+    assertProblem(book(customer, body(clean, at(9, 0), 180)), 409)
+        .andExpect(jsonPath("$.revisedQuote.pricingType").value("HOURLY"))
+        .andExpect(jsonPath("$.revisedQuote.unitPrice").value(400.0))
+        .andExpect(jsonPath("$.revisedQuote.minimumDurationMinutes").value(120))
+        .andExpect(jsonPath("$.revisedQuote.durationMinutes").value(nullValue()))
+        .andExpect(jsonPath("$.revisedQuote.bookedMinutes").value(180))
+        .andExpect(jsonPath("$.revisedQuote.agreedPrice").value(1200.0))
+        .andExpect(jsonPath("$.revisedQuote.estimate").value(true));
+    assertNothingHappened(customer);
+
+    seen.put(clean, Seen.hourly(400, 120));
+    book(customer, body(clean, at(9, 0), 180))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.price.amount").value(1200.0));
+  }
+
+  @Test
+  void anHourlyMinimumRaisedPastTheChosenLengthIsRevisedToTheNewMinimum() throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    edit(clean, "{\"minimumDurationMinutes\": 240}");
+
+    assertProblem(book(customer, body(clean, at(9, 0), 180)), 409)
+        .andExpect(jsonPath("$.revisedQuote.minimumDurationMinutes").value(240))
+        .andExpect(jsonPath("$.revisedQuote.bookedMinutes").value(240))
+        .andExpect(jsonPath("$.revisedQuote.agreedPrice").value(1400.0));
+    // A length that still fits keeps its length; only the terms are new.
+    assertProblem(book(customer, body(clean, at(9, 0), 300)), 409)
+        .andExpect(jsonPath("$.revisedQuote.bookedMinutes").value(300))
+        .andExpect(jsonPath("$.revisedQuote.agreedPrice").value(1750.0));
+    assertNothingHappened(customer);
+
+    seen.put(clean, Seen.hourly(350, 240));
+    book(customer, body(clean, at(9, 0), 240))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.durationMinutes").value(240))
+        .andExpect(jsonPath("$.price.amount").value(1400.0));
+  }
+
+  @Test
+  void editsThatLeaveTheTermsAloneDontGetInTheWay() throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    edit(tap, "{\"title\": \"Fix any leaking tap\", \"description\": \"Parts extra\"}");
+
+    book(customer, body(tap, at(10, 0), null))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.service.title").value("Fix any leaking tap"))
+        .andExpect(jsonPath("$.price.amount").value(499.0));
+    // A price that doesn't add up to the terms is answered with the right one.
+    assertProblem(
+            book(
+                customer,
+                body(tap, at(12, 0), null)
+                    .replace("\"expectedPrice\": 499", "\"expectedPrice\": 450")),
+            409)
+        .andExpect(jsonPath("$.revisedQuote.agreedPrice").value(499.0));
+  }
+
+  @Test
+  void anEditThatCommitsWhileTheRequestWaitsForTheProIsCaught() throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    var body = body(tap, at(10, 0), null);
+    try (var pool = Executors.newFixedThreadPool(2);
+        var holder = dataSource.getConnection()) {
+      holder.setAutoCommit(false);
+      lockPro(holder);
+      // The edit queues for the pro first, then the booking behind it.
+      var edited = pool.submit(() -> editStatus(tap, "{\"price\": 800}"));
+      awaitWaiting(1);
+      var booked =
+          pool.submit(() -> book(customer, body).andReturn().getResponse().getContentAsString());
+      awaitWaiting(2);
+      holder.rollback();
+
+      assertThat(edited.get(30, TimeUnit.SECONDS)).isEqualTo(200);
+      var answer = booked.get(30, TimeUnit.SECONDS);
+      assertThat(JsonPath.<Integer>read(answer, "$.status")).isEqualTo(409);
+      assertThat(JsonPath.<Double>read(answer, "$.revisedQuote.agreedPrice")).isEqualTo(800.0);
+    }
+    assertNothingHappened(customer);
+  }
+
+  @Test
+  void anEditDuringABookingWaitsForItSoTheBookingKeepsTheTermsTheCustomerSaw() throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    var body = body(tap, at(10, 0), null);
+    try (var pool = Executors.newFixedThreadPool(2);
+        var gate = dataSource.getConnection()) {
+      gate.setAutoCommit(false);
+      try (var lock = gate.createStatement()) {
+        // The booking takes the pro's lock, checks the terms, then waits here to insert.
+        lock.execute("LOCK TABLE bookings IN SHARE MODE");
+      }
+      var booked =
+          pool.submit(() -> book(customer, body).andReturn().getResponse().getContentAsString());
+      awaitWaiting(1);
+      var edited = pool.submit(() -> editStatus(tap, "{\"price\": 800}"));
+      awaitWaiting(2);
+      assertThat(priceOf(tap)).isEqualByComparingTo("499");
+      gate.rollback();
+
+      var answer = booked.get(30, TimeUnit.SECONDS);
+      assertThat(JsonPath.<String>read(answer, "$.status")).isEqualTo("REQUESTED");
+      assertThat(JsonPath.<Double>read(answer, "$.price.amount")).isEqualTo(499.0);
+      assertThat(edited.get(30, TimeUnit.SECONDS)).isEqualTo(200);
+    }
+    assertThat(priceOf(tap)).isEqualByComparingTo("800");
   }
 
   @Test
@@ -448,12 +623,7 @@ class BookingIntegrationTest {
     var customer = TestAccounts.customer(mockMvc);
     try (var holder = dataSource.getConnection()) {
       holder.setAutoCommit(false);
-      try (var lock =
-          holder.prepareStatement(
-              "SELECT 1 FROM provider_profiles WHERE account_id = ? FOR UPDATE")) {
-        lock.setObject(1, pro.id());
-        lock.executeQuery().close();
-      }
+      lockPro(holder);
       var started = System.nanoTime();
       assertProblem(book(customer, body(tap, at(10, 0), null)), 503)
           .andExpect(jsonPath("$.detail").value(BookingService.BUSY));
@@ -547,14 +717,88 @@ class BookingIntegrationTest {
             .content(body));
   }
 
+  /** A request for the service as {@link #seen} says the customer saw it. */
   private String body(UUID offeringId, Instant start, Integer minutes) {
+    var terms = seen.getOrDefault(offeringId, Seen.fixed(499, 60));
     return """
     {"providerId": "%s", "offeringId": "%s", "start": "%s", "durationMinutes": %s,
      "addressLine1": "Flat 4B, Lake View Apartments", "addressLine2": "Near the metro",
      "citySlug": "kochi", "postalCode": "682001", "note": "The tap is under the kitchen sink",
-     "saveAddress": false}
+     "saveAddress": false, %s}
     """
-        .formatted(pro.id(), offeringId, start, minutes == null ? "null" : minutes);
+        .formatted(
+            pro.id(), offeringId, start, minutes == null ? "null" : minutes, terms.json(minutes));
+  }
+
+  /** A service's terms as a customer's page showed them. */
+  record Seen(String pricingType, int price, Integer duration, Integer minimum) {
+    static Seen fixed(int price, int minutes) {
+      return new Seen("FIXED", price, minutes, null);
+    }
+
+    static Seen hourly(int rate, int minimum) {
+      return new Seen("HOURLY", rate, null, minimum);
+    }
+
+    /** The expected terms and the price the page showed for the chosen length. */
+    String json(Integer chosen) {
+      var agreed =
+          duration != null
+              ? BigDecimal.valueOf(price)
+              : BigDecimal.valueOf((long) price * (chosen == null ? minimum : chosen))
+                  .divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
+      return """
+      "expectedTerms": {"pricingType": "%s", "price": %d, "durationMinutes": %s,
+        "minimumDurationMinutes": %s},
+      "expectedPrice": %s\
+      """
+          .formatted(pricingType, price, duration, minimum, agreed.toPlainString());
+    }
+  }
+
+  private int editStatus(UUID offeringId, String changes) throws Exception {
+    return mockMvc
+        .perform(
+            patch("/api/v1/providers/me/offerings/" + offeringId)
+                .header(HttpHeaders.AUTHORIZATION, pro.bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(changes))
+        .andReturn()
+        .getResponse()
+        .getStatus();
+  }
+
+  private void lockPro(java.sql.Connection connection) throws Exception {
+    try (var lock =
+        connection.prepareStatement(
+            "SELECT 1 FROM provider_profiles WHERE account_id = ? FOR UPDATE")) {
+      lock.setObject(1, pro.id());
+      lock.executeQuery().close();
+    }
+  }
+
+  private BigDecimal priceOf(UUID offeringId) {
+    return jdbc.queryForObject(
+        "SELECT price FROM service_offerings WHERE id = ?", BigDecimal.class, offeringId);
+  }
+
+  private void edit(UUID offeringId, String changes) throws Exception {
+    mockMvc
+        .perform(
+            patch("/api/v1/providers/me/offerings/" + offeringId)
+                .header(HttpHeaders.AUTHORIZATION, pro.bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(changes))
+        .andExpect(status().isOk());
+  }
+
+  /** No booking, no event and no saved address: the refused request left no trace. */
+  private void assertNothingHappened(SignedIn customer) throws Exception {
+    assertThat(bookingsOf(pro.id())).isZero();
+    assertThat(events.stream(BookingRequested.class)).isEmpty();
+    mockMvc
+        .perform(get("/api/v1/me/address").header(HttpHeaders.AUTHORIZATION, customer.bearer()))
+        .andExpect(jsonPath("$.line1").value(nullValue()));
   }
 
   private Instant at(int hour, int minute) {

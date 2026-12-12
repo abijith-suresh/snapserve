@@ -37,12 +37,17 @@ public class OfferingService {
   static final String STEPS = "Use 30-minute steps, from 30 minutes to 12 hours";
 
   private final ServiceOfferingRepository offerings;
+  private final ProviderProfileRepository profiles;
   private final CatalogService catalog;
   private final ProviderSetupService setup;
 
   OfferingService(
-      ServiceOfferingRepository offerings, CatalogService catalog, ProviderSetupService setup) {
+      ServiceOfferingRepository offerings,
+      ProviderProfileRepository profiles,
+      CatalogService catalog,
+      ProviderSetupService setup) {
     this.offerings = offerings;
+    this.profiles = profiles;
     this.catalog = catalog;
     this.setup = setup;
   }
@@ -76,6 +81,9 @@ public class OfferingService {
    */
   @Transactional
   public OfferingView update(UUID providerId, UUID offeringId, OfferingChanges input) {
+    // Edits queue behind bookings in progress (see BookingTermsService#lockForBooking): a booking
+    // checks the customer saw the current terms, and they stay current until it commits.
+    profiles.findByIdForUpdate(providerId);
     var offering =
         offerings
             .findById(offeringId)

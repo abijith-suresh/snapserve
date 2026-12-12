@@ -63,6 +63,61 @@ class QuoteTest {
     assertThat(Quote.of(hourly("350", 60), 720).price()).isEqualByComparingTo("4200");
   }
 
+  @Test
+  void unchangedTermsAtTheShownPriceAreAgreed() {
+    var fixed = Quote.agree(fixed("499", 60), null, seen(fixed("499", 60), "499"));
+    assertThat(fixed.revision()).isNull();
+    assertThat(fixed.quote().price()).isEqualByComparingTo("499");
+
+    var hourly = Quote.agree(hourly("350", 120), 150, seen(hourly("350", 120), "875"));
+    assertThat(hourly.revision()).isNull();
+    assertThat(hourly.quote().durationMinutes()).isEqualTo(150);
+    // Unchanged terms keep the usual length rules.
+    assertRejected(
+        () -> Quote.agree(hourly("350", 120), 90, seen(hourly("350", 120), "525")),
+        "Book at least 2 hours for this service");
+  }
+
+  @Test
+  void changedTermsComeBackAsARevisedQuote() {
+    // Fixed price, fixed length, and pricing type.
+    var price = Quote.agree(fixed("800", 60), null, seen(fixed("500", 60), "500")).revision();
+    assertThat(price.unitPrice()).isEqualByComparingTo("800");
+    assertThat(price.agreedPrice()).isEqualByComparingTo("800");
+    assertThat(price.bookedMinutes()).isEqualTo(60);
+    assertThat(price.estimate()).isFalse();
+    var length = Quote.agree(fixed("500", 90), 60, seen(fixed("500", 60), "500")).revision();
+    assertThat(length.durationMinutes()).isEqualTo(90);
+    assertThat(length.bookedMinutes()).isEqualTo(90);
+    var type = Quote.agree(hourly("500", 60), 60, seen(fixed("500", 60), "500")).revision();
+    assertThat(type.pricingType()).isEqualTo(PricingType.HOURLY);
+    assertThat(type.estimate()).isTrue();
+
+    // Hourly rate: priced for the chosen length.
+    var rate = Quote.agree(hourly("400", 120), 180, seen(hourly("350", 120), "1050")).revision();
+    assertThat(rate.bookedMinutes()).isEqualTo(180);
+    assertThat(rate.agreedPrice()).isEqualByComparingTo("1200");
+
+    // Hourly minimum above the chosen length: priced for the new minimum.
+    var minimum = Quote.agree(hourly("350", 240), 180, seen(hourly("350", 120), "1050")).revision();
+    assertThat(minimum.minimumDurationMinutes()).isEqualTo(240);
+    assertThat(minimum.bookedMinutes()).isEqualTo(240);
+    assertThat(minimum.agreedPrice()).isEqualByComparingTo("1400");
+
+    // Same terms, but a price that doesn't add up: the right price comes back.
+    var wrong = Quote.agree(fixed("499", 60), null, seen(fixed("499", 60), "450")).revision();
+    assertThat(wrong.agreedPrice()).isEqualByComparingTo("499");
+  }
+
+  private static Quote.Seen seen(OfferingTerms terms, String price) {
+    return new Quote.Seen(
+        terms.pricingType(),
+        terms.price(),
+        terms.durationMinutes(),
+        terms.minimumDurationMinutes(),
+        new BigDecimal(price));
+  }
+
   private static void assertRejected(Runnable call, String message) {
     assertThatThrownBy(call::run)
         .isInstanceOfSatisfying(

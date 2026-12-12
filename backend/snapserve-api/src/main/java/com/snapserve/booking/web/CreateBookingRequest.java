@@ -1,19 +1,25 @@
 package com.snapserve.booking.web;
 
 import com.snapserve.booking.BookingService.NewBooking;
+import com.snapserve.booking.Quote;
+import com.snapserve.provider.PricingType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
 @Schema(
     description =
         "A booking request. The start must be one of the pro's free slots for this length (GET"
-            + " /api/v1/providers/{providerId}/slots).")
+            + " /api/v1/providers/{providerId}/slots). The server prices the booking; the client"
+            + " sends the terms and price it showed, and gets a 409 with a revisedQuote when the"
+            + " pro changed the service since.")
 public record CreateBookingRequest(
     @Schema(requiredMode = RequiredMode.REQUIRED) @NotNull(message = "Choose a pro")
         UUID providerId,
@@ -55,7 +61,33 @@ public record CreateBookingRequest(
         @Size(max = 1000, message = "Use at most 1000 characters")
         String note,
     @Schema(description = "Also save this address on the profile for next time")
-        Boolean saveAddress) {
+        Boolean saveAddress,
+    @Schema(
+            requiredMode = RequiredMode.REQUIRED,
+            description = "The service's terms as the customer's page showed them")
+        @NotNull(message = "Show the customer the service's terms first")
+        @Valid
+        ExpectedTerms expectedTerms,
+    @Schema(
+            requiredMode = RequiredMode.REQUIRED,
+            description = "The price the customer's page showed for this booking",
+            example = "499")
+        @NotNull(message = "Show the customer the price first")
+        BigDecimal expectedPrice) {
+
+  /** A service's terms, with the same fields as the pro's public page. */
+  @Schema(name = "ExpectedTerms")
+  public record ExpectedTerms(
+      @Schema(requiredMode = RequiredMode.REQUIRED) @NotNull(message = "Choose a pricing type")
+          PricingType pricingType,
+      @Schema(
+              requiredMode = RequiredMode.REQUIRED,
+              description = "Fixed price, or hourly rate for HOURLY",
+              example = "499")
+          @NotNull(message = "Enter the price")
+          BigDecimal price,
+      @Schema(description = "Set for FIXED", example = "60") Integer durationMinutes,
+      @Schema(description = "Set for HOURLY", example = "120") Integer minimumDurationMinutes) {}
 
   NewBooking toNewBooking() {
     return new NewBooking(
@@ -64,6 +96,12 @@ public record CreateBookingRequest(
         start,
         durationMinutes,
         new NewBooking.Place(addressLine1, addressLine2, citySlug, postalCode),
+        new Quote.Seen(
+            expectedTerms.pricingType(),
+            expectedTerms.price(),
+            expectedTerms.durationMinutes(),
+            expectedTerms.minimumDurationMinutes(),
+            expectedPrice),
         note,
         Boolean.TRUE.equals(saveAddress));
   }

@@ -94,12 +94,13 @@ class BookingController {
       responseCode = "409",
       description =
           "The time is no longer free (fieldErrors.start), the service is paused"
-              + " (fieldErrors.offeringId), the pro takes no bookings, or the customer"
-              + " already has too many requests waiting for an answer",
+              + " (fieldErrors.offeringId), the pro changed the service's terms (revisedQuote),"
+              + " the pro takes no bookings, or the customer already has too many requests"
+              + " waiting for an answer",
       content =
           @Content(
               mediaType = ApiProblem.MEDIA_TYPE,
-              schema = @Schema(implementation = ApiProblem.class)))
+              schema = @Schema(implementation = BookingConflictProblem.class)))
   @ApiResponse(
       responseCode = "503",
       description = "The pro is busy with other bookings right now; try again in a moment",

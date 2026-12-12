@@ -39,6 +39,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     if (!exception.fieldErrors().isEmpty()) {
       problem.setProperty("fieldErrors", new LinkedHashMap<>(exception.fieldErrors()));
     }
+    exception.properties().forEach(problem::setProperty);
     var headers = new HttpHeaders();
     if (exception instanceof TooManyRequestsException throttled) {
       headers.set(HttpHeaders.RETRY_AFTER, Long.toString(throttled.retryAfterSeconds()));
