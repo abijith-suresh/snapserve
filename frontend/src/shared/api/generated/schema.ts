@@ -589,10 +589,10 @@ export interface components {
             /** @example Near the metro station */
             addressLine2?: string;
             /**
-             * @description One of the cities the pro works in, by name
-             * @example Kochi
+             * @description One of the cities the pro works in, by slug
+             * @example kochi
              */
-            city: string;
+            citySlug: string;
             /**
              * Format: int32
              * @description How long to book. Required for HOURLY: at least the service's minimum, in 30-minute steps up to 720. Optional for FIXED, and must match its length.
@@ -1419,8 +1419,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ApiProblem"];
                 };
             };
-            /** @description The time is no longer free (fieldErrors.start), the service is paused (fieldErrors.offeringId), or the pro takes no bookings */
+            /** @description The time is no longer free (fieldErrors.start), the service is paused (fieldErrors.offeringId), the pro takes no bookings, or the customer already has too many requests waiting for an answer */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The pro is busy with other bookings right now; try again in a moment */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

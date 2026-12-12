@@ -368,7 +368,17 @@
                 }
               }
             },
-            "description" : "The time is no longer free (fieldErrors.start), the service is paused (fieldErrors.offeringId), or the pro takes no bookings"
+            "description" : "The time is no longer free (fieldErrors.start), the service is paused (fieldErrors.offeringId), the pro takes no bookings, or the customer already has too many requests waiting for an answer"
+          },
+          "503" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The pro is busy with other bookings right now; try again in a moment"
           }
         },
         "security" : [ {
@@ -1893,10 +1903,10 @@
             "maxLength" : 200,
             "minLength" : 0
           },
-          "city" : {
+          "citySlug" : {
             "type" : "string",
-            "description" : "One of the cities the pro works in, by name",
-            "example" : "Kochi",
+            "description" : "One of the cities the pro works in, by slug",
+            "example" : "kochi",
             "maxLength" : 80,
             "minLength" : 0
           },
@@ -1939,7 +1949,7 @@
             "description" : "A free slot's start, in UTC"
           }
         },
-        "required" : [ "addressLine1", "city", "offeringId", "postalCode", "providerId", "start" ]
+        "required" : [ "addressLine1", "citySlug", "offeringId", "postalCode", "providerId", "start" ]
       },
       "CreateOfferingRequest" : {
         "type" : "object",

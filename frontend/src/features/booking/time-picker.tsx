@@ -192,7 +192,11 @@ export function TimePicker({
               })}
             </div>
             {error ? (
-              <p id={`${ids}-error`} className="mt-2 font-medium text-destructive text-sm">
+              <p
+                id={`${ids}-error`}
+                role="alert"
+                className="mt-2 font-medium text-destructive text-sm"
+              >
                 {error}
               </p>
             ) : null}

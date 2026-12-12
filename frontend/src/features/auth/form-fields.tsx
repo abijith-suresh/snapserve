@@ -103,6 +103,11 @@ interface SelectFieldProps extends Omit<ComponentProps<'select'>, 'id'> {
   label: string
   hint?: ReactNode
   error?: string
+  /**
+   * Announce the error as soon as it appears. For errors that arrive without a form submit moving
+   * focus to the field, such as a server answer about this choice.
+   */
+  announceError?: boolean
 }
 
 /**
@@ -114,6 +119,7 @@ export function SelectField({
   label,
   hint,
   error,
+  announceError = false,
   className,
   children,
   ...props
@@ -144,7 +150,11 @@ export function SelectField({
           className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
         />
       </div>
-      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
+      {error ? (
+        <FieldError id={errorId} role={announceError ? 'alert' : undefined}>
+          {error}
+        </FieldError>
+      ) : null}
       {hint ? (
         <p id={hintId} className="text-muted-foreground text-sm">
           {hint}
@@ -154,9 +164,21 @@ export function SelectField({
   )
 }
 
-export function FieldError({ id, children }: { id?: string; children: ReactNode }) {
+export function FieldError({
+  id,
+  role,
+  children,
+}: {
+  id?: string
+  role?: 'alert'
+  children: ReactNode
+}) {
   return (
-    <p id={id} className="flex items-start gap-1.5 font-medium text-destructive text-sm">
+    <p
+      id={id}
+      role={role}
+      className="flex items-start gap-1.5 font-medium text-destructive text-sm"
+    >
       <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <span>{children}</span>
     </p>

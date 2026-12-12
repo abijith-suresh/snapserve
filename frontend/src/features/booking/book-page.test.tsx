@@ -77,7 +77,7 @@ function booking(body: CreateBookingRequest): Booking {
     address: {
       line1: body.addressLine1,
       line2: body.addressLine2,
-      city: body.city,
+      city: body.citySlug === 'kochi' ? 'Kochi' : body.citySlug,
       postalCode: body.postalCode,
     },
     note: body.note,
@@ -152,7 +152,8 @@ describe('booking a pro', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
     )
-    expect(screen.getByLabelText('City')).toHaveValue('Kochi')
+    expect(screen.getByLabelText('City')).toHaveDisplayValue('Kochi')
+    expect(screen.getByRole('checkbox', { name: /saved address/ })).toBeChecked()
     await user.type(screen.getByLabelText('Note for Ravi'), 'Under the kitchen sink')
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
@@ -162,7 +163,7 @@ describe('booking a pro', () => {
       offeringId: TAP,
       start: NINE_THIRTY,
       addressLine1: '12 Marine Drive',
-      city: 'Kochi',
+      citySlug: 'kochi',
       postalCode: '682001',
       note: 'Under the kitchen sink',
       saveAddress: true,
@@ -170,6 +171,115 @@ describe('booking a pro', () => {
     expect(sent?.durationMinutes).toBeUndefined()
     expect(await screen.findByText('Request sent to Ravi')).toBeInTheDocument()
     expect(screen.getByText('Requested')).toBeInTheDocument()
+    // The banner is for this visit: a reload or Back won't announce the request again.
+    await waitFor(() => expect(router.state.location.state).toBeNull())
+    expect(screen.getByText('Request sent to Ravi')).toBeInTheDocument()
+  })
+
+  it('reports every missing step at once and focuses the first', async () => {
+    customer()
+    stubPro()
+    server.use(http.get('*/api/v1/me/address', () => HttpResponse.json({})))
+    const { user } = renderApp(BOOK)
+
+    await screen.findByRole('radio', { name: /Fix a leaking tap/ })
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    const services = await screen.findByRole('group', { name: 'Service' })
+    expect(within(services).getByRole('alert')).toHaveTextContent('Choose a service')
+    expect(screen.getByText('Enter the house or flat and street')).toBeInTheDocument()
+    expect(screen.getByText('Enter a 6-digit PIN code')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /What do you need/ })).toHaveFocus()
+
+    // With the service and time chosen, focus goes to the first address problem.
+    await user.click(screen.getByRole('radio', { name: /Fix a leaking tap/ }))
+    await user.click(await screen.findByRole('radio', { name: '9:00 am' }))
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(screen.getByLabelText('House or flat, and street')).toHaveFocus())
+    expect(within(services).queryByRole('alert')).toBeNull()
+  })
+
+  it('doesn’t replace the saved address with a different one unless asked', async () => {
+    customer()
+    stubPro()
+    let sent: CreateBookingRequest | undefined
+    server.use(
+      http.post('*/api/v1/bookings', async ({ request }) => {
+        sent = (await request.json()) as CreateBookingRequest
+        return HttpResponse.json(booking(sent), { status: 201 })
+      })
+    )
+    const { user, router } = renderApp(
+      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    )
+
+    const line1 = await screen.findByLabelText('House or flat, and street')
+    await waitFor(() => expect(line1).toHaveValue('12 Marine Drive'))
+    const save = screen.getByRole('checkbox', { name: /saved address/ })
+    expect(save).toBeChecked()
+    await user.clear(line1)
+    await user.type(line1, '4 Beach Road')
+    expect(save).not.toBeChecked()
+    // Going back to the saved address ticks it again; a choice the person makes stands.
+    await user.clear(line1)
+    await user.type(line1, '12 Marine Drive')
+    expect(save).toBeChecked()
+    await user.clear(line1)
+    await user.type(line1, '4 Beach Road')
+    await user.click(save)
+    expect(save).toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
+    expect(sent).toMatchObject({ addressLine1: '4 Beach Road', saveAddress: true })
+  })
+
+  it('explains when the customer has too many requests waiting', async () => {
+    customer()
+    stubPro()
+    const detail =
+      'You already have 2 requests waiting for this pro. Wait for an answer before asking for another time.'
+    server.use(http.post('*/api/v1/bookings', () => problem(409, detail)))
+    const { user } = renderApp(
+      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    )
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
+    )
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    const alert = await screen.findByText(/already have 2 requests waiting/)
+    expect(alert.closest('[role="alert"]')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See my bookings' })).toHaveAttribute(
+      'href',
+      '/bookings'
+    )
+    expect(screen.getByRole('radio', { name: '9:00 am' })).toBeChecked()
+  })
+
+  it('announces a length the API refuses', async () => {
+    customer()
+    stubPro()
+    server.use(
+      http.post('*/api/v1/bookings', () =>
+        problem(400, 'Request validation failed', {
+          durationMinutes: 'Book at least 2 hours for this service',
+        })
+      )
+    )
+    const { user } = renderApp(
+      `${BOOK}?service=${CLEAN}&duration=120&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    )
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
+    )
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Book at least 2 hours for this service'
+    )
   })
 
   it('asks for another time, with fresh slots, when the chosen one was just taken', async () => {
@@ -215,6 +325,7 @@ describe('booking a pro', () => {
 
     expect(await screen.findByText('Enter the house or flat and street')).toBeInTheDocument()
     expect(screen.getByText('Enter a 6-digit PIN code')).toBeInTheDocument()
+    expect(screen.getByLabelText('House or flat, and street')).toHaveFocus()
   })
 
   it('tells pros that booking is for customers', async () => {
@@ -236,7 +347,7 @@ describe('my bookings', () => {
       offeringId: TAP,
       start: NINE,
       addressLine1: '12 Marine Drive',
-      city: 'Kochi',
+      citySlug: 'kochi',
       postalCode: '682001',
     })
     server.use(http.get('*/api/v1/bookings', () => HttpResponse.json(page([request]))))
