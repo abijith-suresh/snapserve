@@ -168,10 +168,10 @@ export function SearchPage() {
  */
 export function leadFor(total: number, state: SearchState): string {
   if (total === 0) return 'Nobody matches yet. Loosen a filter or try other words.'
-  const count = `${total.toLocaleString('en-IN')} ${total === 1 ? 'pro' : 'pros'}`
-  const words = state.q ? ` matching “${state.q}”` : ''
   const order = ORDER_PHRASES[state.sort]
-  return `${count}${words}, ${order}.`
+  // The count already sits above the results, so this line only says what and in what order.
+  if (state.q) return `Matching “${state.q}”, ${order}.`
+  return `${order.charAt(0).toUpperCase()}${order.slice(1)}.`
 }
 
 const ORDER_PHRASES: Record<Sort, string> = {
@@ -308,9 +308,11 @@ function CategoryChips({
   return (
     <nav
       aria-label="Filter by service"
-      className="-mx-5 mt-6 overflow-x-auto px-5 [mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] sm:-mx-8 sm:px-8"
+      // One scrolling row on smaller screens (thin scrollbar for mouse users); wraps from lg up,
+      // where the fade would only hide chips that are already visible.
+      className="-mx-5 mt-6 overflow-x-auto px-5 [mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] pointer-fine:[scrollbar-width:thin] sm:-mx-8 sm:px-8 lg:mx-0 lg:overflow-visible lg:px-0 lg:[mask-image:none]"
     >
-      <ul className="flex w-max gap-2 pb-1">
+      <ul className="flex w-max gap-2 pb-1 lg:w-auto lg:flex-wrap">
         <li>
           <Chip to={searchHref(state, { category: null })} active={state.category === null}>
             All services

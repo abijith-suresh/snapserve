@@ -2152,8 +2152,8 @@
             "enum" : [ "FIXED", "HOURLY" ]
           },
           "rate" : {
-            "type" : "number",
-            "description" : "The hourly rate; set for HOURLY",
+            "type" : [ "number", "null" ],
+            "description" : "The hourly rate; set for HOURLY, null for FIXED",
             "example" : 450
           }
         },

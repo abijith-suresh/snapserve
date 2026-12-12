@@ -28,7 +28,7 @@ describe('pro search', () => {
     const link = await screen.findByRole('link', { name: 'Ravi Kumar' })
     expect(link).toHaveAttribute('href', '/pros/7f1c0c3e-2f5e-4a8c-9a59-2a8a6f1d0002')
     expect(screen.getByText('14 pros')).toBeInTheDocument()
-    expect(screen.getByText('14 pros matching “tap”, highest rated first.')).toBeInTheDocument()
+    expect(screen.getByText('Matching “tap”, highest rated first.')).toBeInTheDocument()
 
     const card = link.closest('article') as HTMLElement
     expect(within(card).getByText('Verified')).toBeInTheDocument()

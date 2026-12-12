@@ -193,7 +193,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                   <div
                     role="tablist"
                     aria-label="Days"
-                    className="-mr-5 flex snap-x scroll-px-0 gap-2 overflow-x-auto pr-10 pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] sm:-mr-6"
+                    className="-mr-5 flex snap-x scroll-px-0 gap-2 overflow-x-auto pr-10 pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] pointer-fine:[scrollbar-width:thin] sm:-mr-6"
                   >
                     {days.map((item, index) => {
                       const label = dayLabel(item.date, pro.timeZone)
