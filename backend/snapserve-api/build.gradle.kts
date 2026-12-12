@@ -36,6 +36,16 @@ val openApiSnapshot = rootProject.layout.projectDirectory.file("frontend/src/sha
 tasks.test {
     systemProperty("snapserve.openapi.output", openApiSnapshot.asFile.absolutePath)
     outputs.file(openApiSnapshot)
+    // One test JVM with a fixed heap: integration tests share one Postgres container per JVM
+    // (PostgresTestConfig) and at most four cached Spring contexts (src/test/resources/spring.properties).
+    maxHeapSize = "512m"
+    maxParallelForks = 1
+}
+
+tasks.bootRun {
+    // A fixed default instead of a quarter of the machine's RAM. Two worst-case photo decodes at
+    // once (a 16 MP WebP holds ~300 MB while it decodes) need about 800 MB.
+    jvmArgs("-Xmx1g")
 }
 
 tasks.jar {
