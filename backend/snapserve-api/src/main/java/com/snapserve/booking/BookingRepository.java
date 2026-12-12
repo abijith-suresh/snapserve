@@ -17,4 +17,9 @@ interface BookingRepository extends JpaRepository<Booking, UUID> {
           "select count(b) from Booking b"
               + " where b.customerId = :accountId or b.providerId = :accountId")
   Page<Booking> findForParty(@Param("accountId") UUID accountId, Pageable pageable);
+
+  long countByCustomerIdAndStatus(UUID customerId, BookingStatus status);
+
+  long countByCustomerIdAndProviderIdAndStatus(
+      UUID customerId, UUID providerId, BookingStatus status);
 }
