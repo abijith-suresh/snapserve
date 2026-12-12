@@ -20,8 +20,16 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
-/** The first admin comes from app.admin.* (set in application-test.yml) at startup. */
+/**
+ * The first admin comes from app.admin.* (set in application-test.yml) at startup.
+ *
+ * <p>All integration tests share one database, and the first context to start creates the
+ * configured admin, while other tests add admins of their own. So these tests check the configured
+ * admin by email, count only what a bootstrap run changes, and prove creation itself on a database
+ * with no admin left (inside a transaction that is rolled back).
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -38,8 +46,8 @@ class AdminBootstrapIntegrationTest {
   @Autowired MockMvc mockMvc;
 
   @Test
-  void firstAdminExistsAfterStartupAndCanLogIn() throws Exception {
-    assertThat(adminCount()).isOne();
+  void configuredAdminExistsAfterStartupAndCanLogIn() throws Exception {
+    assertThat(adminsWithEmail(ADMIN_EMAIL)).isOne();
     mockMvc
         .perform(
             post("/api/v1/auth/login")
@@ -52,6 +60,21 @@ class AdminBootstrapIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.account.role").value("ADMIN"))
         .andExpect(jsonPath("$.account.displayName").value("Test Admin"));
+  }
+
+  @Test
+  @Transactional
+  void createsAFreshAdminWhenNoAdminExists(CapturedOutput output) throws Exception {
+    // Rolled back with the test, so the other tests keep their admins.
+    jdbc.update("UPDATE accounts SET role = 'CUSTOMER' WHERE role = 'ADMIN'");
+    var fresh = new AdminProperties("fresh-admin@snapserve.test", "fresh-admin-password", "Fresh");
+
+    bootstrap(fresh);
+
+    assertThat(adminsWithEmail("fresh-admin@snapserve.test")).isOne();
+    assertThat(adminCount()).isOne();
+    assertThat(output.getAll())
+        .contains("Created the first admin account fresh-admin@snapserve.test");
   }
 
   @Test
@@ -69,23 +92,25 @@ class AdminBootstrapIntegrationTest {
 
   @Test
   void runningAgainIsANoOp(CapturedOutput output) throws Exception {
+    long admins = adminCount();
     var other = new AdminProperties("second-admin@snapserve.test", "another-long-password", "Two");
     new AdminBootstrap(accounts, other).run(new DefaultApplicationArguments());
     new AdminBootstrap(accounts, adminProperties()).run(new DefaultApplicationArguments());
 
-    assertThat(adminCount()).isOne();
+    assertThat(adminCount()).isEqualTo(admins);
     assertThat(accountRepository.findByEmail("second-admin@snapserve.test")).isEmpty();
     assertThat(output.getAll()).contains("An admin account already exists");
   }
 
   @Test
   void unsetEmailSkipsCleanly(CapturedOutput output) throws Exception {
+    long admins = adminCount();
     new AdminBootstrap(accounts, new AdminProperties(null, null, "Admin"))
         .run(new DefaultApplicationArguments());
     new AdminBootstrap(accounts, new AdminProperties("", "", "Admin"))
         .run(new DefaultApplicationArguments());
 
-    assertThat(adminCount()).isOne();
+    assertThat(adminCount()).isEqualTo(admins);
     assertThat(output.getAll()).contains("ADMIN_EMAIL is not set");
   }
 
@@ -105,6 +130,11 @@ class AdminBootstrapIntegrationTest {
 
   private long adminCount() {
     return jdbc.queryForObject("SELECT count(*) FROM accounts WHERE role = 'ADMIN'", Long.class);
+  }
+
+  private long adminsWithEmail(String email) {
+    return jdbc.queryForObject(
+        "SELECT count(*) FROM accounts WHERE role = 'ADMIN' AND email = ?", Long.class, email);
   }
 
   private void bootstrap(AdminProperties properties) throws Exception {
