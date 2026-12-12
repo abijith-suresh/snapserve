@@ -12,7 +12,7 @@
  * - CI, or SNAPSERVE_NO_CHECK_LOCK=1, skips the lock entirely.
  */
 import { type ChildProcess, spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -39,10 +39,19 @@ export function shouldBypass(env: Env): boolean {
   return isTruthy(env.CI) || isTruthy(env.SNAPSERVE_NO_CHECK_LOCK) || isTruthy(env[HELD_ENV])
 }
 
-export function defaultLockDir(env: Env = process.env): string {
+/**
+ * One fixed place per user for the whole machine. TMPDIR is deliberately ignored: a shell or tool
+ * that sets its own (agents often do) would otherwise get a lock of its own and skip the queue.
+ */
+export function defaultLockDir(env: Env = process.env, platform = process.platform): string {
   if (env.SNAPSERVE_CHECK_LOCK_DIR) return resolve(env.SNAPSERVE_CHECK_LOCK_DIR)
-  const user = process.getuid?.() ?? userInfo().username.replace(/[^\w.-]/g, '_')
-  return join(tmpdir(), `snapserve-check-lock-${user}`)
+  const uid = process.getuid?.()
+  if (platform === 'win32' || uid === undefined) {
+    return join(tmpdir(), `snapserve-check-lock-${userInfo().username.replace(/[^\w.-]/g, '_')}`)
+  }
+  const runtimeDir = `/run/user/${uid}`
+  if (existsSync(runtimeDir)) return join(runtimeDir, 'snapserve-check-lock')
+  return `/tmp/snapserve-check-lock-${uid}`
 }
 
 function processStart(pid: number): string | undefined {

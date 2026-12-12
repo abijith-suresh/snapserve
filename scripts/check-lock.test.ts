@@ -179,9 +179,13 @@ describe('check lock', () => {
     }
   })
 
-  test('the default lock is per user, under the temp directory', () => {
-    expect(defaultLockDir({})).toStartWith(tmpdir())
-    expect(defaultLockDir({})).toContain('snapserve-check-lock-')
+  test('the default lock is one fixed, per-user place, whatever TMPDIR says', () => {
+    const uid = process.getuid?.()
+    const expected = existsSync(`/run/user/${uid}`)
+      ? `/run/user/${uid}/snapserve-check-lock`
+      : `/tmp/snapserve-check-lock-${uid}`
+    expect(defaultLockDir({ TMPDIR: '/somewhere/else' }, 'linux')).toBe(expected)
     expect(defaultLockDir({ SNAPSERVE_CHECK_LOCK_DIR: '/x/y' })).toBe('/x/y')
+    expect(defaultLockDir({}, 'win32')).toStartWith(tmpdir())
   })
 })

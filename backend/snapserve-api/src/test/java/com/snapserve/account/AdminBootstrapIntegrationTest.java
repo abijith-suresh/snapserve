@@ -20,8 +20,16 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
-/** The first admin comes from app.admin.* (set in application-test.yml) at startup. */
+/**
+ * The first admin comes from app.admin.* (set in application-test.yml) at startup.
+ *
+ * <p>All integration tests share one database, and the first context to start creates the
+ * configured admin, while other tests add admins of their own. So these tests check the configured
+ * admin by email, count only what a bootstrap run changes, and prove creation itself on a database
+ * with no admin left (inside a transaction that is rolled back).
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -38,7 +46,7 @@ class AdminBootstrapIntegrationTest {
   @Autowired MockMvc mockMvc;
 
   @Test
-  void firstAdminExistsAfterStartupAndCanLogIn() throws Exception {
+  void configuredAdminExistsAfterStartupAndCanLogIn() throws Exception {
     assertThat(adminsWithEmail(ADMIN_EMAIL)).isOne();
     mockMvc
         .perform(
@@ -52,6 +60,21 @@ class AdminBootstrapIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.account.role").value("ADMIN"))
         .andExpect(jsonPath("$.account.displayName").value("Test Admin"));
+  }
+
+  @Test
+  @Transactional
+  void createsAFreshAdminWhenNoAdminExists(CapturedOutput output) throws Exception {
+    // Rolled back with the test, so the other tests keep their admins.
+    jdbc.update("UPDATE accounts SET role = 'CUSTOMER' WHERE role = 'ADMIN'");
+    var fresh = new AdminProperties("fresh-admin@snapserve.test", "fresh-admin-password", "Fresh");
+
+    bootstrap(fresh);
+
+    assertThat(adminsWithEmail("fresh-admin@snapserve.test")).isOne();
+    assertThat(adminCount()).isOne();
+    assertThat(output.getAll())
+        .contains("Created the first admin account fresh-admin@snapserve.test");
   }
 
   @Test
@@ -105,8 +128,6 @@ class AdminBootstrapIntegrationTest {
     assertThat(output.getAll()).doesNotContain(ADMIN_PASSWORD);
   }
 
-  // Every integration test shares one database, and other tests insert admins of their own, so
-  // these count only what the bootstrap itself could have changed.
   private long adminCount() {
     return jdbc.queryForObject("SELECT count(*) FROM accounts WHERE role = 'ADMIN'", Long.class);
   }

@@ -36,9 +36,7 @@ commands are bounded by default, so use them as they are:
 - In Docker Compose the API is limited to 1.5 GB, Postgres to 512 MB, and nginx and Mailpit to
   128 MB each. The API's heap is 75% of its own limit.
 
-For dev stacks and screenshots, run at most one dev stack (`bootRun` plus Vite, or `docker compose
-up`) and one browser at a time across all your work. Stop them when you are done
-(`docker compose down`, close the browser) so nothing is left running.
+Agents run at most one dev stack and one browser at a time, and stop both when done.
 
 ## Commits and pull requests
 
