@@ -65,7 +65,11 @@ public record ProviderCardResponse(
           BigDecimal amount,
       @Schema(requiredMode = RequiredMode.REQUIRED, example = "INR") String currency,
       @Schema(requiredMode = RequiredMode.REQUIRED) PricingType pricingType,
-      @Schema(description = "The hourly rate; set for HOURLY", example = "450") BigDecimal rate,
+      @Schema(
+              types = {"number", "null"},
+              description = "The hourly rate; set for HOURLY, null for FIXED",
+              example = "450")
+          BigDecimal rate,
       @Schema(
               requiredMode = RequiredMode.REQUIRED,
               description = "How long a FIXED job takes, or the shortest HOURLY booking",

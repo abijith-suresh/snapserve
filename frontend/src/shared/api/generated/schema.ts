@@ -846,10 +846,10 @@ export interface components {
             /** @enum {string} */
             pricingType: "FIXED" | "HOURLY";
             /**
-             * @description The hourly rate; set for HOURLY
+             * @description The hourly rate; set for HOURLY, null for FIXED
              * @example 450
              */
-            rate?: number;
+            rate?: number | null;
         };
         /** @description The name and phone on the signed-in account, replaced as a whole */
         UpdateMeRequest: {

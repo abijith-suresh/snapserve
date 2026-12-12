@@ -5,6 +5,9 @@ import { cn } from '@/lib/utils'
  * is a full circle clipped to the half inside the card (plus the 1px of card border it covers), so
  * nothing is painted outside the card and the notch reads the same on any page colour and in both
  * themes. Place it as a direct child of a bordered, `relative` card with no horizontal padding.
+ *
+ * The notch is filled with the page background colour (`bg-background`), so the card must sit
+ * directly on the page: on a tinted or muted surface the bite would show the wrong colour.
  */
 export function Perforation({ className }: { className?: string }) {
   return (

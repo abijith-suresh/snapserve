@@ -18,7 +18,7 @@ export function reviewCount(count: number): string {
 export function startingPrice(price: {
   amount: number
   pricingType: 'FIXED' | 'HOURLY'
-  rate?: number
+  rate?: number | null
   durationMinutes: number
 }): { amount: string; unit: string; detail: string | null } {
   if (price.pricingType === 'FIXED') {
@@ -32,7 +32,7 @@ export function startingPrice(price: {
     amount: formatInr(price.amount),
     unit: `for ${formatDuration(price.durationMinutes)}`,
     detail:
-      price.rate === undefined
+      price.rate == null
         ? null
         : `${formatInr(price.rate)} per hour · at least ${formatDuration(price.durationMinutes)}`,
   }
