@@ -8,8 +8,8 @@ import {
   MapPin,
   MessageSquareText,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { type ReactNode, useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Perforation } from '@/components/ui/perforation'
@@ -64,7 +64,17 @@ function BookingFor({ id }: { id: string }) {
 
 function Loaded({ booking }: { booking: Booking }) {
   const location = useLocation()
-  const justBooked = (location.state as { justBooked?: boolean } | null)?.justBooked === true
+  const navigate = useNavigate()
+  // Show the banner for this visit only: clear the history state so a reload or Back doesn't
+  // announce the request again.
+  const [justBooked] = useState(
+    () => (location.state as { justBooked?: boolean } | null)?.justBooked === true
+  )
+  useEffect(() => {
+    if ((location.state as { justBooked?: boolean } | null)?.justBooked) {
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
+    }
+  }, [location, navigate])
   const name = firstName(booking.pro.displayName)
   const status = describeStatus(booking.status, name)
   const Icon = categoryIcon(booking.service.category.slug)

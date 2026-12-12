@@ -99,6 +99,12 @@ function BookingRow({ booking }: { booking: Booking }) {
             {timeRange(booking.scheduledStart, booking.scheduledEnd, zone)}
           </span>
         </p>
+        <p className="mt-1 text-sm sm:hidden">
+          <span className="font-semibold tabular-nums">{formatInr(booking.price.amount)}</span>{' '}
+          <span className="text-muted-foreground">
+            {booking.price.estimate ? 'estimate' : 'fixed price'}
+          </span>
+        </p>
       </div>
       <div className="hidden shrink-0 text-right sm:block">
         <p className="font-bold tabular-nums">{formatInr(booking.price.amount)}</p>

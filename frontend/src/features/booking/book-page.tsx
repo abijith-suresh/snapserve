@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarOff, UserRound, UserX } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { type FieldErrors, useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
@@ -23,7 +23,7 @@ import { describePrice, formatDuration } from '@/features/pro/format'
 import { cn } from '@/lib/utils'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { isProblem } from '@/shared/api/client'
-import { bookingKeys, requestBooking, useSavedAddress } from './api'
+import { bookingKeys, requestBooking, type SavedAddress, useSavedAddress } from './api'
 import { type BookState, bookSearch, parseBookState, sameInstant } from './book-state'
 import { BookingSummary } from './booking-summary'
 import { bookingMinutes, hourlyLengths, quote } from './quote'
@@ -112,18 +112,21 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
   const cityNames = pro.cities.map((city) => city.name)
   const form = useForm<AddressValues>({
     resolver: zodResolver(addressSchema),
+    // Focus is handled by reportProblems, which also knows the steps outside the form's fields.
+    shouldFocusError: false,
     defaultValues: {
       addressLine1: '',
       addressLine2: '',
-      city: cityNames.length === 1 ? (cityNames[0] ?? '') : '',
+      citySlug: pro.cities.length === 1 ? (pro.cities[0]?.slug ?? '') : '',
       postalCode: '',
       note: '',
       saveAddress: true,
     },
   })
   const { errors, isSubmitting } = form.formState
-  const city = useWatch({ control: form.control, name: 'city' })
-  const note = useWatch({ control: form.control, name: 'note' })
+  const values = useWatch({ control: form.control })
+  const note = values.note ?? ''
+  const city = pro.cities.find((item) => item.slug === values.citySlug)?.name ?? ''
 
   // Start from the saved address once it arrives, unless the person has already started typing.
   const savedAddress = saved.data
@@ -139,24 +142,59 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
       ...form.getValues(),
       addressLine1: savedAddress.line1,
       addressLine2: savedAddress.line2 ?? '',
-      city: savedCity?.name ?? form.getValues('city'),
+      citySlug: savedCity?.slug ?? form.getValues('citySlug'),
       postalCode: savedAddress.postalCode ?? '',
     })
   }, [savedAddress, pro.cities, form])
 
+  // Saving replaces the saved address, so the box starts ticked only when there is none yet or the
+  // address entered is the saved one. Once the person ticks or unticks it, their choice stands.
+  const hasSaved = Boolean(savedAddress?.line1)
+  const differsFromSaved =
+    hasSaved &&
+    !sameAddress(savedAddress, {
+      line1: values.addressLine1 ?? '',
+      line2: values.addressLine2 ?? '',
+      city,
+      postalCode: values.postalCode ?? '',
+    })
+  const saveChosen = useRef(false)
+  useEffect(() => {
+    if (saveChosen.current || form.getValues('saveAddress') === !differsFromSaved) return
+    form.setValue('saveAddress', !differsFromSaved)
+  }, [differsFromSaved, form])
+  const saveField = form.register('saveAddress')
+
   const refreshSlots = () =>
     queryClient.invalidateQueries({ queryKey: discoveryKeys.provider(pro.id) })
 
-  const onSubmit = form.handleSubmit(async (values) => {
-    setFormError(null)
-    if (!offering) {
-      setStepErrors({ service: 'Choose a service' })
+  /** The choices above the address that are still missing. */
+  const missingChoices = (): { service?: string; time?: string } => {
+    if (!offering) return { service: 'Choose a service' }
+    if (!start || !minutes) return { time: 'Choose a start time' }
+    return {}
+  }
+
+  /** Shows every step's problem at once and moves focus to the first one on the page. */
+  const reportProblems = (fieldErrors: FieldErrors<AddressValues>) => {
+    const missing = missingChoices()
+    setStepErrors(missing)
+    if (missing.service) {
       serviceHeading.current?.focus()
       return
     }
-    if (!start || !minutes) {
-      setStepErrors({ time: 'Choose a start time' })
+    if (missing.time) {
       timeHeading.current?.focus()
+      return
+    }
+    const first = ADDRESS_FIELDS.find((field) => fieldErrors[field])
+    if (first) form.setFocus(first)
+  }
+
+  const onSubmit = form.handleSubmit(async (values) => {
+    setFormError(null)
+    if (!offering || !start || !minutes) {
+      reportProblems({})
       return
     }
     setStepErrors({})
@@ -170,7 +208,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
         durationMinutes: offering.pricingType === 'HOURLY' ? minutes : undefined,
         addressLine1: values.addressLine1,
         addressLine2: values.addressLine2 || undefined,
-        city: values.city,
+        citySlug: values.citySlug,
         postalCode: values.postalCode,
         note: values.note || undefined,
         saveAddress: values.saveAddress,
@@ -217,6 +255,18 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
       setStepErrors({ length: fieldErrors.durationMinutes })
       return
     }
+    if (response.status === 409 && isProblem(error) && Object.keys(fieldErrors).length === 0) {
+      // Too many open requests, or the pro stopped taking bookings: nothing on the form to fix.
+      setFormError(
+        <FormAlert>
+          {error.detail}{' '}
+          <Link to="/bookings" className="font-semibold underline underline-offset-2">
+            See my bookings
+          </Link>
+        </FormAlert>
+      )
+      return
+    }
     if (response.status === 400) {
       const message = applyProblem(error, ADDRESS_FIELDS, form.setError)
       if (message) setFormError(<FormAlert>{message}</FormAlert>)
@@ -227,14 +277,14 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
         {isProblem(error) && response.status < 500
           ? error.detail
           : 'Something went wrong on our side. Try again in a moment.'}{' '}
-        {response.status === 404 || response.status === 409 ? (
+        {response.status === 404 ? (
           <Link to={`/pros/${pro.id}`} className="font-semibold underline underline-offset-2">
             Back to {name}’s page
           </Link>
         ) : null}
       </FormAlert>
     )
-  })
+  }, reportProblems)
 
   const isHourly = offering?.pricingType === 'HOURLY'
   const steps = {
@@ -271,7 +321,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
             id="service"
             number={steps.service}
             title="What do you need?"
-            done={offering !== null}
+            done={offering !== null && !stepErrors.service}
             headingRef={serviceHeading}
           >
             <ServicePicker
@@ -292,7 +342,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
               number={steps.length}
               title="How long do you need?"
               description={`At least ${formatDuration(offering.minimumDurationMinutes ?? 30)}, in half-hour steps.`}
-              done
+              done={minutes !== null && !stepErrors.length}
             >
               <div className="grid gap-3 sm:max-w-sm">
                 <SelectField
@@ -300,6 +350,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
                   label="Length"
                   value={minutes ?? ''}
                   error={stepErrors.length}
+                  announceError
                   onChange={(event) => {
                     setStepErrors({})
                     setNotice(null)
@@ -334,7 +385,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
                 ? `Free start times for a ${formatDuration(minutes)} job.`
                 : 'Choose a service first; free times depend on how long the job takes.'
             }
-            done={start !== null}
+            done={start !== null && !stepErrors.time}
             headingRef={timeHeading}
           >
             {minutes ? (
@@ -368,6 +419,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
             number={steps.address}
             title="Where is the job?"
             description={`${name} works in ${cityNames.join(', ')}.`}
+            done={addressDone(values)}
           >
             <div className="grid gap-5 sm:grid-cols-2">
               <TextField
@@ -390,15 +442,15 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
                 id="booking-city"
                 label="City"
                 autoComplete="address-level2"
-                error={errors.city?.message}
-                {...form.register('city')}
+                error={errors.citySlug?.message}
+                {...form.register('citySlug')}
               >
                 <option value="" disabled>
                   Choose a city
                 </option>
-                {cityNames.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
+                {pro.cities.map((item) => (
+                  <option key={item.slug} value={item.slug}>
+                    {item.name}
                   </option>
                 ))}
               </SelectField>
@@ -415,10 +467,16 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
                 <input
                   type="checkbox"
                   className="mt-0.5 size-4 shrink-0 accent-primary"
-                  {...form.register('saveAddress')}
+                  {...saveField}
+                  onChange={(event) => {
+                    saveChosen.current = true
+                    void saveField.onChange(event)
+                  }}
                 />
                 <span>
-                  Save this address for my next booking.{' '}
+                  {hasSaved
+                    ? 'Make this my saved address for next time.'
+                    : 'Save this address for my next booking.'}{' '}
                   <span className="text-muted-foreground">
                     This booking keeps its own copy either way.
                   </span>
@@ -432,6 +490,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
             number={steps.note}
             title="Anything they should know?"
             description="Optional. Gate codes, parking, what’s wrong: whatever helps."
+            done={note.trim().length > 0 && !errors.note}
           >
             <TextAreaField
               id="booking-note"
@@ -459,6 +518,31 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
         </aside>
       </div>
     </Shell>
+  )
+}
+
+const addressOnly = addressSchema.pick({
+  addressLine1: true,
+  addressLine2: true,
+  citySlug: true,
+  postalCode: true,
+})
+
+/** Whether the address fields hold a complete, valid address. */
+function addressDone(values: Partial<AddressValues>) {
+  return addressOnly.safeParse(values).success
+}
+
+function sameAddress(
+  saved: SavedAddress | undefined,
+  entered: { line1: string; line2: string; city: string; postalCode: string }
+) {
+  const norm = (value: string | null | undefined) => (value ?? '').trim().toLowerCase()
+  return (
+    norm(saved?.line1) === norm(entered.line1) &&
+    norm(saved?.line2) === norm(entered.line2) &&
+    norm(saved?.city) === norm(entered.city) &&
+    norm(saved?.postalCode) === norm(entered.postalCode)
   )
 }
 

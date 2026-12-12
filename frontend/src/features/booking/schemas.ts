@@ -8,7 +8,7 @@ export const addressSchema = z.object({
     .min(1, 'Enter the house or flat and street')
     .max(200, 'Use at most 200 characters'),
   addressLine2: z.string().trim().max(200, 'Use at most 200 characters'),
-  city: z.string().min(1, 'Choose a city'),
+  citySlug: z.string().min(1, 'Choose a city'),
   postalCode: z
     .string()
     .trim()
@@ -19,11 +19,11 @@ export const addressSchema = z.object({
 
 export type AddressValues = z.infer<typeof addressSchema>
 
-/** Fields the API may name in fieldErrors that live on this form. */
+/** Fields the API may name in fieldErrors that live on this form, in page order. */
 export const ADDRESS_FIELDS = [
   'addressLine1',
   'addressLine2',
-  'city',
+  'citySlug',
   'postalCode',
   'note',
 ] as const satisfies readonly (keyof AddressValues)[]
