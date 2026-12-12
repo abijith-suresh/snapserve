@@ -23,12 +23,20 @@ import { describePrice, formatDuration } from '@/features/pro/format'
 import { cn } from '@/lib/utils'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { isProblem } from '@/shared/api/client'
-import { bookingKeys, requestBooking, type SavedAddress, useSavedAddress } from './api'
+import {
+  bookingKeys,
+  type RevisedQuote,
+  requestBooking,
+  revisedQuoteOf,
+  type SavedAddress,
+  useSavedAddress,
+} from './api'
 import { type BookState, bookSearch, parseBookState, sameInstant } from './book-state'
 import { BookingSummary } from './booking-summary'
 import { bookingMinutes, hourlyLengths, quote } from './quote'
 import { ADDRESS_FIELDS, type AddressValues, addressSchema, NOTE_MAX } from './schemas'
 import { Step } from './step'
+import { TermsChanged } from './terms-changed'
 import { TimePicker } from './time-picker'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -168,6 +176,28 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
   const refreshSlots = () =>
     queryClient.invalidateQueries({ queryKey: discoveryKeys.provider(pro.id) })
 
+  /** Shows the pro's new terms everywhere on the page, as the server now prices them. */
+  const applyRevision = (offeringId: string, revised: RevisedQuote) => {
+    queryClient.setQueryData<PublicProvider>(discoveryKeys.provider(pro.id), (current) =>
+      current
+        ? {
+            ...current,
+            offerings: current.offerings.map((item) =>
+              item.id === offeringId
+                ? {
+                    ...item,
+                    pricingType: revised.pricingType,
+                    price: revised.unitPrice,
+                    durationMinutes: revised.durationMinutes ?? undefined,
+                    minimumDurationMinutes: revised.minimumDurationMinutes ?? undefined,
+                  }
+                : item
+            ),
+          }
+        : current
+    )
+  }
+
   /** The choices above the address that are still missing. */
   const missingChoices = (): { service?: string; time?: string } => {
     if (!offering) return { service: 'Choose a service' }
@@ -193,7 +223,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
 
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
-    if (!offering || !start || !minutes) {
+    if (!offering || !start || !minutes || !price) {
       reportProblems({})
       return
     }
@@ -212,6 +242,15 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
         postalCode: values.postalCode,
         note: values.note || undefined,
         saveAddress: values.saveAddress,
+        // The server prices the booking; these say what this page showed, so a change by the pro
+        // since then comes back as a revised quote instead of being booked unseen.
+        expectedTerms: {
+          pricingType: offering.pricingType,
+          price: offering.price,
+          durationMinutes: offering.durationMinutes,
+          minimumDurationMinutes: offering.minimumDurationMinutes,
+        },
+        expectedPrice: price.amount,
       })
     } catch {
       setFormError(<FormAlert>{NETWORK_ERROR}</FormAlert>)
@@ -236,6 +275,24 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
     }
 
     const fieldErrors = isProblem(error) ? (error.fieldErrors ?? {}) : {}
+    const revised = response.status === 409 ? revisedQuoteOf(error) : null
+    if (revised) {
+      // The pro changed the service since the page loaded. Show the new terms, keep every choice
+      // (the length too, unless it is now below the minimum) and let one click agree to them.
+      applyRevision(offering.id, revised)
+      if (revised.pricingType === 'HOURLY' && revised.bookedMinutes !== minutes) {
+        update({ duration: revised.bookedMinutes })
+      }
+      setFormError(
+        <TermsChanged
+          name={name}
+          shown={{ terms: offering, minutes, total: price.total }}
+          revised={revised}
+          formId={FORM_ID}
+        />
+      )
+      return
+    }
     if (response.status === 409 && fieldErrors.start) {
       // Someone else got there first: show fresh times and ask for another.
       setNotice(fieldErrors.start)
@@ -331,6 +388,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
               onSelect={(id) => {
                 setStepErrors({})
                 setNotice(null)
+                setFormError(null)
                 update({ service: id, duration: null, start: null })
               }}
             />
