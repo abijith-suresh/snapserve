@@ -50,6 +50,8 @@ public class BookingService {
   static final String OTHER_CITY = "This pro doesn’t work in that city";
   static final String CUSTOMERS_ONLY = "Only customers can book";
   static final String NOT_FOUND = "There is no such booking";
+  static final String TERMS_CHANGED =
+      "The pro changed this service since you opened the page. Check the new terms and send again.";
   static final String BUSY =
       "Lots of people are booking this pro right now. Try again in a moment.";
 
@@ -107,8 +109,9 @@ public class BookingService {
    *
    * @throws ApiException 403 for anyone but an active customer; 404 when the pro isn't listed or
    *     doesn't offer the service; 400 with field errors for a bad length or address; 409 when the
-   *     service is paused, the pro takes no bookings, the customer has too many open requests, or
-   *     the start is no longer free (a field error on {@code start}); 503 when another booking
+   *     service is paused, the pro takes no bookings, the customer has too many open requests, the
+   *     service's terms or price differ from what the customer saw (with a {@code revisedQuote}),
+   *     or the start is no longer free (a field error on {@code start}); 503 when another booking
    *     holds the customer's or the pro's lock for longer than {@link #LOCK_TIMEOUT}
    */
   // READ COMMITTED on purpose, whatever the database default: after waiting for the locks, each
@@ -149,7 +152,17 @@ public class BookingService {
       throw new ApiException(
           HttpStatus.CONFLICT, SERVICE_PAUSED, Map.of("offeringId", SERVICE_PAUSED));
     }
-    var quote = Quote.of(offering, input.durationMinutes());
+    // The customer agreed to the terms their page showed. Checked under the pro's lock and before
+    // anything is written, so a pro's edit that committed since then is always caught here.
+    var agreement = Quote.agree(offering, input.durationMinutes(), input.seen());
+    if (agreement.revision() != null) {
+      throw new ApiException(
+          HttpStatus.CONFLICT,
+          TERMS_CHANGED,
+          Map.of(),
+          Map.of("revisedQuote", agreement.revision()));
+    }
+    var quote = agreement.quote();
     var place = input.place();
     var city =
         pro.cities().stream()
@@ -314,6 +327,7 @@ public class BookingService {
    *
    * @param durationMinutes required for hourly services; optional for fixed ones
    * @param place where the job is; the booking stores the city's name
+   * @param seen the service's terms and the price as the customer's page showed them
    * @param saveAddress also keep the address on the customer's profile for next time
    */
   public record NewBooking(
@@ -322,6 +336,7 @@ public class BookingService {
       Instant start,
       Integer durationMinutes,
       Place place,
+      Quote.Seen seen,
       String note,
       boolean saveAddress) {
 
