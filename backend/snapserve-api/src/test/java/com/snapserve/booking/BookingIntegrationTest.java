@@ -261,19 +261,28 @@ class BookingIntegrationTest {
   }
 
   @Test
-  void editsThatLeaveTheTermsAloneDontGetInTheWay() throws Exception {
+  void aRenamedServiceIsRevisedSoTheBookingKeepsTheTitleTheCustomerRead() throws Exception {
     var customer = TestAccounts.customer(mockMvc);
-    edit(tap, "{\"title\": \"Fix any leaking tap\", \"description\": \"Parts extra\"}");
-
+    // A description isn't part of the booking, so changing it gets in nobody's way.
+    edit(tap, "{\"description\": \"Parts extra\"}");
     book(customer, body(tap, at(10, 0), null))
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.service.title").value("Fix any leaking tap"))
         .andExpect(jsonPath("$.price.amount").value(499.0));
+
+    // The title is: the booking would keep a name the customer never read.
+    edit(tap, "{\"title\": \"Fix any leaking tap\"}");
+    assertProblem(book(customer, body(tap, at(12, 0), null)), 409)
+        .andExpect(jsonPath("$.revisedQuote.title").value("Fix any leaking tap"))
+        .andExpect(jsonPath("$.revisedQuote.agreedPrice").value(499.0));
+    seen.put(tap, Seen.fixed(499, 60).titled("Fix any leaking tap"));
+    book(customer, body(tap, at(12, 0), null))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.service.title").value("Fix any leaking tap"));
     // A price that doesn't add up to the terms is answered with the right one.
     assertProblem(
             book(
-                customer,
-                body(tap, at(12, 0), null)
+                TestAccounts.customer(mockMvc),
+                body(tap, at(14, 0), null)
                     .replace("\"expectedPrice\": 499", "\"expectedPrice\": 450")),
             409)
         .andExpect(jsonPath("$.revisedQuote.agreedPrice").value(499.0));
@@ -731,13 +740,19 @@ class BookingIntegrationTest {
   }
 
   /** A service's terms as a customer's page showed them. */
-  record Seen(String pricingType, int price, Integer duration, Integer minimum) {
+  record Seen(String title, String pricingType, int price, Integer duration, Integer minimum) {
+    /** The tap job's terms: the only fixed service the pro starts with. */
     static Seen fixed(int price, int minutes) {
-      return new Seen("FIXED", price, minutes, null);
+      return new Seen("Fix a leaking tap", "FIXED", price, minutes, null);
     }
 
+    /** The kitchen clean's terms: the only hourly service the pro starts with. */
     static Seen hourly(int rate, int minimum) {
-      return new Seen("HOURLY", rate, null, minimum);
+      return new Seen("Deep clean a kitchen", "HOURLY", rate, null, minimum);
+    }
+
+    Seen titled(String newTitle) {
+      return new Seen(newTitle, pricingType, price, duration, minimum);
     }
 
     /** The expected terms and the price the page showed for the chosen length. */
@@ -748,11 +763,11 @@ class BookingIntegrationTest {
               : BigDecimal.valueOf((long) price * (chosen == null ? minimum : chosen))
                   .divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
       return """
-      "expectedTerms": {"pricingType": "%s", "price": %d, "durationMinutes": %s,
-        "minimumDurationMinutes": %s},
+      "expectedTerms": {"title": "%s", "pricingType": "%s", "currency": "INR", "price": %d,
+        "durationMinutes": %s, "minimumDurationMinutes": %s},
       "expectedPrice": %s\
       """
-          .formatted(pricingType, price, duration, minimum, agreed.toPlainString());
+          .formatted(title, pricingType, price, duration, minimum, agreed.toPlainString());
     }
   }
 

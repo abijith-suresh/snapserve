@@ -74,7 +74,9 @@ public record Quote(int durationMinutes, BigDecimal price, boolean estimate) {
    */
   public static Agreement agree(OfferingTerms offering, Integer requestedMinutes, Seen seen) {
     var sameTerms =
-        offering.pricingType() == seen.pricingType()
+        offering.title().equals(seen.title())
+            && offering.pricingType() == seen.pricingType()
+            && offering.currency().equals(seen.currency())
             && offering.price().compareTo(seen.unitPrice()) == 0
             && Objects.equals(offering.durationMinutes(), seen.durationMinutes())
             && Objects.equals(offering.minimumDurationMinutes(), seen.minimumDurationMinutes());
@@ -101,6 +103,7 @@ public record Quote(int durationMinutes, BigDecimal price, boolean estimate) {
       quote = of(offering, fits ? requestedMinutes : minimum);
     }
     return new Revision(
+        offering.title(),
         offering.pricingType(),
         offering.price(),
         offering.currency(),
@@ -112,7 +115,8 @@ public record Quote(int durationMinutes, BigDecimal price, boolean estimate) {
   }
 
   /**
-   * The terms a customer's page showed for a service, and the price it showed for their length.
+   * The terms a customer's page showed for a service, and the price it showed for their length. The
+   * title is part of them: the booking keeps it, so it must be the one the customer read.
    *
    * @param unitPrice the fixed price, or the hourly rate
    * @param durationMinutes the fixed length, for FIXED
@@ -120,7 +124,9 @@ public record Quote(int durationMinutes, BigDecimal price, boolean estimate) {
    * @param price what the page said the booking would cost
    */
   public record Seen(
+      String title,
       PricingType pricingType,
+      String currency,
       BigDecimal unitPrice,
       Integer durationMinutes,
       Integer minimumDurationMinutes,
@@ -136,6 +142,7 @@ public record Quote(int durationMinutes, BigDecimal price, boolean estimate) {
    * @param agreedPrice what the booking would cost
    */
   public record Revision(
+      String title,
       PricingType pricingType,
       BigDecimal unitPrice,
       String currency,

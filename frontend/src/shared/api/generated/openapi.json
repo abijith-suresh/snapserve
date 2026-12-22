@@ -2050,6 +2050,11 @@
       "ExpectedTerms" : {
         "type" : "object",
         "properties" : {
+          "currency" : {
+            "type" : "string",
+            "example" : "INR",
+            "minLength" : 1
+          },
           "durationMinutes" : {
             "type" : "integer",
             "format" : "int32",
@@ -2070,9 +2075,14 @@
           "pricingType" : {
             "type" : "string",
             "enum" : [ "FIXED", "HOURLY" ]
+          },
+          "title" : {
+            "type" : "string",
+            "example" : "Fix a leaking tap",
+            "minLength" : 1
           }
         },
-        "required" : [ "price", "pricingType" ]
+        "required" : [ "currency", "price", "pricingType", "title" ]
       },
       "LoginRequest" : {
         "type" : "object",
@@ -2729,13 +2739,17 @@
             "type" : "string",
             "enum" : [ "FIXED", "HOURLY" ]
           },
+          "title" : {
+            "type" : "string",
+            "example" : "Fix a leaking tap"
+          },
           "unitPrice" : {
             "type" : "number",
             "description" : "Fixed price, or hourly rate for HOURLY",
             "example" : 800
           }
         },
-        "required" : [ "agreedPrice", "bookedMinutes", "currency", "estimate", "pricingType", "unitPrice" ]
+        "required" : [ "agreedPrice", "bookedMinutes", "currency", "estimate", "pricingType", "title", "unitPrice" ]
       },
       "SavedAddress" : {
         "type" : "object",

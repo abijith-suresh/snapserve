@@ -27,6 +27,7 @@ record BookingConflictProblem(
 
   @Schema(name = "RevisedQuote")
   record RevisedQuote(
+      @Schema(requiredMode = RequiredMode.REQUIRED, example = "Fix a leaking tap") String title,
       @Schema(
               requiredMode = RequiredMode.REQUIRED,
               allowableValues = {"FIXED", "HOURLY"})

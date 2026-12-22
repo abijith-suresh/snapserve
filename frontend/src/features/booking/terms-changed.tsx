@@ -6,30 +6,39 @@ import type { QuotableOffering } from './quote'
 
 /** What the customer's page showed when they sent the request. */
 export interface ShownTerms {
-  terms: QuotableOffering
+  terms: QuotableOffering & { title: string }
   minutes: number
   total: string
 }
 
 interface Change {
   label: string
-  before: string
+  /** Absent when the value didn't change and is shown for reference. */
+  before?: string
   after: string
 }
 
 /**
  * The pro changed the service between the page loading and the request: what changed, and one
- * button to book on the new terms. Everything else the customer entered stays as it was.
+ * button to book on the new terms. The button names the price the page shows now.
  */
 export function TermsChanged({
   name,
   shown,
   revised,
+  total,
+  estimate,
+  timeKept,
   formId,
 }: {
   name: string
   shown: ShownTerms
   revised: RevisedQuote
+  /** The price as the page now shows it, for the length now chosen. */
+  total: string
+  estimate: boolean
+  /** Whether the chosen start is still free for the job as it is now. */
+  timeKept: boolean
   formId: string
 }) {
   const changes = describeChanges(shown, revised)
@@ -42,27 +51,31 @@ export function TermsChanged({
         <RefreshCw aria-hidden="true" className="size-4 shrink-0" />
         {name} changed this service
       </p>
-      {changes.length ? (
-        <dl className="mt-2 grid gap-1">
-          {changes.map((change) => (
-            <div key={change.label} className="flex flex-wrap gap-x-2">
-              <dt>{change.label}:</dt>
-              <dd className="tabular-nums">
-                <span className="line-through decoration-2 opacity-80">{change.before}</span>
-                <span aria-hidden="true"> → </span>
-                <span className="sr-only">, now </span>
-                <span className="font-semibold">{change.after}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+      <dl className="mt-2 grid gap-1">
+        {changes.map((change) => (
+          <div key={change.label} className="flex flex-wrap gap-x-2">
+            <dt>{change.label}:</dt>
+            <dd className="tabular-nums">
+              {change.before !== undefined ? (
+                <>
+                  <span className="line-through decoration-2 opacity-80">{change.before}</span>
+                  <span aria-hidden="true"> → </span>
+                  <span className="sr-only">, now </span>
+                </>
+              ) : null}
+              <span className="font-semibold">{change.after}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
       <p className="mt-2 text-foreground/80">
-        Your time, address and note are kept. Book again to agree to the new terms.
+        {timeKept
+          ? 'Your time, address and note are kept. Book again to agree to the new terms.'
+          : 'Your address and note are kept, but the time you picked is no longer free. Choose another time, then book.'}
       </p>
       <Button type="submit" form={formId} className="mt-3 w-full">
-        Book at {formatInr(revised.agreedPrice)}
-        {revised.estimate ? ' (estimate)' : ''}
+        Book at {total}
+        {estimate ? ' (estimate)' : ''}
       </Button>
     </div>
   )
@@ -70,56 +83,35 @@ export function TermsChanged({
 
 const PRICING = { FIXED: 'Fixed price', HOURLY: 'Hourly rate' } as const
 
-/** The lines worth showing: only what changed, and the new total. */
+/** What changed, then always the total the booking now comes to. */
 export function describeChanges(shown: ShownTerms, revised: RevisedQuote): Change[] {
   const before = shown.terms
   const changes: Change[] = []
   const newTotal = formatInr(revised.agreedPrice)
-  if (before.pricingType !== revised.pricingType) {
-    changes.push({
-      label: 'Pricing',
-      before: PRICING[before.pricingType],
-      after: PRICING[revised.pricingType],
-    })
-  }
-  if (revised.pricingType === 'FIXED') {
-    if (before.pricingType !== 'FIXED' || shown.total !== newTotal) {
-      changes.push({ label: 'Price', before: shown.total, after: newTotal })
-    }
-    if (shown.minutes !== revised.bookedMinutes) {
-      changes.push({
-        label: 'Length',
-        before: formatDuration(shown.minutes),
-        after: formatDuration(revised.bookedMinutes),
-      })
-    }
-    return changes
+  const changed = (label: string, from: string, to: string) => {
+    if (from !== to) changes.push({ label, before: from, after: to })
   }
 
-  if (before.pricingType === 'HOURLY' && before.price !== revised.unitPrice) {
-    changes.push({
-      label: 'Rate',
-      before: `${formatInr(before.price)} an hour`,
-      after: `${formatInr(revised.unitPrice)} an hour`,
-    })
+  changed('Service', before.title, revised.title)
+  changed('Pricing', PRICING[before.pricingType], PRICING[revised.pricingType])
+  if (before.pricingType === 'HOURLY' && revised.pricingType === 'HOURLY') {
+    changed('Rate', `${formatInr(before.price)} an hour`, `${formatInr(revised.unitPrice)} an hour`)
+    changed(
+      'Shortest booking',
+      formatDuration(before.minimumDurationMinutes ?? 30),
+      formatDuration(revised.minimumDurationMinutes ?? 30)
+    )
   }
-  const minimum = revised.minimumDurationMinutes ?? null
-  if (before.pricingType === 'HOURLY' && minimum && before.minimumDurationMinutes !== minimum) {
-    changes.push({
-      label: 'Shortest booking',
-      before: formatDuration(before.minimumDurationMinutes ?? 30),
-      after: formatDuration(minimum),
-    })
-  }
-  if (shown.minutes !== revised.bookedMinutes) {
-    changes.push({
-      label: 'Your booking',
-      before: formatDuration(shown.minutes),
-      after: formatDuration(revised.bookedMinutes),
-    })
-  }
-  if (shown.total !== newTotal) {
-    changes.push({ label: 'Estimated total', before: shown.total, after: newTotal })
-  }
+  changed(
+    revised.pricingType === 'FIXED' ? 'Length' : 'Your booking',
+    formatDuration(shown.minutes),
+    formatDuration(revised.bookedMinutes)
+  )
+  const totalLabel = revised.estimate ? 'Estimated total' : 'Price'
+  changes.push(
+    shown.total === newTotal
+      ? { label: totalLabel, after: newTotal }
+      : { label: totalLabel, before: shown.total, after: newTotal }
+  )
   return changes
 }

@@ -82,7 +82,9 @@ public class OfferingService {
   @Transactional
   public OfferingView update(UUID providerId, UUID offeringId, OfferingChanges input) {
     // Edits queue behind bookings in progress (see BookingTermsService#lockForBooking): a booking
-    // checks the customer saw the current terms, and they stay current until it commits.
+    // checks the customer saw the current terms, and they stay current until it commits. No lock
+    // timeout here: the wait is at most one booking transaction, which bounds its own lock waits
+    // at BookingService.LOCK_TIMEOUT and holds the pro only for a few short statements.
     profiles.findByIdForUpdate(providerId);
     var offering =
         offerings

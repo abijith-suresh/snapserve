@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { NETWORK_ERROR } from '@/features/auth/server-errors'
 import { localDate } from '@/features/discovery/format'
 import { endSession, startSession } from '@/shared/api/session'
 import { renderApp } from '@/test/render'
@@ -203,7 +204,13 @@ describe('booking a pro', () => {
       postalCode: '682001',
       note: 'Under the kitchen sink',
       saveAddress: true,
-      expectedTerms: { pricingType: 'FIXED', price: 499, durationMinutes: 60 },
+      expectedTerms: {
+        title: 'Fix a leaking tap',
+        pricingType: 'FIXED',
+        currency: 'INR',
+        price: 499,
+        durationMinutes: 60,
+      },
       expectedPrice: 499,
     })
     expect(sent?.durationMinutes).toBeUndefined()
@@ -218,6 +225,7 @@ describe('booking a pro', () => {
     customer()
     stubPro()
     const sent = reviseOnce({
+      title: 'Fix a leaking tap',
       pricingType: 'FIXED',
       unitPrice: 800,
       currency: 'INR',
@@ -240,6 +248,7 @@ describe('booking a pro', () => {
     expect(alert).toHaveTextContent('Ravi changed this service')
     expect(alert).toHaveTextContent(/Price:\s*₹499 → , now ₹800/)
     expect(screen.getByTestId('summary-total')).toHaveTextContent('₹800')
+    expect(alert).toHaveTextContent('Your time, address and note are kept.')
     // Everything entered is still there.
     expect(screen.getByRole('radio', { name: '9:00 am' })).toBeChecked()
     expect(screen.getByLabelText('Note for Ravi')).toHaveValue('Under the sink')
@@ -261,6 +270,7 @@ describe('booking a pro', () => {
     customer()
     stubPro()
     const sent = reviseOnce({
+      title: 'Deep clean a kitchen',
       pricingType: 'HOURLY',
       unitPrice: 350,
       currency: 'INR',
@@ -301,6 +311,7 @@ describe('booking a pro', () => {
     customer()
     stubPro({ onlyLater: [90] })
     const sent = reviseOnce({
+      title: 'Fix a leaking tap',
       pricingType: 'FIXED',
       unitPrice: 499,
       currency: 'INR',
@@ -323,7 +334,12 @@ describe('booking a pro', () => {
       /Length:\s*1 hour → , now 1 hr 30 min/
     )
     // 9:00 doesn't fit 90 minutes: the time step says so, and booking asks for a new time.
-    expect(await screen.findByText(/The time you picked is no longer free/)).toBeInTheDocument()
+    const card = alert.closest('[role="alert"]') as HTMLElement
+    await waitFor(() => expect(card).toHaveTextContent('Choose another time, then book.'))
+    expect(card).not.toHaveTextContent('Your time, address and note are kept')
+    expect(
+      screen.getByText('The times below are up to date.', { exact: false })
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Book at ₹499' }))
     expect(screen.getByRole('heading', { name: /When should they come/ })).toHaveFocus()
     expect(sent).toHaveLength(1)
@@ -336,6 +352,137 @@ describe('booking a pro', () => {
       expectedTerms: { pricingType: 'FIXED', price: 499, durationMinutes: 90 },
       expectedPrice: 499,
     })
+  })
+
+  it('drops the changed-terms alert, and its price, once a choice changes', async () => {
+    customer()
+    stubPro()
+    reviseOnce({
+      title: 'Deep clean a kitchen',
+      pricingType: 'HOURLY',
+      unitPrice: 400,
+      currency: 'INR',
+      durationMinutes: null,
+      minimumDurationMinutes: 120,
+      bookedMinutes: 150,
+      agreedPrice: 1000,
+      estimate: true,
+    })
+    const { user } = renderApp(
+      `${BOOK}?service=${CLEAN}&duration=150&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    )
+    await waitFor(() =>
+      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
+    )
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await screen.findByRole('button', { name: 'Book at ₹1,000 (estimate)' })
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Length' }), '180')
+
+    expect(screen.getByTestId('summary-total')).toHaveTextContent('₹1,200')
+    expect(screen.queryByRole('button', { name: /^Book at/ })).toBeNull()
+    expect(screen.queryByText('Ravi changed this service')).toBeNull()
+  })
+
+  it('agrees with the server’s own figure, again after a request that fails', async () => {
+    customer()
+    stubPro()
+    // A paisa under what the page works out for 150 minutes at this rate (₹833.33).
+    const revisedQuote: RevisedQuote = {
+      title: 'Deep clean a kitchen',
+      pricingType: 'HOURLY',
+      unitPrice: 333.33,
+      currency: 'INR',
+      durationMinutes: null,
+      minimumDurationMinutes: 120,
+      bookedMinutes: 150,
+      agreedPrice: 833.32,
+      estimate: true,
+    }
+    const sent: CreateBookingRequest[] = []
+    server.use(
+      http.post('*/api/v1/bookings', async ({ request }) => {
+        const body = (await request.json()) as CreateBookingRequest
+        sent.push(body)
+        if (sent.length === 1) {
+          return HttpResponse.json(
+            { title: 'Conflict', status: 409, detail: 'Changed.', revisedQuote },
+            { status: 409, headers: { 'Content-Type': 'application/problem+json' } }
+          )
+        }
+        if (sent.length === 2) return HttpResponse.error()
+        if (sent.length === 3) return problem(503, 'Busy')
+        return HttpResponse.json(booking(body), { status: 201 })
+      })
+    )
+    const { user, router } = renderApp(
+      `${BOOK}?service=${CLEAN}&duration=150&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    )
+    await waitFor(() =>
+      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
+    )
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    const agree = { name: 'Book at ₹833.33 (estimate)' }
+    await user.click(await screen.findByRole('button', agree))
+    expect(await screen.findByText(NETWORK_ERROR)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', agree))
+    expect(await screen.findByText(/Something went wrong on our side/)).toBeInTheDocument()
+    expect(screen.queryByText(NETWORK_ERROR)).toBeNull()
+    await user.click(screen.getByRole('button', agree))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
+    expect(sent.map((body) => body.expectedPrice)).toEqual([875, 833.32, 833.32, 833.32])
+  })
+
+  it('shows the newest terms when the pro changes them again before the customer agrees', async () => {
+    customer()
+    stubPro()
+    const revisedAt = (price: number) => ({
+      title: 'Fix a leaking tap',
+      pricingType: 'FIXED' as const,
+      unitPrice: price,
+      currency: 'INR',
+      durationMinutes: 60,
+      minimumDurationMinutes: null,
+      bookedMinutes: 60,
+      agreedPrice: price,
+      estimate: false,
+    })
+    const sent: CreateBookingRequest[] = []
+    server.use(
+      http.post('*/api/v1/bookings', async ({ request }) => {
+        const body = (await request.json()) as CreateBookingRequest
+        sent.push(body)
+        if (sent.length < 3) {
+          return HttpResponse.json(
+            {
+              title: 'Conflict',
+              status: 409,
+              detail: 'Changed.',
+              revisedQuote: revisedAt(sent.length === 1 ? 800 : 900),
+            },
+            { status: 409, headers: { 'Content-Type': 'application/problem+json' } }
+          )
+        }
+        return HttpResponse.json(booking(body), { status: 201 })
+      })
+    )
+    const { user, router } = renderApp(
+      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    )
+    await waitFor(() =>
+      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
+    )
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await user.click(await screen.findByRole('button', { name: 'Book at ₹800' }))
+
+    const again = await screen.findByRole('button', { name: 'Book at ₹900' })
+    expect(screen.getByRole('alert')).toHaveTextContent(/Price:\s*₹800 → , now ₹900/)
+    await user.click(again)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
+    expect(sent.map((body) => body.expectedPrice)).toEqual([499, 800, 900])
   })
 
   it('reports every missing step at once and focuses the first', async () => {
@@ -511,7 +658,13 @@ describe('my bookings', () => {
       addressLine1: '12 Marine Drive',
       citySlug: 'kochi',
       postalCode: '682001',
-      expectedTerms: { pricingType: 'FIXED', price: 499, durationMinutes: 60 },
+      expectedTerms: {
+        title: 'Fix a leaking tap',
+        pricingType: 'FIXED',
+        currency: 'INR',
+        price: 499,
+        durationMinutes: 60,
+      },
       expectedPrice: 499,
     })
     server.use(http.get('*/api/v1/bookings', () => HttpResponse.json(page([request]))))

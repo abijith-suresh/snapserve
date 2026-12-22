@@ -104,6 +104,35 @@ class QuoteTest {
     assertThat(minimum.bookedMinutes()).isEqualTo(240);
     assertThat(minimum.agreedPrice()).isEqualByComparingTo("1400");
 
+    // The title and currency are part of the terms too.
+    var shown = seen(fixed("499", 60), "499");
+    var title =
+        Quote.agree(
+            fixed("499", 60),
+            null,
+            new Quote.Seen(
+                "Fix any tap",
+                shown.pricingType(),
+                shown.currency(),
+                shown.unitPrice(),
+                shown.durationMinutes(),
+                shown.minimumDurationMinutes(),
+                shown.price()));
+    assertThat(title.revision().title()).isEqualTo("Fix a tap");
+    var currency =
+        Quote.agree(
+            fixed("499", 60),
+            null,
+            new Quote.Seen(
+                shown.title(),
+                shown.pricingType(),
+                "USD",
+                shown.unitPrice(),
+                shown.durationMinutes(),
+                shown.minimumDurationMinutes(),
+                shown.price()));
+    assertThat(currency.revision()).isNotNull();
+
     // Same terms, but a price that doesn't add up: the right price comes back.
     var wrong = Quote.agree(fixed("499", 60), null, seen(fixed("499", 60), "450")).revision();
     assertThat(wrong.agreedPrice()).isEqualByComparingTo("499");
@@ -111,7 +140,9 @@ class QuoteTest {
 
   private static Quote.Seen seen(OfferingTerms terms, String price) {
     return new Quote.Seen(
+        terms.title(),
         terms.pricingType(),
+        terms.currency(),
         terms.price(),
         terms.durationMinutes(),
         terms.minimumDurationMinutes(),

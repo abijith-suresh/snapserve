@@ -36,7 +36,7 @@ import { BookingSummary } from './booking-summary'
 import { bookingMinutes, hourlyLengths, quote } from './quote'
 import { ADDRESS_FIELDS, type AddressValues, addressSchema, NOTE_MAX } from './schemas'
 import { Step } from './step'
-import { TermsChanged } from './terms-changed'
+import { type ShownTerms, TermsChanged } from './terms-changed'
 import { TimePicker } from './time-picker'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -106,6 +106,13 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
     length?: string
   }>({})
   const [formError, setFormError] = useState<ReactNode>(null)
+  // The pro's new terms after a 409, until the server answers again or the customer changes a
+  // choice. Kept as data, so what the alert says always follows the choices on the page.
+  const [revision, setRevision] = useState<{
+    offeringId: string
+    shown: ShownTerms
+    revised: RevisedQuote
+  } | null>(null)
   const serviceHeading = useRef<HTMLHeadingElement>(null)
   const timeHeading = useRef<HTMLHeadingElement>(null)
 
@@ -186,6 +193,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
               item.id === offeringId
                 ? {
                     ...item,
+                    title: revised.title,
                     pricingType: revised.pricingType,
                     price: revised.unitPrice,
                     durationMinutes: revised.durationMinutes ?? undefined,
@@ -228,6 +236,10 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
       return
     }
     setStepErrors({})
+    // The revised terms this send agrees to, if any. Their alert leaves while the request is out,
+    // and comes back if the request fails without the server deciding anything.
+    const agreeing = revision
+    setRevision(null)
 
     let result: Awaited<ReturnType<typeof requestBooking>>
     try {
@@ -245,14 +257,22 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
         // The server prices the booking; these say what this page showed, so a change by the pro
         // since then comes back as a revised quote instead of being booked unseen.
         expectedTerms: {
+          title: offering.title,
           pricingType: offering.pricingType,
+          currency: offering.currency,
           price: offering.price,
           durationMinutes: offering.durationMinutes,
           minimumDurationMinutes: offering.minimumDurationMinutes,
         },
-        expectedPrice: price.amount,
+        // Agreeing to a revision for the length it was priced for: send the server's own figure,
+        // so rounding here can never bounce the request back again.
+        expectedPrice:
+          agreeing?.offeringId === offering.id && agreeing.revised.bookedMinutes === minutes
+            ? agreeing.revised.agreedPrice
+            : price.amount,
       })
     } catch {
+      setRevision(agreeing)
       setFormError(<FormAlert>{NETWORK_ERROR}</FormAlert>)
       return
     }
@@ -283,14 +303,11 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
       if (revised.pricingType === 'HOURLY' && revised.bookedMinutes !== minutes) {
         update({ duration: revised.bookedMinutes })
       }
-      setFormError(
-        <TermsChanged
-          name={name}
-          shown={{ terms: offering, minutes, total: price.total }}
-          revised={revised}
-          formId={FORM_ID}
-        />
-      )
+      setRevision({
+        offeringId: offering.id,
+        shown: { terms: offering, minutes, total: price.total },
+        revised,
+      })
       return
     }
     if (response.status === 409 && fieldErrors.start) {
@@ -329,6 +346,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
       if (message) setFormError(<FormAlert>{message}</FormAlert>)
       return
     }
+    if (response.status >= 500) setRevision(agreeing)
     setFormError(
       <FormAlert>
         {isProblem(error) && response.status < 500
@@ -342,6 +360,19 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
       </FormAlert>
     )
   }, reportProblems)
+
+  const termsChanged =
+    revision && offering?.id === revision.offeringId && price ? (
+      <TermsChanged
+        name={name}
+        shown={revision.shown}
+        revised={revision.revised}
+        total={price.total}
+        estimate={price.estimate}
+        timeKept={start !== null}
+        formId={FORM_ID}
+      />
+    ) : null
 
   const isHourly = offering?.pricingType === 'HOURLY'
   const steps = {
@@ -389,6 +420,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
                 setStepErrors({})
                 setNotice(null)
                 setFormError(null)
+                setRevision(null)
                 update({ service: id, duration: null, start: null })
               }}
             />
@@ -412,6 +444,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
                   onChange={(event) => {
                     setStepErrors({})
                     setNotice(null)
+                    setRevision(null)
                     update({ duration: Number(event.target.value), start: null })
                   }}
                 >
@@ -456,10 +489,14 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
                 timeZone={pro.timeZone}
                 date={state.date}
                 start={start}
-                onDate={(date) => update({ date })}
+                onDate={(date) => {
+                  setRevision(null)
+                  update({ date })
+                }}
                 onStart={(value, date) => {
                   setStepErrors({})
                   setNotice(null)
+                  setRevision(null)
                   update({ start: value, date })
                 }}
                 notice={notice ?? (startGone ? START_GONE : null)}
@@ -571,7 +608,14 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
             city={city}
             formId={FORM_ID}
             submitting={isSubmitting}
-            formError={formError}
+            formError={
+              termsChanged || formError ? (
+                <div className="grid gap-3">
+                  {termsChanged}
+                  {formError}
+                </div>
+              ) : null
+            }
           />
         </aside>
       </div>

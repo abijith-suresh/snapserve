@@ -78,8 +78,14 @@ public record CreateBookingRequest(
   /** A service's terms, with the same fields as the pro's public page. */
   @Schema(name = "ExpectedTerms")
   public record ExpectedTerms(
+      @Schema(requiredMode = RequiredMode.REQUIRED, example = "Fix a leaking tap")
+          @NotBlank(message = "Enter the service's title")
+          String title,
       @Schema(requiredMode = RequiredMode.REQUIRED) @NotNull(message = "Choose a pricing type")
           PricingType pricingType,
+      @Schema(requiredMode = RequiredMode.REQUIRED, example = "INR")
+          @NotBlank(message = "Enter the currency")
+          String currency,
       @Schema(
               requiredMode = RequiredMode.REQUIRED,
               description = "Fixed price, or hourly rate for HOURLY",
@@ -97,7 +103,9 @@ public record CreateBookingRequest(
         durationMinutes,
         new NewBooking.Place(addressLine1, addressLine2, citySlug, postalCode),
         new Quote.Seen(
+            expectedTerms.title(),
             expectedTerms.pricingType(),
+            expectedTerms.currency(),
             expectedTerms.price(),
             expectedTerms.durationMinutes(),
             expectedTerms.minimumDurationMinutes(),

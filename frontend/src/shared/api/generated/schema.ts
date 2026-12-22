@@ -685,6 +685,8 @@ export interface components {
             title: string;
         };
         ExpectedTerms: {
+            /** @example INR */
+            currency: string;
             /**
              * Format: int32
              * @description Set for FIXED
@@ -704,6 +706,8 @@ export interface components {
             price: number;
             /** @enum {string} */
             pricingType: "FIXED" | "HOURLY";
+            /** @example Fix a leaking tap */
+            title: string;
         };
         /** @description Log in with email and password */
         LoginRequest: {
@@ -1093,6 +1097,8 @@ export interface components {
             minimumDurationMinutes?: number | null;
             /** @enum {string} */
             pricingType: "FIXED" | "HOURLY";
+            /** @example Fix a leaking tap */
+            title: string;
             /**
              * @description Fixed price, or hourly rate for HOURLY
              * @example 800
