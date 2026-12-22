@@ -38,7 +38,7 @@ class Notification {
   @Column(columnDefinition = "text", updatable = false)
   private String body;
 
-  // Set only by the repository's updates, so reading twice keeps the first time.
+  // Changed only by the repository's updates, so reading twice keeps the first time.
   @Column(name = "read_at", updatable = false)
   private Instant readAt;
 
@@ -54,6 +54,11 @@ class Notification {
     title = fit(notice.title());
     body = notice.body();
     createdAt = now;
+  }
+
+  /** For one saved as already read. */
+  void readFrom(Instant time) {
+    readAt = time;
   }
 
   /** Cuts a title to the column, never between the two halves of a surrogate pair. */

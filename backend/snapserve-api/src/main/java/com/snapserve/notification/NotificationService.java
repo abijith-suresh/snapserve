@@ -1,6 +1,9 @@
 package com.snapserve.notification;
 
+import com.snapserve.booking.BookingEvent;
+import com.snapserve.booking.BookingService.BookingView;
 import com.snapserve.shared.Paging;
+import com.snapserve.shared.SchedulingProperties;
 import com.snapserve.shared.exception.ApiException;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,10 +25,35 @@ public class NotificationService {
 
   private final NotificationRepository notifications;
   private final Clock clock;
+  private final SchedulingProperties scheduling;
 
-  NotificationService(NotificationRepository notifications, Clock clock) {
+  NotificationService(
+      NotificationRepository notifications, Clock clock, SchedulingProperties scheduling) {
     this.notifications = notifications;
     this.clock = clock;
+    this.scheduling = scheduling;
+  }
+
+  /**
+   * Writes the notification one person would have had for something that happened to a booking in
+   * the past, for seeded history. No email is sent. Live changes don't come through here: they
+   * reach {@link Notifier} from their events.
+   *
+   * @param recipientId someone the event is news to; nothing is written for anyone else
+   * @param happened when it happened, which dates the notification
+   */
+  @Transactional
+  public void recordPast(
+      BookingEvent event, BookingView booking, UUID recipientId, Instant happened, boolean read) {
+    BookingNotices.about(event, booking, scheduling.zone()).stream()
+        .filter(notice -> notice.recipientId().equals(recipientId))
+        .forEach(notice -> {
+          var notification = new Notification(notice, happened);
+          if (read) {
+            notification.readFrom(happened);
+          }
+          notifications.save(notification);
+        });
   }
 
   /** The account's notifications, newest first. */

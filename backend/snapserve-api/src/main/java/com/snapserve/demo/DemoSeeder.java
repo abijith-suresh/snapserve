@@ -1,10 +1,20 @@
 package com.snapserve.demo;
 
+import com.snapserve.booking.BookingCancelled;
+import com.snapserve.booking.BookingCompleted;
+import com.snapserve.booking.BookingConfirmed;
+import com.snapserve.booking.BookingDeclined;
+import com.snapserve.booking.BookingEvent;
+import com.snapserve.booking.BookingExpired;
+import com.snapserve.booking.BookingParty;
+import com.snapserve.booking.BookingRequested;
+import com.snapserve.booking.BookingService;
 import com.snapserve.demo.DemoData.Customer;
 import com.snapserve.demo.DemoData.Job;
 import com.snapserve.demo.DemoData.Offer;
 import com.snapserve.demo.DemoData.Pro;
 import com.snapserve.demo.DemoData.State;
+import com.snapserve.notification.NotificationService;
 import com.snapserve.shared.SchedulingProperties;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -14,6 +24,8 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +49,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>This writes other modules' tables with plain SQL, which nothing else may do. A marketplace
  * with a history can't be built through their services: they refuse bookings in the past and give
  * no way to back-date one. It therefore lives apart from them, only ever inserts, and publishes no
- * domain events, so seeding sends no notifications or mail. The database constraints still apply,
- * and tests check the result against the booking rules.
+ * domain events, so seeding sends no mail. The demo logins' in-app notifications are written by the
+ * notification module, in its own wording. The database constraints still apply, and tests check
+ * the result against the booking rules.
  *
  * <p>It seeds only while there are no customer or pro accounts, so it never touches data a person
  * made, and a restart changes nothing (dates stay where the first seeding put them). It runs in one
@@ -56,7 +69,14 @@ class DemoSeeder {
   /** Any fixed number; it only has to be the same in every instance. */
   private static final long LOCK_KEY = 0x534e_4150_4445_4d4fL;
 
+  /** How many notifications each demo login starts with, and how many of those are unread. */
+  static final int NEWS = 5;
+
+  static final int UNREAD_NEWS = 2;
+
   private final JdbcClient jdbc;
+  private final BookingService bookings;
+  private final NotificationService notifications;
   private final PasswordEncoder passwordEncoder;
   private final SchedulingProperties scheduling;
   private final Clock clock;
@@ -64,11 +84,15 @@ class DemoSeeder {
 
   DemoSeeder(
       JdbcClient jdbc,
+      BookingService bookings,
+      NotificationService notifications,
       PasswordEncoder passwordEncoder,
       SchedulingProperties scheduling,
       Clock clock,
       PlatformTransactionManager transactionManager) {
     this.jdbc = jdbc;
+    this.bookings = bookings;
+    this.notifications = notifications;
     this.passwordEncoder = passwordEncoder;
     this.scheduling = scheduling;
     this.clock = clock;
@@ -156,6 +180,7 @@ class DemoSeeder {
             .list()
             .stream()
             .collect(Collectors.toMap(Category::slug, category -> category));
+    private final List<News> news = new ArrayList<>();
     private UUID admin;
 
     void run() {
@@ -169,8 +194,57 @@ class DemoSeeder {
       for (int i = 0; i < DemoData.JOBS.size(); i++) {
         booking(i, DemoData.JOBS.get(i));
       }
-      // In-app notifications for the demo logins belong here once the feature that writes them
-      // exists, so their wording and types match what it produces.
+      notifyLogin(DemoData.CUSTOMER_LOGIN);
+      notifyLogin(DemoData.PRO_LOGIN);
+    }
+
+    /** The newest few things that happened to the login's bookings, the latest still unread. */
+    private void notifyLogin(String email) {
+      var recipient = accounts.get(email);
+      var latest =
+          news.stream()
+              .filter(item -> item.recipient().equals(recipient))
+              .sorted(Comparator.comparing(News::happened).reversed())
+              .limit(NEWS)
+              .toList();
+      for (int i = 0; i < latest.size(); i++) {
+        var item = latest.get(i);
+        notifications.recordPast(
+            item.event(),
+            bookings.get(recipient, item.event().bookingId()),
+            recipient,
+            item.happened(),
+            i >= UNREAD_NEWS);
+      }
+    }
+
+    /** Remembers who would have been told of the latest thing that happened to a booking. */
+    private void remember(
+        State state,
+        UUID booking,
+        UUID customer,
+        UUID pro,
+        Instant start,
+        String reason,
+        Instant happened) {
+      BookingEvent event =
+          switch (state) {
+            case REQUESTED -> new BookingRequested(booking, customer, pro, start);
+            case CONFIRMED -> new BookingConfirmed(booking, customer, pro, start);
+            case DECLINED -> new BookingDeclined(booking, customer, pro, start, reason);
+            case CANCELLED_BY_CUSTOMER ->
+                new BookingCancelled(booking, customer, pro, start, BookingParty.CUSTOMER, reason);
+            case CANCELLED_BY_PRO ->
+                new BookingCancelled(booking, customer, pro, start, BookingParty.PROVIDER, reason);
+            case EXPIRED -> new BookingExpired(booking, customer, pro, start);
+            case COMPLETED -> new BookingCompleted(booking, customer, pro, start);
+          };
+      // Both sides are candidates; the notification module writes only for those it's news to.
+      for (var recipient : List.of(customer, pro)) {
+        if (event.actor().filter(by -> by == partyOf(recipient, customer)).isEmpty()) {
+          news.add(new News(recipient, event, happened));
+        }
+      }
     }
 
     /**
@@ -364,6 +438,7 @@ class DemoSeeder {
           changes,
           at(asked),
           at(updated));
+      remember(state, id, customerId, proId, start, job.reason(), updated);
       if (job.review() != null) {
         review(index, job, id, customerId, proId, completed);
       }
@@ -430,6 +505,10 @@ class DemoSeeder {
     }
   }
 
+  private static BookingParty partyOf(UUID recipient, UUID customer) {
+    return recipient.equals(customer) ? BookingParty.CUSTOMER : BookingParty.PROVIDER;
+  }
+
   private static String status(State state) {
     return switch (state) {
       case CANCELLED_BY_CUSTOMER, CANCELLED_BY_PRO -> "CANCELLED";
@@ -459,6 +538,8 @@ class DemoSeeder {
   private static Object at(Instant instant) {
     return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
   }
+
+  private record News(UUID recipient, BookingEvent event, Instant happened) {}
 
   private record City(UUID id, String slug, String name) {}
 
