@@ -122,6 +122,21 @@ class Account {
     return suspendedAt != null;
   }
 
+  Instant suspendedAt() {
+    return suspendedAt;
+  }
+
+  /** Idempotent: the time of the first suspension is kept. */
+  void suspend(Instant at) {
+    if (suspendedAt == null) {
+      suspendedAt = at;
+    }
+  }
+
+  void reinstate() {
+    suspendedAt = null;
+  }
+
   AccountSummary toSummary() {
     return new AccountSummary(id, email, displayName, phone, photoMediaId, role, createdAt);
   }

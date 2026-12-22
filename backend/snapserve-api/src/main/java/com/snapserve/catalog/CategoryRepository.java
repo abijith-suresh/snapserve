@@ -9,5 +9,7 @@ interface CategoryRepository extends JpaRepository<Category, UUID> {
 
   List<Category> findByActiveTrueOrderBySortOrderAscNameAsc();
 
+  List<Category> findAllByOrderBySortOrderAscNameAsc();
+
   Optional<Category> findBySlugAndActiveTrue(String slug);
 }

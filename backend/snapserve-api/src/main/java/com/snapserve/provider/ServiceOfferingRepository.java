@@ -1,5 +1,6 @@
 package com.snapserve.provider;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,6 +20,12 @@ interface ServiceOfferingRepository extends JpaRepository<ServiceOffering, UUID>
       "select o from ServiceOffering o where o.providerId = :providerId and o.active = true"
           + " order by o.createdAt asc, o.id asc")
   List<ServiceOffering> findActiveForProvider(@Param("providerId") UUID providerId);
+
+  /** {@link #findActiveForProvider} for many pros at once. */
+  @Query(
+      "select o from ServiceOffering o where o.providerId in :providerIds and o.active = true"
+          + " order by o.createdAt asc, o.id asc")
+  List<ServiceOffering> findActiveForProviders(@Param("providerIds") Collection<UUID> providerIds);
 
   boolean existsByProviderIdAndActiveTrue(UUID providerId);
 

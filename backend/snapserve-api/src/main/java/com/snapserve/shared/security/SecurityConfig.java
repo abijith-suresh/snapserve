@@ -78,6 +78,8 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers(HttpMethod.HEAD, "/api/v1/media/*")
                 .permitAll()
+                .requestMatchers("/api/v1/admin/**")
+                .hasRole("ADMIN")
                 .requestMatchers("/api/v1/providers/me/**")
                 .hasRole("PROVIDER")
                 // Only customers book; a pro can never book anyone, themselves included.
