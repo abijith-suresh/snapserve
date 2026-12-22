@@ -173,6 +173,7 @@ function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHo
         {step === 1 ? (
           <CitiesStep
             cities={cities.data}
+            current={profile.cities}
             citiesFailed={cities.isError}
             defaultValue={cityIds}
             basics={basics}
@@ -303,6 +304,7 @@ function BasicsStep({
 
 function CitiesStep({
   cities,
+  current,
   citiesFailed,
   defaultValue,
   basics,
@@ -311,6 +313,7 @@ function CitiesStep({
   onSaved,
 }: {
   cities: City[] | undefined
+  current: City[]
   citiesFailed: boolean
   defaultValue: string[]
   basics: BasicsValues
@@ -355,6 +358,7 @@ function CitiesStep({
       <CityPicker
         id="onboarding-cities"
         cities={cities}
+        current={current}
         value={cityIds}
         onChange={(ids) =>
           setValue('cityIds', ids, { shouldValidate: errors.cityIds !== undefined })

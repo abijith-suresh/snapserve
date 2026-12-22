@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useViewerRole } from '@/app/navigation'
-import { SERVICE_CATEGORIES } from '@/features/catalog/categories'
+import { useCategories } from '@/features/pro/api'
 import { Wordmark } from './wordmark'
 
 const linkClass =
@@ -8,6 +8,7 @@ const linkClass =
 
 export function SiteFooter() {
   const year = new Date().getFullYear()
+  const categories = useCategories()
   const isGuest = useViewerRole() === 'guest'
 
   return (
@@ -24,7 +25,7 @@ export function SiteFooter() {
         <nav aria-label="Services">
           <h2 className="font-semibold text-sm">Services</h2>
           <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
-            {SERVICE_CATEGORIES.map((category) => (
+            {categories.data?.map((category) => (
               <li key={category.slug}>
                 <Link to={`/pros?category=${category.slug}`} className={linkClass}>
                   {category.name}

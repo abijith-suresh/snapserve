@@ -25,11 +25,8 @@ const NAV_BY_ROLE: Record<ViewerRole, NavItem[]> = {
     { label: 'Bookings', to: '/pro/bookings' },
     { label: 'My profile', to: '/pro/profile' },
   ],
-  admin: [
-    { label: 'Overview', to: '/admin' },
-    { label: 'Pros', to: '/admin/pros' },
-    { label: 'Reviews', to: '/admin/reviews' },
-  ],
+  // The console has its own section tabs, so one link gets an admin there.
+  admin: [{ label: 'Admin console', to: '/admin' }],
 }
 
 const VIEWER_ROLE: Record<AccountRole, ViewerRole> = {

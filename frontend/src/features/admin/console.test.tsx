@@ -1,0 +1,430 @@
+import { onlineManager } from '@tanstack/react-query'
+import { screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { discoveryKeys } from '@/features/discovery/api'
+import { endSession, startSession } from '@/shared/api/session'
+import { renderApp } from '@/test/render'
+import { authResponse, HttpResponse, http, page, problem, proProfile, server } from '@/test/server'
+import type { AdminAccount, AdminCategory, AdminOverview, AdminPro, AdminReview } from './api'
+
+const admin = () => startSession(authResponse({ role: 'ADMIN', displayName: 'Admin One' }))
+
+const PRO: AdminPro = {
+  id: 'p1',
+  displayName: 'Ravi Kumar',
+  headline: 'Licensed plumber',
+  bio: 'Ten years of fixing leaks.',
+  yearsExperience: 10,
+  joinedAt: '2026-03-01T10:00:00Z',
+  suspended: false,
+  listed: true,
+  cities: [{ id: 'c1', slug: 'kochi', name: 'Kochi' }],
+  services: [
+    {
+      title: 'Fix a leaking tap',
+      categoryName: 'Plumbing',
+      pricingType: 'FIXED',
+      price: 499,
+      durationMinutes: 60,
+    },
+  ],
+  rating: 4.5,
+  reviewCount: 2,
+}
+
+const ACCOUNT: AdminAccount = {
+  id: 'a1',
+  displayName: 'Asha Rao',
+  email: 'asha@example.com',
+  role: 'CUSTOMER',
+  createdAt: '2026-12-01T10:00:00Z',
+}
+
+const REVIEW: AdminReview = {
+  id: 'r1',
+  customerName: 'Asha Rao',
+  proId: 'p1',
+  proName: 'Ravi Kumar',
+  rating: 1,
+  comment: 'Rude words',
+  createdAt: '2026-12-10T10:00:00Z',
+}
+
+const category = (name: string, overrides: Partial<AdminCategory> = {}): AdminCategory => ({
+  id: name.toLowerCase(),
+  slug: name.toLowerCase(),
+  name,
+  active: true,
+  serviceCount: 1,
+  ...overrides,
+})
+
+/** Records each change, and answers 204. */
+function changes() {
+  const seen: string[] = []
+  const record = async ({ request }: { request: Request }) => {
+    const body = await request.text()
+    seen.push(`${request.method} ${new URL(request.url).pathname}${body ? ` ${body}` : ''}`)
+    return new HttpResponse(null, { status: 204 })
+  }
+  server.use(
+    http.put('*/api/v1/admin/*', record),
+    http.put('*/api/v1/admin/*/*', record),
+    http.put('*/api/v1/admin/*/*/*', record),
+    http.delete('*/api/v1/admin/*/*/*', record)
+  )
+  return seen
+}
+
+afterEach(() => onlineManager.setOnline(true))
+
+describe('who gets in', () => {
+  it.each([
+    ['CUSTOMER', '/bookings'],
+    ['PROVIDER', '/pro/dashboard'],
+  ] as const)('sends a %s to their own home', async (role, home) => {
+    startSession(authResponse({ role }))
+    server.use(
+      http.get('*/api/v1/bookings', () => HttpResponse.json(page([]))),
+      http.get('*/api/v1/bookings/counts', () =>
+        HttpResponse.json({ requested: 0, upcoming: 0, awaitingCompletion: 0 })
+      )
+    )
+    const { router } = renderApp('/admin/people')
+    await waitFor(() => expect(router.state.location.pathname).toBe(home))
+  })
+
+  it('sends a visitor to log in and back', async () => {
+    endSession()
+    const { router } = renderApp('/admin/reviews')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    expect(router.state.location.search).toBe('?returnTo=%2Fadmin%2Freviews')
+  })
+})
+
+describe('the overview', () => {
+  const overview: AdminOverview = {
+    accounts: [
+      { role: 'CUSTOMER', total: 12, suspended: 1 },
+      { role: 'PROVIDER', total: 20, suspended: 2 },
+      { role: 'ADMIN', total: 1, suspended: 0 },
+    ],
+    bookings: [
+      { status: 'REQUESTED', count: 4 },
+      { status: 'COMPLETED', count: 30 },
+    ],
+    topCategories: [{ slug: 'plumbing', name: 'Plumbing', bookings: 18 }],
+    prosWaiting: 5,
+    hiddenReviews: 2,
+  }
+
+  it('shows the numbers and links to what needs attention', async () => {
+    admin()
+    server.use(http.get('*/api/v1/admin/overview', () => HttpResponse.json(overview)))
+    renderApp('/admin')
+
+    expect(
+      await screen.findByRole('link', { name: /5\s*Pros waiting for verification/ })
+    ).toHaveAttribute('href', '/admin/pros')
+    expect(screen.getByRole('link', { name: /3\s*Suspended accounts/ })).toHaveAttribute(
+      'href',
+      '/admin/people?status=SUSPENDED'
+    )
+    expect(screen.getByText('2 suspended')).toBeInTheDocument()
+    expect(screen.getByText('Completed')).toBeInTheDocument()
+    expect(screen.getByText('18')).toBeInTheDocument()
+  })
+
+  it('offers a retry when it can’t load', async () => {
+    admin()
+    server.use(http.get('*/api/v1/admin/overview', () => problem(500, 'Unexpected server error')))
+    const { user } = renderApp('/admin')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('The numbers couldn’t be loaded')
+    server.use(http.get('*/api/v1/admin/overview', () => HttpResponse.json(overview)))
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Most booked services')).toBeInTheDocument()
+  })
+})
+
+describe('verification', () => {
+  beforeEach(() => admin())
+
+  it('grants the badge and refreshes what customers see', async () => {
+    let waiting = [PRO]
+    server.use(
+      http.get('*/api/v1/admin/pros', () => HttpResponse.json(page(waiting))),
+      http.put('*/api/v1/admin/pros/p1/verification', () => {
+        waiting = []
+        return new HttpResponse(null, { status: 204 })
+      })
+    )
+    const { user, queryClient } = renderApp('/admin/pros')
+    queryClient.setQueryData(discoveryKeys.provider('p1'), {})
+
+    expect(await screen.findByText('Ten years of fixing leaks.')).toBeInTheDocument()
+    expect(screen.getByText('₹499, 1 hour')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Verify Ravi Kumar' }))
+
+    expect(await screen.findByText('Nobody is waiting')).toBeInTheDocument()
+    expect(screen.getByText('Ravi Kumar is now verified.')).toBeInTheDocument()
+    expect(queryClient.getQueryState(discoveryKeys.provider('p1'))?.isInvalidated).toBe(true)
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'Pros to verify' })).toHaveFocus()
+    )
+  })
+
+  it('asks before revoking, and does nothing on cancel', async () => {
+    const seen = changes()
+    server.use(
+      http.get('*/api/v1/admin/pros', () =>
+        HttpResponse.json(page([{ ...PRO, verifiedAt: '2026-12-01T10:00:00Z' }]))
+      )
+    )
+    const { user } = renderApp('/admin/pros?show=verified')
+
+    const revoke = await screen.findByRole('button', { name: 'Revoke Ravi Kumar’s badge' })
+    await user.click(revoke)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(seen).toEqual([])
+    expect(revoke).toHaveFocus()
+
+    await user.click(revoke)
+    await user.click(screen.getByRole('button', { name: 'Revoke badge' }))
+    await waitFor(() => expect(seen).toEqual(['DELETE /api/v1/admin/pros/p1/verification']))
+  })
+})
+
+describe('accounts', () => {
+  beforeEach(() => admin())
+
+  it('searches and filters through the URL', async () => {
+    const asked: string[] = []
+    server.use(
+      http.get('*/api/v1/admin/accounts', ({ request }) => {
+        asked.push(new URL(request.url).search)
+        return HttpResponse.json(page([ACCOUNT]))
+      })
+    )
+    const { user, router } = renderApp('/admin/people')
+
+    await user.type(await screen.findByRole('searchbox'), 'asha{Enter}')
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Status' })).getByRole('link', {
+        name: 'Suspended',
+      })
+    )
+    await waitFor(() => expect(router.state.location.search).toBe('?q=asha&status=SUSPENDED'))
+    await waitFor(() => expect(asked.at(-1)).toBe('?q=asha&status=SUSPENDED&page=0'))
+  })
+
+  it('says what suspending does, then reinstates without asking', async () => {
+    let account = ACCOUNT
+    const seen: string[] = []
+    server.use(
+      http.get('*/api/v1/admin/accounts', () => HttpResponse.json(page([account]))),
+      http.put('*/api/v1/admin/accounts/a1/suspension', () => {
+        seen.push('suspend')
+        account = { ...ACCOUNT, suspendedAt: '2026-12-22T10:00:00Z' }
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.delete('*/api/v1/admin/accounts/a1/suspension', () => {
+        seen.push('reinstate')
+        account = ACCOUNT
+        return new HttpResponse(null, { status: 204 })
+      })
+    )
+    const { user } = renderApp('/admin/people')
+
+    await user.click(await screen.findByRole('button', { name: 'Suspend Asha Rao' }))
+    const dialog = screen.getByRole('dialog', { name: 'Suspend Asha Rao?' })
+    expect(dialog).toHaveTextContent('up to 15 minutes')
+    expect(dialog).toHaveTextContent('Their bookings stay as they are')
+    await user.click(within(dialog).getByRole('button', { name: 'Suspend account' }))
+
+    await user.click(await screen.findByRole('button', { name: 'Reinstate Asha Rao' }))
+    expect(await screen.findByRole('button', { name: 'Suspend Asha Rao' })).toBeInTheDocument()
+    expect(seen).toEqual(['suspend', 'reinstate'])
+  })
+
+  it('reports a failure at once when offline, and keeps the question open', async () => {
+    server.use(http.get('*/api/v1/admin/accounts', () => HttpResponse.json(page([ACCOUNT]))))
+    server.use(http.put('*/api/v1/admin/accounts/a1/suspension', () => HttpResponse.error()))
+    const { user } = renderApp('/admin/people')
+
+    await user.click(await screen.findByRole('button', { name: 'Suspend Asha Rao' }))
+    onlineManager.setOnline(false)
+    await user.click(screen.getByRole('button', { name: 'Suspend account' }))
+    expect(await screen.findByText(/SnapServe couldn’t be reached/)).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('offers no suspension for admins', async () => {
+    server.use(
+      http.get('*/api/v1/admin/accounts', () =>
+        HttpResponse.json(page([{ ...ACCOUNT, role: 'ADMIN' as const }]))
+      )
+    )
+    renderApp('/admin/people')
+    expect(await screen.findByText('Admins can’t be suspended')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Suspend/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('reviews', () => {
+  beforeEach(() => admin())
+
+  it('hides after asking and shows who hid it', async () => {
+    let review = REVIEW
+    server.use(
+      http.get('*/api/v1/admin/reviews', () => HttpResponse.json(page([review]))),
+      http.put('*/api/v1/admin/reviews/r1/hidden', () => {
+        review = { ...REVIEW, hiddenAt: '2026-12-22T10:00:00Z', hiddenByName: 'Admin One' }
+        return new HttpResponse(null, { status: 204 })
+      })
+    )
+    const { user } = renderApp('/admin/reviews')
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Hide Asha Rao’s review of Ravi Kumar' })
+    )
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('stops counting towards their rating')
+    await user.click(within(dialog).getByRole('button', { name: 'Hide review' }))
+
+    expect(await screen.findByText(/by Admin One on 22 Dec 2026/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Unhide Asha Rao’s review of Ravi Kumar' })
+    ).toBeInTheDocument()
+  })
+
+  it('has an empty state per filter', async () => {
+    server.use(http.get('*/api/v1/admin/reviews', () => HttpResponse.json(page([]))))
+    renderApp('/admin/reviews?visibility=HIDDEN')
+    expect(await screen.findByText('No hidden reviews')).toBeInTheDocument()
+  })
+})
+
+describe('categories', () => {
+  let list: AdminCategory[]
+
+  beforeEach(() => {
+    admin()
+    list = [category('Plumbing'), category('Cleaning'), category('Painting', { active: false })]
+    server.use(http.get('*/api/v1/admin/categories', () => HttpResponse.json(list)))
+  })
+
+  it('reorders with buttons, sending the whole order', async () => {
+    const sent: unknown[] = []
+    server.use(
+      http.put('*/api/v1/admin/categories/order', async ({ request }) => {
+        const { ids } = (await request.json()) as { ids: string[] }
+        sent.push(ids)
+        list = ids.map((id) => list.find((item) => item.id === id) as AdminCategory)
+        return new HttpResponse(null, { status: 204 })
+      })
+    )
+    const { user } = renderApp('/admin/categories')
+
+    expect(await screen.findByRole('button', { name: 'Move Plumbing up' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Move Cleaning up' }))
+
+    expect(await screen.findByText('Cleaning moved to position 1 of 3.')).toBeInTheDocument()
+    expect(sent).toEqual([['cleaning', 'plumbing', 'painting']])
+    // At the top now, so focus moves to the button that still does something.
+    expect(screen.getByRole('button', { name: 'Move Cleaning down' })).toHaveFocus()
+  })
+
+  it('puts a duplicate name on the field', async () => {
+    server.use(
+      http.post('*/api/v1/admin/categories', () =>
+        problem(409, 'A category with this name already exists', {
+          name: 'A category with this name already exists',
+        })
+      )
+    )
+    const { user } = renderApp('/admin/categories')
+
+    await user.click(await screen.findByRole('button', { name: 'Add category' }))
+    const dialog = screen.getByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Name'), 'plumbing')
+    await user.click(within(dialog).getByRole('button', { name: 'Add category' }))
+
+    const name = within(dialog).getByLabelText('Name')
+    await waitFor(() => expect(name).toHaveAttribute('aria-invalid', 'true'))
+    expect(name).toHaveAccessibleDescription('A category with this name already exists')
+    expect(name).toHaveFocus()
+  })
+
+  it('asks before deactivating, and activates without asking', async () => {
+    const sent: unknown[] = []
+    server.use(
+      http.patch('*/api/v1/admin/categories/:id', async ({ request, params }) => {
+        sent.push([params.id, await request.json()])
+        return HttpResponse.json(category('Plumbing'))
+      })
+    )
+    const { user } = renderApp('/admin/categories')
+
+    await user.click(await screen.findByRole('button', { name: 'Deactivate Plumbing' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('1 service uses it now')
+    await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Activate Painting' }))
+
+    await waitFor(() =>
+      expect(sent).toEqual([
+        ['plumbing', { active: false }],
+        ['painting', { active: true }],
+      ])
+    )
+  })
+})
+
+it('lists cities with how many pros work there', async () => {
+  admin()
+  server.use(
+    http.get('*/api/v1/admin/cities', () =>
+      HttpResponse.json([
+        { id: 'c1', slug: 'kochi', name: 'Kochi', state: 'Kerala', active: true, proCount: 3 },
+      ])
+    )
+  )
+  renderApp('/admin/cities')
+  expect(await screen.findByText(/3 pros work there/)).toBeInTheDocument()
+})
+
+describe('what customers and pros see', () => {
+  it('lists only the categories the catalog offers on the home page and footer', async () => {
+    endSession()
+    server.use(
+      http.get('*/api/v1/categories', () =>
+        HttpResponse.json([{ id: 'x', slug: 'plumbing', name: 'Pipes and taps' }])
+      )
+    )
+    renderApp('/')
+    await waitFor(() =>
+      expect(screen.getAllByRole('link', { name: /Pipes and taps/ })).toHaveLength(2)
+    )
+    expect(screen.queryByRole('link', { name: /Electrical/ })).not.toBeInTheDocument()
+  })
+
+  it('lets a pro keep or drop a city that has been retired', async () => {
+    startSession(authResponse({ role: 'PROVIDER', displayName: 'Ravi Kumar' }))
+    server.use(
+      http.get('*/api/v1/providers/me/profile', () =>
+        HttpResponse.json(proProfile({ cities: [{ id: 'gone', slug: 'mysuru', name: 'Mysuru' }] }))
+      )
+    )
+    const { user } = renderApp('/pro/profile')
+
+    const retired = await screen.findByRole('checkbox', { name: /Mysuru\s*No longer offered/ })
+    expect(retired).toBeChecked()
+    await user.click(screen.getByRole('checkbox', { name: /Bengaluru/ }))
+    expect(retired).toBeChecked()
+    await user.click(retired)
+    expect(retired).not.toBeChecked()
+  })
+})

@@ -112,6 +112,7 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
         <CityPicker
           id="profile-cities"
           cities={cities.data}
+          current={profile.cities}
           value={cityIds}
           onChange={(ids) =>
             setValue('cityIds', ids, {

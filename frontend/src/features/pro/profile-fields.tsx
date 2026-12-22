@@ -66,6 +66,11 @@ export function BasicsFields({ idPrefix, field, errors }: BasicsFieldsProps) {
 interface CityPickerProps {
   id: string
   cities: City[] | undefined
+  /**
+   * The cities the pro already has. One that has since been retired is still shown, so it can be
+   * kept or dropped; without it, saving would carry a choice nobody can see.
+   */
+  current?: City[]
   value: string[]
   onChange: (cityIds: string[]) => void
   error?: string
@@ -75,7 +80,8 @@ interface CityPickerProps {
 /** The cities a pro serves, as toggles. Native checkboxes keep keyboard and screen readers. */
 export function CityPicker({
   id,
-  cities,
+  cities: offered,
+  current = [],
   value,
   onChange,
   error,
@@ -83,6 +89,10 @@ export function CityPicker({
 }: CityPickerProps) {
   const errorId = error ? `${id}-error` : undefined
   const selected = new Set(value)
+  const retired = offered
+    ? current.filter((city) => offered.every((item) => item.id !== city.id))
+    : []
+  const cities = offered ? [...offered, ...retired] : undefined
 
   function toggle(cityId: string) {
     const next = new Set(selected)
@@ -129,7 +139,9 @@ export function CityPicker({
                     >
                       {city.name}
                     </span>
-                    {city.state ? (
+                    {retired.includes(city) ? (
+                      <span className="block text-muted-foreground text-xs">No longer offered</span>
+                    ) : city.state ? (
                       <span className="block truncate text-muted-foreground text-xs">
                         {city.state}
                       </span>

@@ -18,7 +18,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { SERVICE_CATEGORIES } from '@/features/catalog/categories'
+import { Skeleton } from '@/components/ui/skeleton'
+import { categoryIcon } from '@/features/catalog/categories'
+import { useCategories } from '@/features/pro/api'
 import { RequestTicket } from './request-ticket'
 
 export function LandingPage() {
@@ -34,11 +36,13 @@ export function LandingPage() {
   )
 }
 
-const ALL_SERVICES = 'all'
+// Not a possible slug, so no category can collide with it.
+const ALL_SERVICES = '*'
 
 function Hero() {
   const navigate = useNavigate()
   const [category, setCategory] = useState(ALL_SERVICES)
+  const categories = useCategories()
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -72,7 +76,7 @@ function Hero() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL_SERVICES}>All services</SelectItem>
-                  {SERVICE_CATEGORIES.map((item) => (
+                  {categories.data?.map((item) => (
                     <SelectItem key={item.slug} value={item.slug}>
                       {item.name}
                     </SelectItem>
@@ -94,6 +98,7 @@ function Hero() {
 }
 
 function Categories() {
+  const categories = useCategories()
   return (
     <section id="services" aria-labelledby="services-heading" className="scroll-mt-20 bg-muted/60">
       <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 lg:py-24">
@@ -108,22 +113,41 @@ function Categories() {
             See every pro
           </Link>
         </div>
-        <ul className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
-          {SERVICE_CATEGORIES.map(({ slug, name, blurb, icon: Icon }) => (
-            <li key={slug}>
-              <Link
-                to={`/pros?category=${slug}`}
-                className="group flex h-full flex-col rounded-xl border bg-card p-4 outline-none transition-[border-color,box-shadow] hover:border-primary/50 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:p-5"
-              >
-                <span className="grid size-12 place-items-center rounded-xl bg-muted text-foreground transition-colors group-hover:bg-accent group-hover:text-accent-foreground">
-                  <Icon aria-hidden="true" className="size-6" strokeWidth={1.75} />
-                </span>
-                <span className="mt-6 font-semibold text-lg leading-tight">{name}</span>
-                <span className="mt-1 text-muted-foreground text-sm leading-snug">{blurb}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {categories.isError ? (
+          <p role="alert" className="mt-10 text-muted-foreground">
+            The list of services couldn’t be loaded. Reload the page, or see every pro.
+          </p>
+        ) : (
+          <ul className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
+            {categories.data
+              ? categories.data.map(({ slug, name, description }) => {
+                  const Icon = categoryIcon(slug)
+                  return (
+                    <li key={slug}>
+                      <Link
+                        to={`/pros?category=${slug}`}
+                        className="group flex h-full flex-col rounded-xl border bg-card p-4 outline-none transition-[border-color,box-shadow] hover:border-primary/50 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:p-5"
+                      >
+                        <span className="grid size-12 place-items-center rounded-xl bg-muted text-foreground transition-colors group-hover:bg-accent group-hover:text-accent-foreground">
+                          <Icon aria-hidden="true" className="size-6" strokeWidth={1.75} />
+                        </span>
+                        <span className="mt-6 font-semibold text-lg leading-tight">{name}</span>
+                        {description ? (
+                          <span className="mt-1 text-muted-foreground text-sm leading-snug">
+                            {description}
+                          </span>
+                        ) : null}
+                      </Link>
+                    </li>
+                  )
+                })
+              : Array.from({ length: 8 }, (_, index) => (
+                  <li key={index} aria-hidden="true">
+                    <Skeleton className="h-40 rounded-xl" />
+                  </li>
+                ))}
+          </ul>
+        )}
       </div>
     </section>
   )
