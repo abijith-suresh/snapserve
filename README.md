@@ -25,7 +25,7 @@ boundaries inside that application:
 | --- | --- |
 | `shared` | Security, CORS, API errors, OpenAPI and cross-cutting concerns |
 | `account` | Sign-up, login, sessions (access + refresh tokens), account settings (name, phone, photo, password), customer profiles, first-admin bootstrap |
-| `notification` | Outgoing email: the `Mailer` other modules call (HTML and plain text, sent after commit, best effort), and booking notifications, in-app and by email |
+| `notification` | Outgoing email: the `Mailer` other modules call (HTML and plain text, sent after commit, best effort), and booking and review notifications, in-app and by email |
 | `media` | Stored images (profile photos): content-type sniffing, the 5 MB limit, and the file-system storage behind a `MediaStorage` interface |
 | `catalog` | Service categories and cities (reference data) |
 | `provider` | Professional profile, onboarding, offerings, availability |
@@ -146,7 +146,7 @@ health check is off, so a mail server that is down doesn't mark the API unhealth
 
 ### Booking notifications
 
-Once a booking change has committed, the `notification` module writes an in-app notification and
+Once a booking change or a new review has committed, the `notification` module writes an in-app notification and
 sends an email to each person who should hear of it, never the one who made the change:
 
 | Event | Customer | Pro |
@@ -156,6 +156,7 @@ sends an email to each person who should hear of it, never the one who made the 
 | Cancelled by the customer | | ✓ |
 | Cancelled by the pro | ✓ | |
 | Expired | ✓ | ✓ |
+| Reviewed by the customer | | ✓ |
 
 This runs on a thread of its own, each notification in its own transaction, so the booking action
 neither waits for it nor fails with it. It is best effort: a failure is logged, and news queued when
