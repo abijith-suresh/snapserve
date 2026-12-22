@@ -113,6 +113,21 @@ describe('reset password', () => {
     expect(getSession().status).toBe('anonymous')
   })
 
+  it('still confirms, signed out here, when the server can’t be told to log out', async () => {
+    server.use(
+      http.post('*/api/v1/auth/reset-password', () => new HttpResponse(null, { status: 204 })),
+      http.post('*/api/v1/auth/logout', () => HttpResponse.error())
+    )
+    startSession(authResponse())
+    const { user, router } = renderApp('/reset-password#token=secret-token')
+
+    await fillNewPassword(user)
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Your password is changed')
+    expect(router.state.location.pathname).toBe('/login')
+    expect(getSession().status).toBe('anonymous')
+  })
+
   it('checks the password before calling the API', async () => {
     endSession()
     const { user } = renderApp('/reset-password#token=secret-token')

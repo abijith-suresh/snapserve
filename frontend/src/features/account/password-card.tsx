@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormAlert, PasswordField } from '@/features/auth/form-fields'
+import { ACCESS_TOKEN_MINUTES } from '@/features/auth/schemas'
 import { applyProblem, NETWORK_ERROR, throttledMessage } from '@/features/auth/server-errors'
 import { startSession } from '@/shared/api/session'
 import { changePassword } from './api'
@@ -13,7 +14,7 @@ import { PASSWORD_FIELDS, type PasswordValues, passwordSchema } from './schemas'
 
 const EMPTY: PasswordValues = { currentPassword: '', newPassword: '', confirmPassword: '' }
 
-/** Changing the password signs every other device out; this one gets a fresh session. */
+/** Changing the password ends every other device's session; this one gets a fresh one. */
 export function PasswordCard() {
   const [formError, setFormError] = useState<string | null>(null)
   const {
@@ -42,7 +43,9 @@ export function PasswordCard() {
       // The old access token is dead along with the old session; carry on with the new one.
       startSession(data)
       reset(EMPTY)
-      toast.success('Password changed. Your other devices were logged out.')
+      toast.success(
+        `Password changed. Other devices are logged out within ${ACCESS_TOKEN_MINUTES} minutes.`
+      )
     } catch {
       setFormError(NETWORK_ERROR)
     }
@@ -55,7 +58,8 @@ export function PasswordCard() {
           Password
         </CardTitle>
         <CardDescription>
-          You’ll stay logged in here. Every other device is logged out.
+          You’ll stay logged in here. Other devices are logged out within {ACCESS_TOKEN_MINUTES}{' '}
+          minutes.
         </CardDescription>
       </CardHeader>
       <CardContent>

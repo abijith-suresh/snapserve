@@ -4,6 +4,12 @@ import { z } from 'zod'
 export const PASSWORD_MIN_LENGTH = 10
 const PASSWORD_MAX_BYTES = 72
 
+/**
+ * The API's default access-token lifetime: how long another device can stay signed in after a
+ * password reset or change has ended its session.
+ */
+export const ACCESS_TOKEN_MINUTES = 15
+
 const email = z
   .string()
   .trim()

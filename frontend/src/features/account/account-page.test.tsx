@@ -282,7 +282,9 @@ describe('account page', () => {
       await user.click(screen.getByRole('button', { name: 'Change password' }))
 
       expect(
-        await screen.findAllByText('Password changed. Your other devices were logged out.')
+        await screen.findAllByText(
+          'Password changed. Other devices are logged out within 15 minutes.'
+        )
       ).not.toHaveLength(0)
       expect(sent).toEqual({
         currentPassword: 'old password 1',

@@ -5,9 +5,15 @@ import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { api, logout } from '@/shared/api/client'
+import { endSession } from '@/shared/api/session'
 import { AuthLayout, AuthLink } from './auth-layout'
 import { FormAlert, PasswordField } from './form-fields'
-import { PASSWORD_MIN_LENGTH, type ResetPasswordValues, resetPasswordSchema } from './schemas'
+import {
+  ACCESS_TOKEN_MINUTES,
+  PASSWORD_MIN_LENGTH,
+  type ResetPasswordValues,
+  resetPasswordSchema,
+} from './schemas'
 import { applyProblem, NETWORK_ERROR } from './server-errors'
 
 function tokenIn(hash: string): string | null {
@@ -75,8 +81,10 @@ function NewPasswordForm({ token, onDeadLink }: { token: string; onDeadLink: () 
         body: { token, newPassword },
       })
       if (response.ok) {
-        // The reset ended the account's sessions; end this browser's too, whoever it was.
-        await logout().catch(() => undefined)
+        // The reset ended the account's sessions; end this browser's too, whoever it was. If the
+        // server can't be told, forget the session here anyway: left in place, the login page
+        // would send the person to their home and they'd never see that it worked.
+        await logout().catch(() => endSession({ loggedOut: true }))
         await navigate('/login', { replace: true, state: { passwordReset: true } })
       } else if (response.status === 410) onDeadLink()
       else setFormError(applyProblem(error, ['newPassword'], setError))
@@ -89,7 +97,7 @@ function NewPasswordForm({ token, onDeadLink }: { token: string; onDeadLink: () 
     <>
       <h1 className="font-bold text-headline">Choose a new password</h1>
       <p className="mt-3 text-lead text-muted-foreground">
-        You’ll be logged out everywhere, then log in with the new one.
+        Then log in with it. Other devices are logged out within {ACCESS_TOKEN_MINUTES} minutes.
       </p>
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="mt-8 grid gap-5">
         {formError ? <FormAlert>{formError}</FormAlert> : null}

@@ -109,7 +109,7 @@ export interface paths {
         put?: never;
         /**
          * Choose a new password with an emailed token
-         * @description Ends every session of the account. It does not log in.
+         * @description Ends every session of the account: none can be refreshed, though access tokens already issued work until they expire. It does not log in.
          */
         post: operations["resetPassword"];
         delete?: never;
