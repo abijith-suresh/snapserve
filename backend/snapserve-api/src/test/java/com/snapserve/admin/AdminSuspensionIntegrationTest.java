@@ -85,17 +85,7 @@ class AdminSuspensionIntegrationTest {
     assertThat(refresh(refresh)).isEqualTo(401);
     assertThat(book(customer, 10)).isEqualTo(403);
     // An access token from before the suspension can't be traded for a fresh session.
-    mockMvc
-        .perform(
-            post("/api/v1/me/password")
-                .header(HttpHeaders.AUTHORIZATION, customer.bearer())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    """
-                    {"currentPassword": "%s", "newPassword": "a brand new passphrase"}
-                    """
-                        .formatted(TestAccounts.PASSWORD)))
-        .andExpect(status().isForbidden());
+    assertThat(changePassword(customer)).isEqualTo(403);
 
     var suspendedAt = suspendedAt(customer);
     suspend(customer);
@@ -245,6 +235,30 @@ class AdminSuspensionIntegrationTest {
     assertThat(liveSessions(customer)).isZero();
   }
 
+  @Test
+  void aPasswordChangeThatArrivesWhileTheAccountIsBeingSuspendedIsRefused() throws Exception {
+    var codes =
+        race(
+            "refresh_token_families",
+            () -> suspendStatus(customer),
+            () -> changePassword(customer));
+
+    assertThat(codes).containsExactly(204, 403);
+    assertThat(liveSessions(customer)).isZero();
+  }
+
+  @Test
+  void aPasswordChangeInProgressHasItsNewSessionRevokedByTheSuspension() throws Exception {
+    var codes =
+        race(
+            "refresh_token_families",
+            () -> changePassword(customer),
+            () -> suspendStatus(customer));
+
+    assertThat(codes).containsExactly(200, 204);
+    assertThat(liveSessions(customer)).isZero();
+  }
+
   private java.util.List<Integer> race(
       String table, Callable<Integer> first, Callable<Integer> second) throws Exception {
     // The gate closes (rolling back, so releasing its lock) before the pool waits for its tasks.
@@ -309,6 +323,22 @@ class AdminSuspensionIntegrationTest {
                         .formatted(email, TestAccounts.PASSWORD)))
         .andReturn()
         .getResponse();
+  }
+
+  private int changePassword(SignedIn account) throws Exception {
+    return mockMvc
+        .perform(
+            post("/api/v1/me/password")
+                .header(HttpHeaders.AUTHORIZATION, account.bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"currentPassword": "%s", "newPassword": "a brand new passphrase"}
+                    """
+                        .formatted(TestAccounts.PASSWORD)))
+        .andReturn()
+        .getResponse()
+        .getStatus();
   }
 
   private int refresh(Cookie cookie) throws Exception {
