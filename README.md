@@ -233,8 +233,11 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- App: `http://localhost:8080` (change with `WEB_PORT`). nginx serves the web app and proxies
-  `/api` to the API, so the browser sees one origin and needs no CORS setup.
+With Podman instead of Docker, run `podman-compose up --build` (tested with podman-compose 1.0.6).
+
+- App: `http://localhost:8080` (change with `WEB_PORT`, and set `APP_PUBLIC_URL` to match so links
+  in emails follow). nginx serves the web app and proxies `/api` to the API, so the browser sees one
+  origin and needs no CORS setup.
 - Mailpit inbox: `http://localhost:8025` (`MAILPIT_PORT`). It catches the app's email, such as password reset links, so it
   listens on this machine only.
 - The API, PostgreSQL and Mailpit's SMTP port are internal to the Compose network. To reach the
