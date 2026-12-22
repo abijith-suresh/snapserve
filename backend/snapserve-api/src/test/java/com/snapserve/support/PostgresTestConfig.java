@@ -1,6 +1,8 @@
 package com.snapserve.support;
 
+import java.sql.SQLException;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
@@ -44,6 +46,23 @@ public class PostgresTestConfig {
     Runtime.getRuntime()
         .addShutdownHook(new Thread(postgres::stop, "postgres-test-container-stop"));
     return postgres;
+  }
+
+  /** Creates a new, empty database in the container and points the datasource at it. */
+  static DynamicPropertyRegistrar newDatabase() {
+    var name = "empty_" + UUID.randomUUID().toString().replace("-", "");
+    try (var connection = POSTGRES.createConnection("");
+        var statement = connection.createStatement()) {
+      statement.execute("CREATE DATABASE " + name);
+    } catch (SQLException e) {
+      throw new IllegalStateException("Could not create a test database", e);
+    }
+    var url = POSTGRES.getJdbcUrl().replace("/" + POSTGRES.getDatabaseName(), "/" + name);
+    return registry -> {
+      registry.add("spring.datasource.url", () -> url);
+      registry.add("spring.datasource.username", POSTGRES::getUsername);
+      registry.add("spring.datasource.password", POSTGRES::getPassword);
+    };
   }
 
   @Bean
