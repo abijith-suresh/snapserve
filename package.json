@@ -3,10 +3,14 @@
   "private": true,
   "scripts": {
     "prepare": "husky",
-    "api:spec": "./gradlew :backend:snapserve-api:test --tests com.snapserve.OpenApiSpecExportTest",
+    "api:spec": "bun scripts/check-lock.ts -- ./gradlew :backend:snapserve-api:test --tests com.snapserve.OpenApiSpecExportTest",
     "api:types": "openapi-typescript frontend/src/shared/api/generated/openapi.json --output frontend/src/shared/api/generated/schema.ts",
     "api:generate": "bun run api:spec && bun run api:types",
-    "verify": "./gradlew build && bun run api:types && cd frontend && bun run lint && bun run type-check && bun run test && bun run build"
+    "verify": "bun scripts/check-lock.ts -- bun run verify:unlocked",
+    "verify:unlocked": "./gradlew build && bun run api:types && bun run test:scripts && cd frontend && bun run lint && bun run type-check && bun run test && bun run build",
+    "test:backend": "bun scripts/check-lock.ts -- ./gradlew test",
+    "test:frontend": "cd frontend && bun run test",
+    "test:scripts": "bun test ./scripts"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.2",

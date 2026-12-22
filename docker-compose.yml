@@ -1,6 +1,8 @@
 # One origin: the browser talks to web (nginx), which serves the SPA and proxies /api to api.
 # Only web (WEB_PORT) and the Mailpit inbox (MAILPIT_PORT) are published. api must stay
 # unpublished: the prod profile trusts X-Forwarded-*, which only nginx may set.
+# Every service has a memory limit (mem_limit works with docker compose and podman-compose), so
+# the whole stack stays under 2.3 GB; the API's heap is a share of its own limit.
 name: snapserve
 
 services:
@@ -8,6 +10,7 @@ services:
     build:
       context: ./frontend
     restart: unless-stopped
+    mem_limit: 128m
     ports:
       - "${WEB_PORT:-8080}:8080"
     depends_on:
@@ -26,6 +29,9 @@ services:
       context: .
       dockerfile: backend/snapserve-api/Dockerfile
     restart: unless-stopped
+    # The JVM takes 75% of this as heap (MaxRAMPercentage in the Dockerfile): 1152 MB, enough for
+    # two worst-case photo decodes at once (a 16 MP WebP holds ~300 MB while it decodes).
+    mem_limit: 1536m
     expose:
       - "8080"
     environment:
@@ -60,6 +66,7 @@ services:
   db:
     image: docker.io/library/postgres:17-alpine
     restart: unless-stopped
+    mem_limit: 512m
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-snapserve}
       POSTGRES_USER: ${POSTGRES_USER:-snapserve}
@@ -80,6 +87,7 @@ services:
   mailpit:
     image: docker.io/axllent/mailpit:v1.34.1
     restart: unless-stopped
+    mem_limit: 128m
     ports:
       - "${MAILPIT_PORT:-8025}:8025"
     # SMTP (1025) is only reachable from other services as mailpit:1025; nothing sends mail yet.
