@@ -43,6 +43,7 @@ public class AuthService {
   private final JwtProperties jwtProperties;
   private final AuthProperties authProperties;
   private final LoginThrottle throttle;
+  private final PasswordResetTokenRepository resetTokens;
   private final Clock clock;
 
   AuthService(
@@ -53,6 +54,7 @@ public class AuthService {
       JwtProperties jwtProperties,
       AuthProperties authProperties,
       LoginThrottle throttle,
+      PasswordResetTokenRepository resetTokens,
       Clock clock) {
     this.accounts = accounts;
     this.tokens = tokens;
@@ -61,6 +63,7 @@ public class AuthService {
     this.jwtProperties = jwtProperties;
     this.authProperties = authProperties;
     this.throttle = throttle;
+    this.resetTokens = resetTokens;
     this.clock = clock;
   }
 
@@ -135,7 +138,7 @@ public class AuthService {
   @Transactional
   public Session changePassword(
       UUID accountId, String currentPassword, String newPassword, ClientInfo client) {
-    var standing = accounts.find(accountId).orElseThrow(SessionEndedException::new);
+    var standing = accounts.findForUpdate(accountId).orElseThrow(SessionEndedException::new);
     var key = AccountService.normalizeEmail(standing.account().email());
     throttle.acquire(key, client.ipAddress());
     boolean changed;
@@ -154,6 +157,8 @@ public class AuthService {
     }
     throttle.recordSuccess(key, client.ipAddress());
     families.revokeAllLive(accountId, clock.instant(), RevocationReason.PASSWORD_CHANGED);
+    // An emailed link from before must not undo the new password.
+    resetTokens.deleteAllOf(accountId);
     return startSession(standing.account(), client);
   }
 

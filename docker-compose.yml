@@ -1,6 +1,7 @@
 # One origin: the browser talks to web (nginx), which serves the SPA and proxies /api to api.
-# Only web (WEB_PORT) and the Mailpit inbox (MAILPIT_PORT) are published. api must stay
-# unpublished: the prod profile trusts X-Forwarded-*, which only nginx may set.
+# Only web (WEB_PORT) is published to the network; the Mailpit inbox (MAILPIT_PORT) is for this
+# machine only. api must stay unpublished: the prod profile trusts X-Forwarded-*, which only nginx
+# may set.
 # Every service has a memory limit (mem_limit works with docker compose and podman-compose), so
 # the whole stack stays under 2.3 GB; the API's heap is a share of its own limit.
 name: snapserve
@@ -49,6 +50,15 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-SnapServe admin}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:${WEB_PORT:-8080}}
+      # Mail goes to the Mailpit service below unless a real server is configured.
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-SnapServe <no-reply@snapserve.local>}
     volumes:
       - media_data:/var/lib/snapserve/media
     depends_on:
@@ -89,8 +99,11 @@ services:
     restart: unless-stopped
     mem_limit: 128m
     ports:
-      - "${MAILPIT_PORT:-8025}:8025"
-    # SMTP (1025) is only reachable from other services as mailpit:1025; nothing sends mail yet.
+      # This machine only: the inbox holds working password reset links.
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+      # SMTP, for an API run outside Compose (see README § Run for development), uncomment:
+      # - "127.0.0.1:1025:1025"
+    # The API container sends to mailpit:1025 over the Compose network.
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 10s

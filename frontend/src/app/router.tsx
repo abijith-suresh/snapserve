@@ -3,8 +3,10 @@ import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AppShell } from '@/components/layout/app-shell'
 import { PageLoading } from '@/components/states/states'
 import { AccountPage } from '@/features/account/account-page'
+import { ForgotPasswordPage } from '@/features/auth/forgot-password-page'
 import { GuestOnly, RequireRole } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/login-page'
+import { ResetPasswordPage } from '@/features/auth/reset-password-page'
 import { SignupPage } from '@/features/auth/signup-page'
 import { BookPage } from '@/features/booking/book-page'
 import { BookingPage } from '@/features/booking/booking-page'
@@ -46,6 +48,9 @@ export const routes: RouteObject[] = [
       { index: true, element: <LandingPage /> },
       { path: 'pros', element: <SearchPage /> },
       { path: 'pros/:proId', element: <ProPage /> },
+      // Open to signed-in people too: an emailed link must work in a browser with a session.
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
       {
         element: <GuestOnly />,
         children: [

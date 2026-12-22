@@ -14,7 +14,19 @@ interface AccountRepository extends JpaRepository<Account, UUID> {
   @Query("select a from Account a where lower(a.email) = lower(:email)")
   Optional<Account> findByEmail(@Param("email") String email);
 
-  /** Loads the account under a row lock, so two photo changes for it run one after the other. */
+  /**
+   * {@link #findByEmail} under a row lock, for checking a password: a reset or password change of
+   * the account cannot slip in between reading the hash and acting on it.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select a from Account a where lower(a.email) = lower(:email)")
+  Optional<Account> findByEmailForUpdate(@Param("email") String email);
+
+  /**
+   * Loads the account under a row lock, so changes that depend on what it holds (photo, password)
+   * run one after the other. Take it before the first read of the account in the transaction: a
+   * lock on an already loaded entity does not refresh it.
+   */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select a from Account a where a.id = :id")
   Optional<Account> findByIdForUpdate(@Param("id") UUID id);

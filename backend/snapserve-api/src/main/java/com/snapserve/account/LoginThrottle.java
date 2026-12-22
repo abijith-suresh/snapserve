@@ -9,6 +9,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,8 +29,16 @@ class LoginThrottle {
   private final Clock clock;
   private final Tracker accounts;
   private final Tracker ips;
+  private final String message;
 
+  @Autowired
   LoginThrottle(LoginThrottleProperties properties, Clock clock) {
+    this(properties, clock, MESSAGE);
+  }
+
+  /** A separate set of counters with its own refusal message, such as for reset requests. */
+  LoginThrottle(LoginThrottleProperties properties, Clock clock, String message) {
+    this.message = message;
     this.properties = properties;
     this.clock = clock;
     this.accounts = new Tracker(properties.maxFailuresPerAccount(), properties.maxTrackedKeys());
@@ -55,7 +64,7 @@ class LoginThrottle {
       }
     }
     if (refused.isPresent()) {
-      throw new TooManyRequestsException(MESSAGE, refused.get());
+      throw new TooManyRequestsException(message, refused.get());
     }
   }
 
@@ -76,6 +85,11 @@ class LoginThrottle {
   void release(String account, String ip) {
     accounts.release(account);
     ips.release(ip);
+  }
+
+  /** Lifts the account's lockout and forgets its failures, outside any login attempt. */
+  void forget(String account) {
+    accounts.forget(account);
   }
 
   private static final class Entry {
@@ -149,6 +163,18 @@ class LoginThrottle {
       if (entry.pending > 0) {
         entry.pending--;
       }
+      if (entry.pending == 0) {
+        entries.remove(key);
+      }
+    }
+
+    synchronized void forget(String key) {
+      var entry = entries.get(key);
+      if (entry == null) {
+        return;
+      }
+      entry.failures.clear();
+      entry.lockedUntil = null;
       if (entry.pending == 0) {
         entries.remove(key);
       }

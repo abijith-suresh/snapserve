@@ -25,6 +25,7 @@ boundaries inside that application:
 | --- | --- |
 | `shared` | Security, CORS, API errors, OpenAPI and cross-cutting concerns |
 | `account` | Sign-up, login, sessions (access + refresh tokens), account settings (name, phone, photo, password), customer profiles, first-admin bootstrap |
+| `notification` | Outgoing email: the `Mailer` other modules call (HTML and plain text, sent after commit, best effort); booking notifications are planned |
 | `media` | Stored images (profile photos): content-type sniffing, the 5 MB limit, and the file-system storage behind a `MediaStorage` interface |
 | `catalog` | Service categories and cities (reference data) |
 | `provider` | Professional profile, onboarding, offerings, availability |
@@ -54,7 +55,7 @@ PostgreSQL services with restricted permissions.
 MVP decisions: the product is booking-first; an account has exactly one role (`CUSTOMER`,
 `PROVIDER` or `ADMIN`); professionals self-publish without an approval workflow; an offering
 is `FIXED` or `HOURLY`; booking addresses are snapshotted so later profile edits do not change
-historical appointments; email notifications come later, after the booking domain emits events.
+historical appointments; booking email notifications come later.
 
 ### Planned API surface
 
@@ -64,7 +65,7 @@ target for the next slices; rows marked built exist.
 
 | Area | Endpoints | Access |
 | --- | --- | --- |
-| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` | Public (built) |
+| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/forgot-password`, `POST /auth/reset-password` | Public (built) |
 | Account | `GET/PUT /me`, `PUT/DELETE /me/photo`, `POST /me/password` | Authenticated (built) |
 | Media | `GET /media/{id}` | Public (built) |
 | Catalog | `GET /categories`, `GET /cities` | Public (built) |
@@ -110,13 +111,33 @@ Each session records the client IP. By default the API takes it from the TCP con
 `X-Forwarded-*`, which any client can forge. Only the `prod` profile trusts those headers
 (`server.forward-headers-strategy: framework`), because in production the API belongs behind the
 Compose nginx, which overwrites them with what it saw. `docker-compose.yml` therefore never
-publishes the API's port: only nginx (`WEB_PORT`) and the Mailpit inbox are reachable from the host.
+publishes the API's port: only nginx (`WEB_PORT`) is reachable from other machines, and the Mailpit
+inbox from this one.
 
 Changing the password (`POST /me/password`) needs the current one and ends every session of the
 account, then starts a fresh one for the device that asked, so that device stays signed in. The
 access token doesn't say which session it came from, so "every other device" is done as "every
 device, then this one again". Other devices can no longer refresh; their access tokens lapse
 within the 15 minute TTL. A wrong current password counts toward the same login throttle below.
+
+### Forgotten passwords and email
+
+`POST /auth/forgot-password` always answers 202, and does its work after answering, so neither the
+reply nor its timing says whether the address has an account. It allows 3 requests per address and
+10 per client IP in 15 minutes (429 beyond that, known address or not). The email links to
+`APP_PUBLIC_URL/reset-password#token=…`. The token is 256 random bits, stored as a SHA-256 hash,
+works once, lasts 30 minutes and is replaced by any newer request. Suspended accounts are sent
+nothing, and a link issued before a suspension stops working.
+
+`POST /auth/reset-password` takes the token and a new password, ends every session of the account
+(access tokens already issued keep working until they expire, within 15 minutes by default)
+and lifts its login lockout (not the per-IP one). Unknown, used, replaced and expired tokens all get
+the same 410. Changing the password while signed in also cancels any outstanding link. Expired
+tokens are deleted when the next link is requested.
+
+Email is sent after the database commit, on a small bounded pool, with SMTP timeouts and no
+retries. A failure is logged without the link or full address and never fails the request. The mail
+health check is off, so a mail server that is down doesn't mark the API unhealthy.
 
 ### Photos
 
@@ -172,7 +193,8 @@ docker compose up --build
 
 - App: `http://localhost:8080` (change with `WEB_PORT`). nginx serves the web app and proxies
   `/api` to the API, so the browser sees one origin and needs no CORS setup.
-- Mailpit inbox: `http://localhost:8025` (`MAILPIT_PORT`). Nothing sends email yet.
+- Mailpit inbox: `http://localhost:8025` (`MAILPIT_PORT`). It catches the app's email, such as password reset links, so it
+  listens on this machine only.
 - The API, PostgreSQL and Mailpit's SMTP port are internal to the Compose network. To reach the
   database from the host, uncomment the `ports` entry on `db` in `docker-compose.yml`.
 - Data lives in the `postgres_data` and `media_data` volumes and survives `docker compose restart`
@@ -186,7 +208,8 @@ then the API sees every request as http.
 
 ## Run for development
 
-Start only PostgreSQL (`docker compose up db`, after uncommenting its `ports`) and run the API
+Start only PostgreSQL and Mailpit (`docker compose up db mailpit`, after uncommenting the `ports`
+entry of `db` and the SMTP line under `mailpit`'s) and run the API
 with `./gradlew :backend:snapserve-api:bootRun`, with the `DATABASE_*` and `JWT_SECRET` values from
 `.env`. Swagger UI is then at `http://localhost:8080/swagger-ui.html`.
 

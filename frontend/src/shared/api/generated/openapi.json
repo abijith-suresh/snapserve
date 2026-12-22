@@ -31,6 +31,58 @@
     "name" : "Catalog"
   } ],
   "paths" : {
+    "/api/v1/auth/forgot-password" : {
+      "post" : {
+        "description" : "Answers the same way whether or not there is an account. A new link replaces older ones. Suspended accounts are sent nothing.",
+        "operationId" : "forgotPassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ForgotPasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Accepted"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing or malformed email; see fieldErrors"
+          },
+          "429" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Too many requests for this address or IP, whether or not it has an account",
+            "headers" : {
+              "Retry-After" : {
+                "description" : "Seconds until another request is allowed",
+                "schema" : {
+                  "type" : "integer"
+                },
+                "style" : "simple"
+              }
+            }
+          }
+        },
+        "summary" : "Email a password reset link, if the address has an account",
+        "tags" : [ "Auth" ]
+      }
+    },
     "/api/v1/auth/login" : {
       "post" : {
         "operationId" : "login",
@@ -222,6 +274,49 @@
           }
         },
         "summary" : "Sign up as a customer or a pro, and start a session",
+        "tags" : [ "Auth" ]
+      }
+    },
+    "/api/v1/auth/reset-password" : {
+      "post" : {
+        "description" : "Ends every session of the account: none can be refreshed, though access tokens already issued work until they expire. It does not log in.",
+        "operationId" : "resetPassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Password changed"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Invalid input; see fieldErrors"
+          },
+          "410" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The token is unknown, used, replaced or expired (one answer for all)"
+          }
+        },
+        "summary" : "Choose a new password with an emailed token",
         "tags" : [ "Auth" ]
       }
     },
@@ -2084,6 +2179,20 @@
         },
         "required" : [ "currency", "price", "pricingType", "title" ]
       },
+      "ForgotPasswordRequest" : {
+        "type" : "object",
+        "description" : "Ask for a link to choose a new password",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "format" : "email",
+            "example" : "asha@example.com",
+            "maxLength" : 320,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "email" ]
+      },
       "LoginRequest" : {
         "type" : "object",
         "description" : "Log in with email and password",
@@ -2655,6 +2764,25 @@
           }
         },
         "required" : [ "displayName", "email", "password", "role" ]
+      },
+      "ResetPasswordRequest" : {
+        "type" : "object",
+        "description" : "The token from the emailed link and the new password",
+        "properties" : {
+          "newPassword" : {
+            "type" : "string",
+            "format" : "password",
+            "description" : "At least 10 characters and at most 72 bytes",
+            "maxLength" : 2147483647,
+            "minLength" : 10
+          },
+          "token" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "newPassword", "token" ]
       },
       "Review" : {
         "type" : "object",

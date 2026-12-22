@@ -11,12 +11,17 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * One login session on one device: the chain of refresh tokens issued since that login. Revoking
  * the family ends the session, whichever of its tokens is presented next.
+ *
+ * <p>Updates write only the columns that changed. A refresh records its use on a family it did not
+ * lock, and must not clear a revocation that landed in between.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "refresh_token_families")
 class RefreshTokenFamily {
 
