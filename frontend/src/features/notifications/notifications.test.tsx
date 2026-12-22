@@ -198,6 +198,8 @@ describe('the notification panel', () => {
     const { user } = renderApp('/pro/dashboard')
     await user.click(await bell('Notifications, 2 unread'))
     const panel = await screen.findByRole('dialog', { name: 'Notifications' })
+    // Focus starts on the panel, so a stray Enter can't mark everything read.
+    expect(panel).toHaveFocus()
 
     await user.click(within(panel).getByRole('button', { name: 'Mark all read' }))
 

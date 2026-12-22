@@ -38,6 +38,15 @@ export function NotificationBell() {
 }
 
 /**
+ * Puts focus on the panel itself when it opens, not on its first button: that is "Mark all read",
+ * which a stray Enter would press.
+ */
+function focusPanel(event: Event) {
+  event.preventDefault()
+  ;(event.target as HTMLElement).focus()
+}
+
+/**
  * Follows the unread count. When it grows, something happened to a booking, so booking lists,
  * counts and pages are fetched again, and the returned message announces it once.
  */
@@ -86,6 +95,7 @@ function SignedInBell({ account }: { account: Account }) {
           <PopoverContent
             align="end"
             aria-labelledby={titleId}
+            onOpenAutoFocus={focusPanel}
             className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-96 flex-col overflow-hidden"
           >
             <div className="flex min-h-14 items-center justify-between gap-3 border-b py-2 pr-2 pl-4">
@@ -100,7 +110,11 @@ function SignedInBell({ account }: { account: Account }) {
       ) : (
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>{trigger}</SheetTrigger>
-          <SheetContent side="bottom" className="max-h-[85dvh] gap-0 rounded-t-2xl">
+          <SheetContent
+            side="bottom"
+            className="max-h-[85dvh] gap-0 rounded-t-2xl"
+            onOpenAutoFocus={focusPanel}
+          >
             {/* Room on the right for the sheet's close button. */}
             <div className="flex min-h-16 items-center justify-between gap-3 border-b py-2 pr-16 pl-4">
               <SheetTitle className="text-lg">Notifications</SheetTitle>
