@@ -1,7 +1,7 @@
 # One origin: the browser talks to web (nginx), which serves the SPA and proxies /api to api.
 # Only web (WEB_PORT) is published to the network; the Mailpit inbox (MAILPIT_PORT) is for this
-# machine only. api must stay
-# unpublished: the prod profile trusts X-Forwarded-*, which only nginx may set.
+# machine only. api must stay unpublished: the prod profile trusts X-Forwarded-*, which only nginx
+# may set.
 # Every service has a memory limit (mem_limit works with docker compose and podman-compose), so
 # the whole stack stays under 2.3 GB; the API's heap is a share of its own limit.
 name: snapserve
