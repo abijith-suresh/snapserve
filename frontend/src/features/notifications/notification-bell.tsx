@@ -76,7 +76,8 @@ function SignedInBell({ account }: { account: Account }) {
 
   return (
     <>
-      <span role="status" className="sr-only">
+      {/* A live region without the status role, which pages use for their own messages. */}
+      <span aria-live="polite" aria-atomic="true" className="sr-only">
         {announcement}
       </span>
       {wide ? (

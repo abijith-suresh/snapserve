@@ -122,7 +122,7 @@ describe('the notification bell', () => {
     await bell('Notifications, 1 unread')
     await waitFor(() => expect(lists.counts).toBe(2))
     expect(lists.lists).toBeGreaterThan(listsBefore)
-    expect(screen.getByText('1 unread notification')).toHaveAttribute('role', 'status')
+    expect(screen.getByText('1 unread notification')).toHaveAttribute('aria-live', 'polite')
   })
 
   it('stops polling in a hidden tab and asks again on focus', async () => {
