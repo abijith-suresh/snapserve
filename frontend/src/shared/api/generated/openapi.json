@@ -9,6 +9,9 @@
     "url" : "/"
   } ],
   "tags" : [ {
+    "description" : "Reviewing completed jobs, and the pro's replies",
+    "name" : "Reviews"
+  }, {
     "description" : "Booking requests, their status, and moving them along",
     "name" : "Bookings"
   }, {
@@ -962,6 +965,190 @@
         } ],
         "summary" : "Decline a request, with an optional note",
         "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/bookings/{bookingId}/review" : {
+      "post" : {
+        "description" : "The booking's customer, once. Reviews can't be edited or deleted. The pro is told.",
+        "operationId" : "reviewBooking",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "bookingId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateReviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BookingReview"
+                }
+              }
+            },
+            "description" : "The review"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A missing or bad rating, or a comment that is too long; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A suspended account"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such booking, or the account isn't its customer"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The job isn't completed, or is already reviewed"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Review a completed job",
+        "tags" : [ "Reviews" ]
+      }
+    },
+    "/api/v1/bookings/{bookingId}/review/reply" : {
+      "post" : {
+        "description" : "The booking's pro, once. Replies can't be edited or deleted, and a hidden review can't be replied to.",
+        "operationId" : "replyToReview",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "bookingId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateReplyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BookingReview"
+                }
+              }
+            },
+            "description" : "The review with its reply"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "An empty reply, or one that is too long; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A suspended account"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such booking, or the account isn't its pro"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "There is no review, it is hidden, or it already has a reply"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Reply to a review, publicly",
+        "tags" : [ "Reviews" ]
       }
     },
     "/api/v1/categories" : {
@@ -2006,6 +2193,86 @@
         "tags" : [ "Pro set-up" ]
       }
     },
+    "/api/v1/providers/me/reviews" : {
+      "get" : {
+        "description" : "Those waiting for a reply first, then the rest, newest first in each. Hidden reviews are included and marked.",
+        "operationId" : "listMyReviews",
+        "parameters" : [ {
+          "description" : "Only those waiting for a reply",
+          "in" : "query",
+          "name" : "needsReply",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Page number, from 0",
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page size, 1 to 50; default 10",
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseMyReview"
+                }
+              }
+            },
+            "description" : "One page of reviews"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A bad page or size; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not a pro, or a suspended account"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "The signed-in pro's reviews",
+        "tags" : [ "Reviews" ]
+      }
+    },
     "/api/v1/providers/me/working-hours" : {
       "get" : {
         "operationId" : "getMyWorkingHours",
@@ -2449,6 +2716,14 @@
           "address" : {
             "$ref" : "#/components/schemas/ServiceAddress"
           },
+          "canReply" : {
+            "type" : "boolean",
+            "description" : "The signed-in account is the pro and can reply to the review now"
+          },
+          "canReview" : {
+            "type" : "boolean",
+            "description" : "The signed-in account is the customer and can review this job now"
+          },
           "cancellation" : {
             "$ref" : "#/components/schemas/BookingCancellation",
             "description" : "Who cancelled and why; set only for a CANCELLED booking"
@@ -2483,6 +2758,10 @@
           "pro" : {
             "$ref" : "#/components/schemas/BookingPro"
           },
+          "review" : {
+            "$ref" : "#/components/schemas/BookingReview",
+            "description" : "The customer's review; only a COMPLETED booking can have one"
+          },
           "scheduledEnd" : {
             "type" : "string",
             "format" : "date-time"
@@ -2511,7 +2790,7 @@
             }
           }
         },
-        "required" : [ "actions", "address", "createdAt", "customer", "durationMinutes", "id", "price", "pro", "scheduledEnd", "scheduledStart", "service", "status", "timeZone", "timeline" ]
+        "required" : [ "actions", "address", "canReply", "canReview", "createdAt", "customer", "durationMinutes", "id", "price", "pro", "scheduledEnd", "scheduledStart", "service", "status", "timeZone", "timeline" ]
       },
       "BookingCancellation" : {
         "type" : "object",
@@ -2639,6 +2918,50 @@
           }
         },
         "required" : [ "displayName", "id" ]
+      },
+      "BookingReview" : {
+        "type" : "object",
+        "description" : "A review as the booking's customer and pro see it",
+        "properties" : {
+          "comment" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "hidden" : {
+            "type" : "boolean",
+            "description" : "An admin hid it: it is off the pro's public page and out of their rating, and can't be replied to"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "rating" : {
+            "type" : "integer",
+            "format" : "int32",
+            "example" : 5
+          },
+          "reply" : {
+            "$ref" : "#/components/schemas/BookingReviewReply",
+            "description" : "The pro's public reply, if any"
+          }
+        },
+        "required" : [ "createdAt", "hidden", "id", "rating" ]
+      },
+      "BookingReviewReply" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "body", "createdAt" ]
       },
       "BookingTimelineEntry" : {
         "type" : "object",
@@ -2893,6 +3216,36 @@
         },
         "required" : [ "categoryId", "price", "pricingType", "title" ]
       },
+      "CreateReplyRequest" : {
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "body" ]
+      },
+      "CreateReviewRequest" : {
+        "type" : "object",
+        "properties" : {
+          "comment" : {
+            "type" : "string",
+            "description" : "Optional; blank means none",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "rating" : {
+            "type" : "integer",
+            "format" : "int32",
+            "example" : 5,
+            "maximum" : 5,
+            "minimum" : 1
+          }
+        },
+        "required" : [ "rating" ]
+      },
       "DeclineBookingRequest" : {
         "type" : "object",
         "description" : "A pro turning a request down",
@@ -2976,6 +3329,34 @@
         },
         "required" : [ "email", "password" ]
       },
+      "MyReview" : {
+        "type" : "object",
+        "description" : "A review the signed-in pro received, and its job",
+        "properties" : {
+          "bookingId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "review" : {
+            "$ref" : "#/components/schemas/BookingReview"
+          },
+          "scheduledStart" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "serviceTitle" : {
+            "type" : "string"
+          },
+          "timeZone" : {
+            "type" : "string",
+            "example" : "Asia/Kolkata"
+          }
+        },
+        "required" : [ "bookingId", "customerName", "review", "scheduledStart", "serviceTitle", "timeZone" ]
+      },
       "Notification" : {
         "type" : "object",
         "properties" : {
@@ -3003,7 +3384,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "BOOKING_REQUESTED", "BOOKING_CONFIRMED", "BOOKING_DECLINED", "BOOKING_CANCELLED", "BOOKING_EXPIRED", "BOOKING_COMPLETED" ]
+            "enum" : [ "BOOKING_REQUESTED", "BOOKING_CONFIRMED", "BOOKING_DECLINED", "BOOKING_CANCELLED", "BOOKING_EXPIRED", "BOOKING_COMPLETED", "REVIEW_POSTED" ]
           }
         },
         "required" : [ "createdAt", "id", "read", "title", "type" ]
@@ -3093,6 +3474,41 @@
             "description" : "This page's items",
             "items" : {
               "$ref" : "#/components/schemas/Booking"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Page number, from 0",
+            "example" : 0
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Page size asked for",
+            "example" : 12
+          },
+          "totalItems" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Items across every page"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of pages"
+          }
+        },
+        "required" : [ "items", "page", "size", "totalItems", "totalPages" ]
+      },
+      "PageResponseMyReview" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "description" : "This page's items",
+            "items" : {
+              "$ref" : "#/components/schemas/MyReview"
             }
           },
           "page" : {

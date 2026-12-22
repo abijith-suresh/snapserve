@@ -11,9 +11,11 @@ import com.snapserve.shared.exception.ApiException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -96,6 +98,7 @@ public class BookingService {
   private final BookingTermsService terms;
   private final AvailabilityService availability;
   private final AccountService accounts;
+  private final BookingReviews reviews;
   private final ApplicationEventPublisher events;
   private final JdbcClient jdbc;
   private final Clock clock;
@@ -105,6 +108,7 @@ public class BookingService {
       BookingTermsService terms,
       AvailabilityService availability,
       AccountService accounts,
+      BookingReviews reviews,
       ApplicationEventPublisher events,
       JdbcClient jdbc,
       Clock clock) {
@@ -112,6 +116,7 @@ public class BookingService {
     this.terms = terms;
     this.availability = availability;
     this.accounts = accounts;
+    this.reviews = reviews;
     this.events = events;
     this.jdbc = jdbc;
     this.clock = clock;
@@ -469,6 +474,15 @@ public class BookingService {
         page.getTotalElements());
   }
 
+  /** What a list of jobs shows about each booking: what was done and when. */
+  @Transactional(readOnly = true)
+  public Map<UUID, Job> jobs(Collection<UUID> bookingIds) {
+    return bookings.findAllById(bookingIds).stream()
+        .map(Booking::snapshot)
+        .collect(
+            Collectors.toMap(Snapshot::id, b -> new Job(b.service().title(), b.scheduledStart())));
+  }
+
   /** How many of the account's bookings sit in each open group, for tabs and the dashboard. */
   @Transactional(readOnly = true)
   public Counts counts(UUID accountId) {
@@ -487,18 +501,31 @@ public class BookingService {
       ids.add(b.providerId());
     });
     var contacts = accounts.contacts(ids);
+    var completed =
+        snapshots.stream()
+            .filter(b -> b.status() == BookingStatus.COMPLETED)
+            .map(Snapshot::id)
+            .toList();
+    var reviewed =
+        completed.isEmpty() ? Map.<UUID, BookingReview>of() : reviews.forBookings(completed);
     return snapshots.stream()
-        .map(b ->
-            new BookingView(
-                b,
-                contacts.get(b.providerId()),
-                contacts.get(b.customerId()).displayName(),
-                BookingLifecycle.allowed(
-                    b.status(),
-                    b.scheduledStart(),
-                    b.scheduledEnd(),
-                    b.customerId().equals(viewerId) ? BookingParty.CUSTOMER : BookingParty.PROVIDER,
-                    now)))
+        .map(b -> {
+          var by = b.customerId().equals(viewerId) ? BookingParty.CUSTOMER : BookingParty.PROVIDER;
+          var review = reviewed.get(b.id());
+          return new BookingView(
+              b,
+              contacts.get(b.providerId()),
+              contacts.get(b.customerId()).displayName(),
+              BookingLifecycle.allowed(b.status(), b.scheduledStart(), b.scheduledEnd(), by, now),
+              review,
+              by == BookingParty.CUSTOMER
+                  && b.status() == BookingStatus.COMPLETED
+                  && review == null,
+              by == BookingParty.PROVIDER
+                  && review != null
+                  && !review.hidden()
+                  && review.reply() == null);
+        })
         .toList();
   }
 
@@ -579,9 +606,20 @@ public class BookingService {
    * A booking with the names of the people on it, as they are now.
    *
    * @param actions what the account that asked may do to it right now
+   * @param review the customer's review, or null
+   * @param canReview the account that asked is the customer and may review it now
+   * @param canReply the account that asked is the pro and may reply to the review now
    */
   public record BookingView(
-      Snapshot booking, Contact provider, String customerName, List<BookingAction> actions) {}
+      Snapshot booking,
+      Contact provider,
+      String customerName,
+      List<BookingAction> actions,
+      BookingReview review,
+      boolean canReview,
+      boolean canReply) {}
+
+  public record Job(String serviceTitle, Instant scheduledStart) {}
 
   /**
    * How many of an account's bookings are open.

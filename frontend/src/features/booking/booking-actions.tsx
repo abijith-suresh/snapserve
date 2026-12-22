@@ -47,7 +47,7 @@ interface ActionsProps {
 }
 
 /** What a failed action should say. */
-function failureMessage(error: unknown): string {
+export function failureMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
     return 'SnapServe couldn’t be reached. Check your connection and try again.'
   }

@@ -25,15 +25,15 @@ boundaries inside that application:
 | --- | --- |
 | `shared` | Security, CORS, API errors, OpenAPI and cross-cutting concerns |
 | `account` | Sign-up, login, sessions (access + refresh tokens), account settings (name, phone, photo, password), customer profiles, first-admin bootstrap |
-| `notification` | Outgoing email: the `Mailer` other modules call (HTML and plain text, sent after commit, best effort), and booking notifications, in-app and by email |
+| `notification` | Outgoing email: the `Mailer` other modules call (HTML and plain text, sent after commit, best effort), and booking and review notifications, in-app and by email |
 | `media` | Stored images (profile photos): content-type sniffing, the 5 MB limit, and the file-system storage behind a `MediaStorage` interface |
 | `catalog` | Service categories and cities (reference data) |
 | `provider` | Professional profile, onboarding, offerings, availability |
 | `booking` | Free slots (the slot finder), booking requests, accept, decline, cancel and complete, and expiry of unanswered requests |
-| `review` | Reviews attached to completed bookings: reading and rating summaries so far |
+| `review` | Reviews of completed bookings, the pro's replies, and rating summaries |
 
 `shared`, `account`, `media`, `catalog` and `provider` (profile, onboarding, offerings, working
-hours and pro search) exist, with `booking` and the read side of `review`; the
+hours and pro search) exist, with `booking` and `review`; the
 rest is planned under `backend/snapserve-api/src/main/java/com/snapserve`. Modules expose use cases
 to each other through application services rather than reaching into another module's repositories
 or persistence models.
@@ -77,7 +77,11 @@ target for the next slices; rows marked built exist.
 | Bookings | `POST /bookings` (customers), `GET /bookings` (by `group`), `GET /bookings/counts`, `GET /bookings/{id}` (the booking's customer or pro), `GET /me/address` (customers) | Authenticated (built) |
 | Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | The booking's customer or pro (built) |
 | Notifications | `GET /notifications` (newest first, paged), `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | The recipient only (built) |
-| Reviews | `POST /bookings/{id}/review`, `GET /providers/{id}/reviews` (built) | Role-dependent/public |
+| Reviews | `POST /bookings/{id}/review` (the customer), `POST /bookings/{id}/review/reply` and `GET /providers/me/reviews` (the pro), `GET /providers/{id}/reviews` (public) | Role-dependent/public (built) |
+
+A booking's customer reviews it once, after it is completed (a rating from 1 to 5 and an optional
+comment), and its pro replies once; neither can be edited or deleted. A hidden review is left out of
+the public page and the rating, and can't be replied to, since nobody would see the reply.
 
 A pro's onboarding is complete once the profile (name, headline, bio, phone, at least one city)
 and at least one active offering are in place. It is recorded once in
@@ -142,7 +146,7 @@ health check is off, so a mail server that is down doesn't mark the API unhealth
 
 ### Booking notifications
 
-Once a booking change has committed, the `notification` module writes an in-app notification and
+Once a booking change or a new review has committed, the `notification` module writes an in-app notification and
 sends an email to each person who should hear of it, never the one who made the change:
 
 | Event | Customer | Pro |
@@ -152,6 +156,7 @@ sends an email to each person who should hear of it, never the one who made the 
 | Cancelled by the customer | | ✓ |
 | Cancelled by the pro | ✓ | |
 | Expired | ✓ | ✓ |
+| Reviewed by the customer | | ✓ |
 
 This runs on a thread of its own, each notification in its own transaction, so the booking action
 neither waits for it nor fails with it. It is best effort: a failure is logged, and news queued when

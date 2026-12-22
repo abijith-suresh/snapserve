@@ -15,8 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Reviews customers left on completed bookings. Writing them arrives with the review flow; for now
- * this module reads what pros' public pages show. Hidden reviews are never returned.
+ * Reading reviews: what a pro's public page shows, where hidden reviews are never returned, and the
+ * pro's own list of them. Writing is {@link ReviewWritingService}'s.
  */
 @Service
 public class ReviewService {
@@ -36,6 +36,57 @@ public class ReviewService {
     this.jdbc = jdbc;
     this.accounts = accounts;
   }
+
+  /**
+   * Every review a pro has received, hidden ones included: first those waiting for a reply (never
+   * the hidden ones, which can't have one), then the rest, newest first in each.
+   *
+   * @param needsReplyOnly leave out the rest
+   */
+  @Transactional(readOnly = true)
+  public Paging.Page<ReceivedReview> receivedBy(
+      UUID providerId, boolean needsReplyOnly, Paging paging) {
+    var needsReply =
+        "(r.hidden_at IS NULL AND NOT EXISTS"
+            + " (SELECT 1 FROM review_replies x WHERE x.review_id = r.id))";
+    var where = "WHERE r.provider_id = :providerId" + (needsReplyOnly ? " AND " + needsReply : "");
+    long total =
+        jdbc.sql("SELECT count(*) FROM reviews r " + where)
+            .param("providerId", providerId)
+            .query(Long.class)
+            .single();
+    if (total == 0 || paging.offset() >= total) {
+      return paging.page(List.of(), total);
+    }
+    var rows =
+        jdbc.sql(
+                "SELECT r.booking_id, r.customer_id FROM reviews r "
+                    + where
+                    + " ORDER BY "
+                    + needsReply
+                    + " DESC, r.created_at DESC, r.id DESC LIMIT :limit OFFSET :offset")
+            .param("providerId", providerId)
+            .param("limit", paging.size())
+            .param("offset", paging.offset())
+            .query((rs, n) ->
+                new Received(
+                    rs.getObject("booking_id", UUID.class),
+                    rs.getObject("customer_id", UUID.class)))
+            .list();
+    var names = accounts.displayNames(rows.stream().map(Received::customerId).toList());
+    return paging.page(
+        rows.stream()
+            .map(row ->
+                new ReceivedReview(
+                    row.bookingId(), names.getOrDefault(row.customerId(), "A customer")))
+            .toList(),
+        total);
+  }
+
+  private record Received(UUID bookingId, UUID customerId) {}
+
+  /** One of a pro's reviews, named by its booking, with the customer as the pro knows them. */
+  public record ReceivedReview(UUID bookingId, String customerName) {}
 
   /** A pro's average rating and how many visible reviews gave each star count. */
   @Transactional(readOnly = true)

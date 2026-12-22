@@ -63,6 +63,7 @@ export const server = setupServer(
   // A pro who finished onboarding, with one service.
   http.get('*/api/v1/providers/me/profile', () => HttpResponse.json(proProfile())),
   http.get('*/api/v1/providers/me/offerings', () => HttpResponse.json([offering()])),
+  http.get('*/api/v1/providers/me/reviews', () => HttpResponse.json(page([]))),
   http.get('*/api/v1/providers/me/working-hours', () => HttpResponse.json(workingHours())),
   http.put('*/api/v1/providers/me/working-hours', async ({ request }) => {
     const body = (await request.json()) as { intervals: WorkingHours['intervals'] }

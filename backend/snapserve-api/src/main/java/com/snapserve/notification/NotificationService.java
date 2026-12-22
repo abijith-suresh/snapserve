@@ -2,11 +2,13 @@ package com.snapserve.notification;
 
 import com.snapserve.booking.BookingEvent;
 import com.snapserve.booking.BookingService.BookingView;
+import com.snapserve.review.ReviewPosted;
 import com.snapserve.shared.Paging;
 import com.snapserve.shared.SchedulingProperties;
 import com.snapserve.shared.exception.ApiException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -45,7 +47,19 @@ public class NotificationService {
   @Transactional
   public void recordPast(
       BookingEvent event, BookingView booking, UUID recipientId, Instant happened, boolean read) {
-    BookingNotices.about(event, booking, scheduling.zone()).stream()
+    record(BookingNotices.about(event, booking, scheduling.zone()), recipientId, happened, read);
+  }
+
+  /** The same for a past review, which is news to the pro only. */
+  @Transactional
+  public void recordPast(
+      ReviewPosted event, BookingView booking, UUID recipientId, Instant happened, boolean read) {
+    record(
+        ReviewNotifications.about(event, booking, scheduling.zone()), recipientId, happened, read);
+  }
+
+  private void record(List<Notice> notices, UUID recipientId, Instant happened, boolean read) {
+    notices.stream()
         .filter(notice -> notice.recipientId().equals(recipientId))
         .forEach(notice -> {
           var notification = new Notification(notice, happened);

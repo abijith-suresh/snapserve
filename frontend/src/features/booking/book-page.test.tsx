@@ -124,6 +124,8 @@ function booking(body: CreateBookingRequest): Booking {
     createdAt: new Date().toISOString(),
     timeline: [{ status: 'REQUESTED', at: new Date().toISOString() }],
     actions: ['CANCEL'],
+    canReview: false,
+    canReply: false,
   }
 }
 
