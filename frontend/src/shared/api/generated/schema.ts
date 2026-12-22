@@ -1138,7 +1138,7 @@ export interface components {
             read: boolean;
             title: string;
             /** @enum {string} */
-            type: "BOOKING_REQUESTED" | "BOOKING_CONFIRMED" | "BOOKING_DECLINED" | "BOOKING_CANCELLED" | "BOOKING_EXPIRED" | "BOOKING_COMPLETED";
+            type: "BOOKING_REQUESTED" | "BOOKING_CONFIRMED" | "BOOKING_DECLINED" | "BOOKING_CANCELLED" | "BOOKING_EXPIRED" | "BOOKING_COMPLETED" | "REVIEW_POSTED";
         };
         /** @description One of the signed-in pro's services */
         Offering: {

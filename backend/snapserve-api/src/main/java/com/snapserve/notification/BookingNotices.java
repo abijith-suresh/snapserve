@@ -27,7 +27,7 @@ import java.util.UUID;
  */
 final class BookingNotices {
 
-  private static final DateTimeFormatter WHEN =
+  static final DateTimeFormatter WHEN =
       DateTimeFormatter.ofPattern("EEEE d MMMM yyyy 'at' h:mm a z", Locale.ENGLISH);
 
   private final BookingEvent event;
@@ -164,7 +164,7 @@ final class BookingNotices {
   }
 
   /** What someone wrote, in quotes after {@code lead}; nothing when they wrote nothing. */
-  private static String quoted(String lead, String text) {
+  static String quoted(String lead, String text) {
     return text == null || text.isBlank() ? "" : lead + "“" + text.strip() + "”";
   }
 }
