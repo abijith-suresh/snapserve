@@ -174,6 +174,12 @@ class DemoSeederIntegrationTest {
   @Test
   @Order(7)
   void timestampsTellAConsistentStory() {
+    // A request whose start has passed would be expired as soon as the app looked.
+    assertThat(
+            count(
+                "SELECT count(*) FROM bookings"
+                    + " WHERE status = 'REQUESTED' AND scheduled_start < now() + interval '1 day'"))
+        .isZero();
     var responses =
         "coalesce(confirmed_at, declined_at, cancelled_at, expired_at, completed_at, created_at)";
     assertThat(
