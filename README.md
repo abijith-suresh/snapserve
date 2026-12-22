@@ -30,10 +30,10 @@ boundaries inside that application:
 | `catalog` | Service categories and cities (reference data) |
 | `provider` | Professional profile, onboarding, offerings, availability |
 | `booking` | Free slots (the slot finder), booking requests, accept, decline, cancel and complete, and expiry of unanswered requests |
-| `review` | Reviews attached to completed bookings: reading and rating summaries so far |
+| `review` | Reviews of completed bookings, the pro's replies, and rating summaries |
 
 `shared`, `account`, `media`, `catalog` and `provider` (profile, onboarding, offerings, working
-hours and pro search) exist, with `booking` and the read side of `review`; the
+hours and pro search) exist, with `booking` and `review`; the
 rest is planned under `backend/snapserve-api/src/main/java/com/snapserve`. Modules expose use cases
 to each other through application services rather than reaching into another module's repositories
 or persistence models.
@@ -77,7 +77,11 @@ target for the next slices; rows marked built exist.
 | Bookings | `POST /bookings` (customers), `GET /bookings` (by `group`), `GET /bookings/counts`, `GET /bookings/{id}` (the booking's customer or pro), `GET /me/address` (customers) | Authenticated (built) |
 | Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | The booking's customer or pro (built) |
 | Notifications | `GET /notifications` (newest first, paged), `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | The recipient only (built) |
-| Reviews | `POST /bookings/{id}/review`, `GET /providers/{id}/reviews` (built) | Role-dependent/public |
+| Reviews | `POST /bookings/{id}/review` (the customer), `POST /bookings/{id}/review/reply` and `GET /providers/me/reviews` (the pro), `GET /providers/{id}/reviews` (public) | Role-dependent/public (built) |
+
+A booking's customer reviews it once, after it is completed (a rating from 1 to 5 and an optional
+comment), and its pro replies once; neither can be edited or deleted. A hidden review is left out of
+the public page and the rating, and can't be replied to, since nobody would see the reply.
 
 A pro's onboarding is complete once the profile (name, headline, bio, phone, at least one city)
 and at least one active offering are in place. It is recorded once in
