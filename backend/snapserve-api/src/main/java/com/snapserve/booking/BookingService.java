@@ -40,8 +40,10 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>A transition (accept, decline, cancel, complete, expire) locks only the booking's row, then
  * checks {@link BookingLifecycle} against the status it reads under that lock. Two people acting on
- * one booking at once (the pro accepting while the customer cancels) therefore run one after the
- * other: the first wins and the second gets a 409 naming the status the first left behind.
+ * one booking at once therefore run one after the other, and the second is judged by what the first
+ * left behind. Where that rules it out (accepting what was just cancelled) it gets a 409 naming the
+ * status. Where it doesn't, both succeed: a customer may still cancel a booking the pro has just
+ * accepted, unless the cancel names the status it was decided on (see {@link #cancel}).
  */
 @Service
 public class BookingService {
