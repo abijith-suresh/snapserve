@@ -10,6 +10,14 @@ const email = z
   .min(1, 'Enter your email address')
   .max(320, 'Use at most 320 characters')
 
+const newPassword = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `Use at least ${PASSWORD_MIN_LENGTH} characters`)
+  .refine(
+    (value) => new TextEncoder().encode(value).length <= PASSWORD_MAX_BYTES,
+    'Use a shorter password (at most 72 bytes)'
+  )
+
 export const loginSchema = z.object({
   email,
   password: z.string().min(1, 'Enter your password'),
@@ -21,14 +29,23 @@ export const signupSchema = z.object({
   role: z.enum(['CUSTOMER', 'PROVIDER'], { error: 'Choose customer or pro' }),
   displayName: z.string().trim().min(1, 'Enter your name').max(120, 'Use at most 120 characters'),
   email: email.pipe(z.email('Enter a valid email address')),
-  password: z
-    .string()
-    .min(PASSWORD_MIN_LENGTH, `Use at least ${PASSWORD_MIN_LENGTH} characters`)
-    .refine(
-      (value) => new TextEncoder().encode(value).length <= PASSWORD_MAX_BYTES,
-      'Use a shorter password (at most 72 bytes)'
-    ),
+  password: newPassword,
 })
 
 export type SignupValues = z.infer<typeof signupSchema>
 export type SignupRole = SignupValues['role']
+
+export const forgotPasswordSchema = z.object({
+  email: email.pipe(z.email('Enter a valid email address')),
+})
+
+export type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>
+
+export const resetPasswordSchema = z
+  .object({ newPassword, confirmPassword: z.string() })
+  .refine((values) => values.confirmPassword === values.newPassword, {
+    path: ['confirmPassword'],
+    message: 'The two passwords don’t match',
+  })
+
+export type ResetPasswordValues = z.infer<typeof resetPasswordSchema>

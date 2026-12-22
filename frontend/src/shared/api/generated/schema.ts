@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email a password reset link, if the address has an account
+         * @description Answers the same way whether or not there is an account. A new link replaces older ones. Suspended accounts are sent nothing.
+         */
+        post: operations["forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -72,6 +92,26 @@ export interface paths {
         put?: never;
         /** Sign up as a customer or a pro, and start a session */
         post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose a new password with an emailed token
+         * @description Ends every session of the account. It does not log in.
+         */
+        post: operations["resetPassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -709,6 +749,14 @@ export interface components {
             /** @example Fix a leaking tap */
             title: string;
         };
+        /** @description Ask for a link to choose a new password */
+        ForgotPasswordRequest: {
+            /**
+             * Format: email
+             * @example asha@example.com
+             */
+            email: string;
+        };
         /** @description Log in with email and password */
         LoginRequest: {
             /** @example asha@example.com */
@@ -1042,6 +1090,15 @@ export interface components {
              */
             role: "CUSTOMER" | "PROVIDER";
         };
+        /** @description The token from the emailed link and the new password */
+        ResetPasswordRequest: {
+            /**
+             * Format: password
+             * @description At least 10 characters and at most 72 bytes
+             */
+            newPassword: string;
+            token: string;
+        };
         /** @description A customer's review of a completed job */
         Review: {
             /**
@@ -1243,6 +1300,48 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or malformed email; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Too many requests for this address or IP, whether or not it has an account */
+            429: {
+                headers: {
+                    /** @description Seconds until another request is allowed */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -1393,6 +1492,46 @@ export interface operations {
             };
             /** @description Email already in use (ignoring case); fieldErrors.email is set */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The token is unknown, used, replaced or expired (one answer for all) */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

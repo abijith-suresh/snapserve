@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2 } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link, useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { api } from '@/shared/api/client'
 import { startSession, useSession } from '@/shared/api/session'
+import { AuthLayout, AuthLink } from './auth-layout'
 import { FormAlert, PasswordField, TextField } from './form-fields'
 import { safeReturnTo } from './homes'
 import { type LoginValues, loginSchema } from './schemas'
@@ -15,6 +16,8 @@ export function LoginPage() {
   const [params] = useSearchParams()
   const returnTo = safeReturnTo(params.get('returnTo'))
   const session = useSession()
+  const { state } = useLocation()
+  const passwordReset = (state as { passwordReset?: boolean } | null)?.passwordReset === true
   const expired = session.status === 'anonymous' && session.reason === 'expired'
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -60,6 +63,11 @@ export function LoginPage() {
             Your session ended. Log in again to continue.
           </p>
         ) : null}
+        {passwordReset && !formError ? (
+          <p role="status" className="rounded-lg bg-success-soft px-4 py-3 text-sm text-success">
+            Your password is changed. Log in with the new one.
+          </p>
+        ) : null}
         {formError ? <FormAlert>{formError}</FormAlert> : null}
 
         <TextField
@@ -78,6 +86,9 @@ export function LoginPage() {
           error={errors.password?.message}
           {...register('password')}
         />
+        <p className="-mt-2 text-right text-sm">
+          <AuthLink to="/forgot-password">Forgot password?</AuthLink>
+        </p>
 
         <Button type="submit" size="lg" disabled={isSubmitting} className="mt-1 w-full">
           {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
@@ -86,23 +97,8 @@ export function LoginPage() {
       </form>
 
       <p className="mt-8 text-muted-foreground">
-        New to SnapServe?{' '}
-        <Link
-          to={signupHref}
-          className="rounded-sm font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          Create an account
-        </Link>
+        New to SnapServe? <AuthLink to={signupHref}>Create an account</AuthLink>
       </p>
     </AuthLayout>
-  )
-}
-
-/** The narrow, left-aligned column both auth pages start from. */
-export function AuthLayout({ children }: { children: ReactNode }) {
-  return (
-    <div className="mx-auto w-full max-w-6xl px-5 py-12 sm:px-8 lg:py-20">
-      <div className="max-w-md">{children}</div>
-    </div>
   )
 }

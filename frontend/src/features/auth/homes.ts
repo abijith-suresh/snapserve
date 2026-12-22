@@ -12,7 +12,7 @@ export function homeFor(role: AccountRole): string {
   }
 }
 
-const AUTH_PAGES = ['/login', '/signup', '/become-a-pro']
+const AUTH_PAGES = ['/login', '/signup', '/become-a-pro', '/forgot-password', '/reset-password']
 
 /**
  * A same-site path to go back to after login, or null. Rejects absolute and protocol-relative
