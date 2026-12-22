@@ -19,6 +19,7 @@ import { categoryIcon } from '@/features/catalog/categories'
 import { firstName, zoneName } from '@/features/discovery/format'
 import { ApiError } from '@/features/pro/api'
 import { formatDuration, formatInr } from '@/features/pro/format'
+import { BookingReviewSection } from '@/features/review/booking-review'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { type Booking, type BookingViewer, useBooking } from './api'
 import { BookingActions } from './booking-actions'
@@ -142,6 +143,16 @@ function Loaded({ booking }: { booking: Booking }) {
             viewer={viewer}
             controls={controls}
             focusAfter={heading}
+          />
+        </div>
+      ) : null}
+
+      {booking.status === 'COMPLETED' ? (
+        <div className="mt-8">
+          <BookingReviewSection
+            booking={booking}
+            viewer={viewer}
+            onStale={(message) => controls.onStale(message, booking.id)}
           />
         </div>
       ) : null}

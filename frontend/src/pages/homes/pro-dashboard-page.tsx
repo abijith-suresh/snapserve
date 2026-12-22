@@ -23,6 +23,8 @@ import {
 } from '@/features/pro/api'
 import { summarizeHours } from '@/features/pro/hours'
 import { QueryState } from '@/features/pro/query-state'
+import { useMyReviews } from '@/features/review/api'
+import { cn } from '@/lib/utils'
 
 /**
  * The pro's home, behind the onboarding gate and built to run a day from a phone: requests to
@@ -117,6 +119,8 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
         </div>
       </div>
 
+      <Reviews />
+
       <section
         aria-labelledby="listing-heading"
         className="mt-12 rounded-2xl border bg-card p-6 shadow-xs sm:p-8"
@@ -165,6 +169,34 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
         </div>
       </section>
     </div>
+  )
+}
+
+/** The way to the pro's reviews, saying how many still wait for an answer. */
+function Reviews() {
+  const waiting = useMyReviews({ needsReply: true }).data?.pages[0]?.totalItems
+  return (
+    <section
+      aria-labelledby="reviews-heading"
+      className={cn(
+        'mt-12 flex flex-col gap-4 rounded-2xl border bg-card p-6 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:px-8',
+        waiting && 'border-signal'
+      )}
+    >
+      <div>
+        <h2 id="reviews-heading" className="font-semibold text-title">
+          Reviews
+        </h2>
+        <p className="mt-1 text-muted-foreground">
+          {waiting
+            ? `${waiting} ${waiting === 1 ? 'review is' : 'reviews are'} waiting for your reply.`
+            : 'What customers said about your jobs, and your replies.'}
+        </p>
+      </div>
+      <Button asChild size="lg" variant={waiting ? 'default' : 'outline'}>
+        <Link to="/pro/reviews">{waiting ? 'Reply to reviews' : 'See your reviews'}</Link>
+      </Button>
+    </section>
   )
 }
 

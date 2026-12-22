@@ -18,6 +18,7 @@ import { OnboardingPage } from '@/features/pro/onboarding-page'
 import { ProfilePage } from '@/features/pro/profile-page'
 import { RequireOnboarded } from '@/features/pro/require-onboarded'
 import { ServicesPage } from '@/features/pro/services-page'
+import { MyReviewsPage } from '@/features/review/my-reviews-page'
 import { ComingSoonPage } from '@/pages/coming-soon-page'
 import { AdminOverviewPage } from '@/pages/homes/admin-overview-page'
 import { CustomerBookingsPage } from '@/pages/homes/customer-bookings-page'
@@ -91,6 +92,7 @@ export const routes: RouteObject[] = [
               { path: 'pro/services/:offeringId', element: <OfferingEditorPage /> },
               { path: 'pro/hours', element: <HoursPage /> },
               { path: 'pro/profile', element: <ProfilePage /> },
+              { path: 'pro/reviews', element: <MyReviewsPage /> },
             ],
           },
         ],

@@ -256,6 +256,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bookings/{bookingId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a completed job
+         * @description The booking's customer, once. Reviews can't be edited or deleted. The pro is told.
+         */
+        post: operations["reviewBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bookings/{bookingId}/review/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply to a review, publicly
+         * @description The booking's pro, once. Replies can't be edited or deleted, and a hidden review can't be replied to.
+         */
+        post: operations["replyToReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -533,6 +573,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/me/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in pro's reviews
+         * @description Those waiting for a reply first, then the rest, newest first in each. Hidden reviews are included and marked.
+         */
+        get: operations["listMyReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers/me/working-hours": {
         parameters: {
             query?: never;
@@ -707,6 +767,10 @@ export interface components {
             /** @description What the signed-in account may do to this booking right now. The server checks again when the action is sent. */
             actions: ("ACCEPT" | "DECLINE" | "CANCEL" | "COMPLETE")[];
             address: components["schemas"]["ServiceAddress"];
+            /** @description The signed-in account is the pro and can reply to the review now */
+            canReply: boolean;
+            /** @description The signed-in account is the customer and can review this job now */
+            canReview: boolean;
             /** @description Who cancelled and why; set only for a CANCELLED booking */
             cancellation?: components["schemas"]["BookingCancellation"];
             /** Format: date-time */
@@ -725,6 +789,8 @@ export interface components {
             note?: string;
             price: components["schemas"]["BookingPrice"];
             pro: components["schemas"]["BookingPro"];
+            /** @description The customer's review; only a COMPLETED booking can have one */
+            review?: components["schemas"]["BookingReview"];
             /** Format: date-time */
             scheduledEnd: string;
             /** Format: date-time */
@@ -809,6 +875,28 @@ export interface components {
             id: string;
             /** @description Where the photo loads from; unset means show initials */
             photoUrl?: string;
+        };
+        /** @description A review as the booking's customer and pro see it */
+        BookingReview: {
+            comment?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description An admin hid it: it is off the pro's public page and out of their rating, and can't be replied to */
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @example 5
+             */
+            rating: number;
+            /** @description The pro's public reply, if any */
+            reply?: components["schemas"]["BookingReviewReply"];
+        };
+        BookingReviewReply: {
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
         };
         /** @description The booking reached a status */
         BookingTimelineEntry: {
@@ -964,6 +1052,18 @@ export interface components {
              */
             title: string;
         };
+        CreateReplyRequest: {
+            body: string;
+        };
+        CreateReviewRequest: {
+            /** @description Optional; blank means none */
+            comment?: string;
+            /**
+             * Format: int32
+             * @example 5
+             */
+            rating: number;
+        };
         /** @description A pro turning a request down */
         DeclineBookingRequest: {
             /**
@@ -1011,6 +1111,18 @@ export interface components {
             email: string;
             /** Format: password */
             password: string;
+        };
+        /** @description A review the signed-in pro received, and its job */
+        MyReview: {
+            /** Format: uuid */
+            bookingId: string;
+            customerName: string;
+            review: components["schemas"]["BookingReview"];
+            /** Format: date-time */
+            scheduledStart: string;
+            serviceTitle: string;
+            /** @example Asia/Kolkata */
+            timeZone: string;
         };
         Notification: {
             body?: string | null;
@@ -1076,6 +1188,32 @@ export interface components {
         PageResponseBooking: {
             /** @description This page's items */
             items: components["schemas"]["Booking"][];
+            /**
+             * Format: int32
+             * @description Page number, from 0
+             * @example 0
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description Page size asked for
+             * @example 12
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description Items across every page
+             */
+            totalItems: number;
+            /**
+             * Format: int32
+             * @description Number of pages
+             */
+            totalPages: number;
+        };
+        PageResponseMyReview: {
+            /** @description This page's items */
+            items: components["schemas"]["MyReview"][];
             /**
              * Format: int32
              * @description Page number, from 0
@@ -2348,6 +2486,148 @@ export interface operations {
             };
         };
     };
+    reviewBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingReview"];
+                };
+            };
+            /** @description A missing or bad rating, or a comment that is too long; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description A suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such booking, or the account isn't its customer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The job isn't completed, or is already reviewed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    replyToReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReplyRequest"];
+            };
+        };
+        responses: {
+            /** @description The review with its reply */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingReview"];
+                };
+            };
+            /** @description An empty reply, or one that is too long; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description A suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such booking, or the account isn't its pro */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description There is no review, it is hidden, or it already has a reply */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     listCategories: {
         parameters: {
             query?: never;
@@ -3189,6 +3469,60 @@ export interface operations {
                 };
             };
             /** @description Not a pro, a suspended account, or another pro's service */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    listMyReviews: {
+        parameters: {
+            query?: {
+                /** @description Only those waiting for a reply */
+                needsReply?: boolean;
+                /** @description Page number, from 0 */
+                page?: number;
+                /** @description Page size, 1 to 50; default 10 */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reviews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseMyReview"];
+                };
+            };
+            /** @description A bad page or size; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not a pro, or a suspended account */
             403: {
                 headers: {
                     [name: string]: unknown;

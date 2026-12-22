@@ -34,6 +34,8 @@ function booking(overrides: Partial<Booking> = {}): Booking {
     createdAt: '2026-12-20T10:00:00Z',
     timeline: [{ status: 'REQUESTED', at: '2026-12-20T10:00:00Z' }],
     actions: ['ACCEPT', 'DECLINE'],
+    canReview: false,
+    canReply: false,
     ...overrides,
   }
 }

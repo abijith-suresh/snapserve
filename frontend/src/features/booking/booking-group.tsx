@@ -1,4 +1,4 @@
-import { ChevronRight, type LucideIcon, MapPin, MessageSquareText } from 'lucide-react'
+import { ChevronRight, type LucideIcon, MapPin, MessageSquareText, Star } from 'lucide-react'
 import { type ReactNode, type RefObject, useRef } from 'react'
 import { Link } from 'react-router'
 import { EmptyState, ErrorState } from '@/components/states/states'
@@ -129,6 +129,12 @@ export function CustomerBookingRow({ booking }: { booking: Booking }) {
           <span className="font-semibold tabular-nums">{formatInr(booking.price.amount)}</span>{' '}
           <span className="text-muted-foreground">{priceKind(booking)}</span>
         </p>
+        {booking.canReview ? (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-signal-soft px-3 py-1 font-semibold text-signal-foreground text-sm">
+            <Star aria-hidden="true" className="size-4" fill="currentColor" strokeWidth={0} />
+            Leave a review
+          </p>
+        ) : null}
       </div>
       <div className="hidden shrink-0 text-right sm:block">
         <p className="font-bold tabular-nums">{formatInr(booking.price.amount)}</p>
