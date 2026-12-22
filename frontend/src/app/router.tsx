@@ -6,6 +6,8 @@ import { AccountPage } from '@/features/account/account-page'
 import { GuestOnly, RequireRole } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/login-page'
 import { SignupPage } from '@/features/auth/signup-page'
+import { BookPage } from '@/features/booking/book-page'
+import { BookingPage } from '@/features/booking/booking-page'
 import { ProPage } from '@/features/discovery/pro-page'
 import { SearchPage } from '@/features/discovery/search-page'
 import { HoursPage } from '@/features/pro/hours-page'
@@ -54,11 +56,18 @@ export const routes: RouteObject[] = [
       },
       {
         element: <RequireRole roles={['CUSTOMER', 'PROVIDER', 'ADMIN']} />,
-        children: [{ path: 'account', element: <AccountPage /> }],
+        children: [
+          { path: 'account', element: <AccountPage /> },
+          // Guests log in and come straight back to their choices; other roles are told why not.
+          { path: 'pros/:proId/book', element: <BookPage /> },
+        ],
       },
       {
         element: <RequireRole roles={['CUSTOMER']} />,
-        children: [{ path: 'bookings', element: <CustomerBookingsPage /> }],
+        children: [
+          { path: 'bookings', element: <CustomerBookingsPage /> },
+          { path: 'bookings/:bookingId', element: <BookingPage /> },
+        ],
       },
       {
         element: <RequireRole roles={['PROVIDER']} />,

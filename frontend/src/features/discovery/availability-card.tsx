@@ -1,8 +1,11 @@
-import { CalendarClock, CalendarOff, Clock } from 'lucide-react'
+import { ArrowRight, CalendarClock, CalendarOff, Clock } from 'lucide-react'
 import { type KeyboardEvent, useId, useState } from 'react'
+import { Link } from 'react-router'
+import { useViewerRole } from '@/app/navigation'
 import { Button } from '@/components/ui/button'
 import { Perforation } from '@/components/ui/perforation'
 import { Skeleton } from '@/components/ui/skeleton'
+import { bookPath } from '@/features/booking/book-state'
 import { formatDuration } from '@/features/pro/format'
 import { cn } from '@/lib/utils'
 import { type PublicOffering, type PublicProvider, useProviderSlots } from './api'
@@ -40,6 +43,9 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
   const [showAll, setShowAll] = useState(false)
   const [allDays, setAllDays] = useState(false)
   const name = firstName(pro.displayName)
+  // Guests may start booking: the flow sends them to log in and back.
+  const viewer = useViewerRole()
+  const canBook = viewer === 'guest' || viewer === 'customer'
 
   const freeDays = slots.data?.days ?? []
   const days = allDays ? freeDays : freeDays.slice(0, DAYS_SHOWN)
@@ -252,18 +258,37 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                     aria-labelledby={`${ids}-tab-${day.date}`}
                     className="mt-4"
                   >
-                    {/* Plain text on purpose: times become choosable when booking lands (#19). */}
                     <ul
                       aria-label="Free start times"
                       className="grid grid-cols-3 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-3"
                     >
                       {times.map((start) => (
-                        <li key={start} className="flex items-center gap-2 text-sm tabular-nums">
-                          <span
-                            aria-hidden="true"
-                            className="size-1.5 shrink-0 rounded-full bg-success"
-                          />
-                          {slotTime(start, pro.timeZone)}
+                        <li key={start} className="text-sm tabular-nums">
+                          {canBook ? (
+                            <Link
+                              to={bookPath(pro.id, {
+                                service: offering?.id ?? null,
+                                date: day.date,
+                                start,
+                              })}
+                              aria-label={`Book ${slotTime(start, pro.timeZone)}, ${dayLabel(day.date, pro.timeZone).long}`}
+                              className="-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 outline-none transition-colors hover:bg-success-soft hover:text-success focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="size-1.5 shrink-0 rounded-full bg-success"
+                              />
+                              {slotTime(start, pro.timeZone)}
+                            </Link>
+                          ) : (
+                            <span className="flex items-center gap-2 py-1">
+                              <span
+                                aria-hidden="true"
+                                className="size-1.5 shrink-0 rounded-full bg-success"
+                              />
+                              {slotTime(start, pro.timeZone)}
+                            </span>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -284,6 +309,24 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
           </>
         )}
       </div>
+
+      {pro.bookable && offering ? (
+        <div className="px-5 pb-5 sm:px-6 sm:pb-6">
+          {canBook ? (
+            <Button asChild size="lg" className="w-full">
+              <Link to={bookPath(pro.id, { service: offering.id })}>
+                Book {name}
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          ) : (
+            <p className="rounded-xl bg-muted p-4 text-muted-foreground text-sm">
+              Booking is for customer accounts. You’re signed in as a{' '}
+              {viewer === 'provider' ? 'pro' : 'admin'}.
+            </p>
+          )}
+        </div>
+      ) : null}
 
       {pro.bookable ? (
         <>

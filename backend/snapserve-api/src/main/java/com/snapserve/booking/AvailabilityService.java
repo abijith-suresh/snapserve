@@ -3,6 +3,7 @@ package com.snapserve.booking;
 import com.snapserve.booking.SlotFinder.Busy;
 import com.snapserve.provider.ProviderProfileService;
 import com.snapserve.provider.WorkingHoursService;
+import com.snapserve.provider.WorkingHoursService.Range;
 import com.snapserve.shared.exception.ApiException;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A listed pro's free start times: their working hours, minus REQUESTED and CONFIRMED bookings,
- * under the rules in {@link SlotFinder}. Booking creation will re-check the chosen slot with the
- * same finder while holding a lock.
+ * under the rules in {@link SlotFinder}. Booking creation re-checks the chosen start with the same
+ * rules, through {@link #check}, while holding the pro's lock.
  */
 @Service
 public class AvailabilityService {
@@ -86,6 +87,33 @@ public class AvailabilityService {
   }
 
   /**
+   * Whether a job of {@code durationMinutes} can start at {@code start}, by {@link
+   * SlotFinder#isFree}: the same rules as {@link #freeSlots}, so the times offered are exactly the
+   * times that can be booked. Call it while holding the pro's lock, with the working hours read
+   * under that lock.
+   */
+  SlotCheck check(UUID providerId, List<Range> hours, Instant start, int durationMinutes) {
+    var zone = workingHours.zone();
+    var now = clock.instant();
+    if (!SlotFinder.isFree(hours, List.of(), zone, now, start, durationMinutes)) {
+      return SlotCheck.NOT_OFFERED;
+    }
+    var busy = busy(providerId, start, start.plusSeconds(durationMinutes * 60L));
+    return SlotFinder.isFree(hours, busy, zone, now, start, durationMinutes)
+        ? SlotCheck.FREE
+        : SlotCheck.TAKEN;
+  }
+
+  /** The answer to {@link #check}. */
+  enum SlotCheck {
+    FREE,
+    /** Outside working hours, too soon, past the horizon, or not on a slot boundary. */
+    NOT_OFFERED,
+    /** Overlaps a REQUESTED or CONFIRMED booking. */
+    TAKEN
+  }
+
+  /**
    * The pro's REQUESTED and CONFIRMED bookings overlapping {@code [from, to)}. Package-level so
    * booking creation can re-check a slot with {@link SlotFinder#isFree} while holding a lock.
    */
@@ -93,9 +121,10 @@ public class AvailabilityService {
     return jdbc.sql(
             """
             SELECT scheduled_start, scheduled_end FROM bookings
-            WHERE provider_id = :providerId AND status IN ('REQUESTED', 'CONFIRMED')
+            WHERE provider_id = :providerId AND status IN %s
               AND scheduled_start < :to AND scheduled_end > :from
-            """)
+            """
+                .formatted(BookingStatus.HOLDS_TIME_SQL))
         .param("providerId", providerId)
         .param("from", from.atOffset(ZoneOffset.UTC))
         .param("to", to.atOffset(ZoneOffset.UTC))
