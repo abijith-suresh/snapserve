@@ -1,7 +1,6 @@
 import { CalendarCheck, History, Inbox } from 'lucide-react'
-import { useState } from 'react'
 import { BookingGroupSection, ProJobCard } from '@/features/booking/booking-group'
-import { Notice } from '@/features/booking/notice'
+import { useBookingControls } from '@/features/booking/use-booking-controls'
 
 const GROUPS = [
   {
@@ -29,7 +28,7 @@ const GROUPS = [
 
 /** Every booking a pro has, past ones included; the dashboard is for what needs doing now. */
 export function ProBookingsPage() {
-  const [notice, setNotice] = useState('')
+  const { controls, notice, dialog } = useBookingControls()
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-10 sm:px-8 lg:py-14">
@@ -39,12 +38,13 @@ export function ProBookingsPage() {
         Requests, the jobs you’ve taken on and the ones behind you.
       </p>
       <div className="mt-8">
-        {notice ? <Notice message={notice} onDismiss={() => setNotice('')} /> : null}
+        {notice}
+        {dialog}
         <div className="grid gap-10">
           {GROUPS.map(({ emptyBody, ...group }) => (
             <BookingGroupSection key={group.group} {...group} emptyBody={<p>{emptyBody}</p>}>
               {(booking, heading) => (
-                <ProJobCard booking={booking} onStale={setNotice} focusAfter={heading} />
+                <ProJobCard booking={booking} controls={controls} focusAfter={heading} />
               )}
             </BookingGroupSection>
           ))}

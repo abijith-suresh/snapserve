@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { NETWORK_ERROR } from '@/features/auth/server-errors'
@@ -435,6 +436,34 @@ describe('booking a pro', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
     expect(sent.map((body) => body.expectedPrice)).toEqual([875, 833.32, 833.32, 833.32])
+  })
+
+  it('fails a request at once when offline, and never sends it later', async () => {
+    customer()
+    stubPro()
+    let attempts = 0
+    server.use(
+      http.post('*/api/v1/bookings', () => {
+        attempts += 1
+        return HttpResponse.error()
+      })
+    )
+    const { user } = renderApp(
+      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    )
+    await waitFor(() =>
+      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
+    )
+    onlineManager.setOnline(false)
+    try {
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      expect(await screen.findByText(NETWORK_ERROR)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled()
+    } finally {
+      await act(async () => onlineManager.setOnline(true))
+    }
+    expect(attempts).toBe(1)
   })
 
   it('shows the newest terms when the pro changes them again before the customer agrees', async () => {

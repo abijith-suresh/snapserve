@@ -8,7 +8,7 @@ import { UserAvatar } from '@/components/user-avatar'
 import { formatInr } from '@/features/pro/format'
 import { cn } from '@/lib/utils'
 import { type Booking, type BookingGroup, useBookingGroup } from './api'
-import { BookingActions } from './booking-actions'
+import { BookingActions, type BookingControls } from './booking-actions'
 import { bookingDay, timeRange } from './format'
 import { StatusBadge } from './status-badge'
 
@@ -18,8 +18,11 @@ interface GroupProps {
   icon: LucideIcon
   emptyTitle: string
   emptyBody: ReactNode
-  /** Leave the whole section out while there is nothing in it. */
-  hideWhenEmpty?: boolean
+  /**
+   * Leave the whole section out while there is nothing in it. `fallback` then takes the focus when
+   * the last booking leaves, since the section's own heading leaves with it.
+   */
+  hideWhenEmpty?: { fallback: RefObject<HTMLHeadingElement | null> }
   /** One booking; `heading` is where focus goes once an action moves the booking on. */
   children: (booking: Booking, heading: RefObject<HTMLHeadingElement | null>) => ReactNode
 }
@@ -31,7 +34,7 @@ export function BookingGroupSection({
   icon,
   emptyTitle,
   emptyBody,
-  hideWhenEmpty = false,
+  hideWhenEmpty,
   children,
 }: GroupProps) {
   const query = useBookingGroup(group)
@@ -39,6 +42,7 @@ export function BookingGroupSection({
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
   const total = query.data?.pages.at(-1)?.totalItems
   const headingId = `group-${group.toLowerCase()}`
+  const afterChange = hideWhenEmpty && total === 1 ? hideWhenEmpty.fallback : heading
 
   if (hideWhenEmpty && !query.isError && !total) return null
 
@@ -82,7 +86,7 @@ export function BookingGroupSection({
         <>
           <ul className="mt-4 grid gap-3">
             {items.map((booking) => (
-              <li key={booking.id}>{children(booking, heading)}</li>
+              <li key={booking.id}>{children(booking, afterChange)}</li>
             ))}
           </ul>
           {query.hasNextPage ? (
@@ -148,11 +152,11 @@ function priceKind(booking: Booking): string {
  */
 export function ProJobCard({
   booking,
-  onStale,
+  controls,
   focusAfter,
 }: {
   booking: Booking
-  onStale: (message: string) => void
+  controls: BookingControls
   focusAfter: RefObject<HTMLElement | null>
 }) {
   const zone = booking.timeZone
@@ -215,7 +219,7 @@ export function ProJobCard({
         <BookingActions
           booking={booking}
           viewer="PROVIDER"
-          onStale={onStale}
+          controls={controls}
           focusAfter={focusAfter}
           describedBy={`${titleId} ${whenId}`}
         />

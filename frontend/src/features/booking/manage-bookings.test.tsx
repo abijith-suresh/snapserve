@@ -1,5 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { focusManager, onlineManager } from '@tanstack/react-query'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { discoveryKeys } from '@/features/discovery/api'
 import { startSession } from '@/shared/api/session'
 import { renderApp } from '@/test/render'
 import { authResponse, HttpResponse, http, page, problem, server } from '@/test/server'
@@ -279,5 +281,217 @@ describe('the customer’s bookings', () => {
     renderApp('/bookings')
 
     expect(await screen.findByRole('heading', { name: 'No bookings yet' })).toBeInTheDocument()
+  })
+})
+
+/** Lets the refresh interval come round. */
+const nextRefresh = () => act(() => vi.advanceTimersByTimeAsync(30_000))
+
+describe('screens left open', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }))
+  afterEach(() => {
+    vi.useRealTimers()
+    focusManager.setFocused(undefined)
+  })
+
+  it('brings in a new request and its count without a reload', async () => {
+    pro()
+    const state = store(moved('EXPIRED'))
+    renderApp('/pro/dashboard')
+    expect(await screen.findByText('No requests waiting')).toBeInTheDocument()
+
+    state.current = booking()
+    await nextRefresh()
+
+    expect(await screen.findByRole('article', { name: 'Fix a leaking tap' })).toBeInTheDocument()
+    expect(screen.getByText('1 request to answer')).toBeInTheDocument()
+  })
+
+  it('follows a booking while the tab is visible, until its status is final', async () => {
+    customer()
+    const state = store(booking({ actions: ['CANCEL'] }))
+    let reads = 0
+    server.use(
+      http.get('*/api/v1/bookings/:id', () => {
+        reads += 1
+        return HttpResponse.json(state.current)
+      })
+    )
+    renderApp(`/bookings/${ID}`)
+    expect(await screen.findByText('Request sent')).toBeInTheDocument()
+
+    focusManager.setFocused(false)
+    state.current = moved('CONFIRMED', { actions: ['CANCEL'] })
+    await nextRefresh()
+    expect(reads).toBe(1)
+
+    focusManager.setFocused(true)
+    await nextRefresh()
+    expect(await screen.findByText('Accepted')).toBeInTheDocument()
+
+    state.current = moved('COMPLETED')
+    await nextRefresh()
+    expect((await screen.findAllByText('Completed')).length).toBeGreaterThan(0)
+    const last = reads
+    await nextRefresh()
+    await nextRefresh()
+    expect(reads).toBe(last)
+  })
+
+  it('keeps a cancel dialog, its text and the status it opened on when the job moves away', async () => {
+    pro()
+    const state = store(booking({ status: 'CONFIRMED', actions: ['CANCEL'] }))
+    refuse(
+      state,
+      'cancel',
+      'This booking was cancelled, so it can’t be cancelled.',
+      moved('CANCELLED')
+    )
+    let sent: unknown
+    const { user } = renderApp('/pro/dashboard')
+    await user.click(await screen.findByRole('button', { name: 'Cancel booking' }))
+    await user.type(screen.getByLabelText('Reason for Asha'), 'Van broke down')
+
+    state.current = moved('CANCELLED')
+    await nextRefresh()
+    expect(await screen.findByText('No upcoming jobs')).toBeInTheDocument()
+
+    const dialog = screen.getByRole('dialog', { name: 'Cancel this booking?' })
+    expect(within(dialog).getByLabelText('Reason for Asha')).toHaveValue('Van broke down')
+
+    server.use(
+      http.post('*/api/v1/bookings/:id/cancel', async ({ request }) => {
+        sent = await request.json()
+        return problem(409, 'This booking was cancelled, so it can’t be cancelled.')
+      })
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel booking' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This booking was cancelled')
+    expect(sent).toEqual({ reason: 'Van broke down', expectedStatus: 'CONFIRMED' })
+  })
+
+  it('drops the “request sent” banner once the request is answered', async () => {
+    customer()
+    const state = store(booking({ actions: ['CANCEL'] }))
+    const { router } = renderApp('/bookings')
+    await screen.findByRole('heading', { name: 'Your bookings' })
+    await act(() => router.navigate(`/bookings/${ID}`, { state: { justBooked: true } }))
+    expect(await screen.findByText('Request sent to Ravi')).toBeInTheDocument()
+
+    state.current = moved('DECLINED')
+    await nextRefresh()
+
+    await waitFor(() => expect(screen.queryByText('Request sent to Ravi')).not.toBeInTheDocument())
+    expect(screen.queryByText(/time is held/)).not.toBeInTheDocument()
+  })
+})
+
+describe('when the connection or a refresh fails', () => {
+  afterEach(() => onlineManager.setOnline(true))
+
+  it('fails a cancel at once when offline, and never sends it later', async () => {
+    customer()
+    store(booking({ actions: ['CANCEL'] }))
+    let attempts = 0
+    server.use(
+      http.post('*/api/v1/bookings/:id/cancel', () => {
+        attempts += 1
+        return HttpResponse.error()
+      })
+    )
+    const { user } = renderApp(`/bookings/${ID}`)
+    await user.click(await screen.findByRole('button', { name: 'Withdraw request' }))
+    onlineManager.setOnline(false)
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Withdraw request' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'SnapServe couldn’t be reached'
+    )
+    expect(within(dialog).getByRole('button', { name: 'Keep request' })).toBeEnabled()
+
+    await act(async () => onlineManager.setOnline(true))
+    await user.click(within(dialog).getByRole('button', { name: 'Keep request' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(attempts).toBe(1)
+  })
+
+  it('doesn’t call a page up to date until it has been refreshed, and holds its buttons', async () => {
+    customer()
+    const state = store(booking({ actions: ['CANCEL'] }))
+    let down = false
+    server.use(
+      http.get('*/api/v1/bookings/:id', () =>
+        down ? problem(500, 'Down') : HttpResponse.json(state.current)
+      ),
+      http.post('*/api/v1/bookings/:id/cancel', () => {
+        down = true
+        state.current = moved('CONFIRMED', { actions: ['CANCEL'] })
+        return problem(409, 'The pro confirmed this booking while you were looking at it.')
+      })
+    )
+    const { user } = renderApp(`/bookings/${ID}`)
+    await user.click(await screen.findByRole('button', { name: 'Withdraw request' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Withdraw request' })
+    )
+
+    const notice = await screen.findByRole('alert')
+    await waitFor(() => expect(notice).toHaveTextContent('couldn’t be refreshed'))
+    expect(notice).not.toHaveTextContent('up to date.')
+    expect(screen.getByRole('button', { name: 'Withdraw request' })).toBeDisabled()
+
+    down = false
+    await user.click(within(notice).getByRole('button', { name: 'Try again' }))
+
+    await waitFor(() => expect(notice).toHaveTextContent('What you see below is up to date.'))
+    expect(screen.getByRole('button', { name: 'Cancel booking' })).toBeEnabled()
+  })
+})
+
+describe('after an action', () => {
+  beforeEach(pro)
+
+  it.each([
+    ['decline', booking(), 'Decline', 'Decline request'],
+    [
+      'cancel',
+      booking({ status: 'CONFIRMED', actions: ['CANCEL'] }),
+      'Cancel booking',
+      'Cancel booking',
+    ],
+  ])('marks the pro’s free times stale after a %s', async (action, initial, open, confirm) => {
+    const state = store(initial)
+    answer(state, action, () => moved(action === 'cancel' ? 'CANCELLED' : 'DECLINED'))
+    const { user, queryClient } = renderApp(`/pro/bookings/${ID}`)
+    const slots = discoveryKeys.slots('p1', 60)
+    queryClient.setQueryData(slots, { days: [] })
+
+    await user.click(await screen.findByRole('button', { name: open }))
+    const reason = screen.queryByLabelText('Reason for Asha')
+    if (reason) await user.type(reason, 'Van broke down')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirm }))
+
+    await waitFor(() => expect(queryClient.getQueryState(slots)?.isInvalidated).toBe(true))
+  })
+
+  it('keeps focus on the page when the last job to wrap up leaves its section', async () => {
+    const state = store(booking({ status: 'CONFIRMED', actions: ['COMPLETE'] }))
+    server.use(
+      http.get('*/api/v1/bookings', ({ request }) => {
+        const group = new URL(request.url).searchParams.get('group')
+        const waiting = group === 'TO_COMPLETE' && state.current.status === 'CONFIRMED'
+        return HttpResponse.json(page(waiting ? [state.current] : []))
+      })
+    )
+    answer(state, 'complete', () => moved('COMPLETED'))
+    const { user } = renderApp('/pro/dashboard')
+
+    await user.click(await screen.findByRole('button', { name: 'Mark completed' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: /To wrap up/ })).not.toBeInTheDocument()
+    )
+    expect(screen.getByRole('heading', { level: 1, name: 'Hi Ravi Kumar' })).toHaveFocus()
   })
 })

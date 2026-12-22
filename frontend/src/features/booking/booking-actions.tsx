@@ -18,11 +18,28 @@ import { bookingDay } from './format'
 
 const MAX_TEXT = 500
 
+/** A decline or cancellation waiting to be confirmed, as things stood when it was asked for. */
+export interface Ask {
+  kind: 'DECLINE' | 'CANCEL'
+  booking: Booking
+  viewer: BookingViewer
+  focusAfter: RefObject<HTMLElement | null>
+}
+
+/** What a page lends the buttons of its bookings; see `useBookingControls`. */
+export interface BookingControls {
+  /** Opens the confirmation, which the page holds so that a refresh can't take it away. */
+  onAsk: (ask: Ask) => void
+  /** The action was refused because the booking had moved on. */
+  onStale: (message: string, bookingId: string) => void
+  /** A booking still showing what it was before a refusal; its buttons wait for a refresh. */
+  blockedId: string | null
+}
+
 interface ActionsProps {
   booking: Booking
   viewer: BookingViewer
-  /** The action was refused because the booking had moved on; say so where it stays visible. */
-  onStale: (message: string) => void
+  controls: BookingControls
   /** Where focus goes after a change, since the pressed button usually disappears. */
   focusAfter: RefObject<HTMLElement | null>
   /** Ids of text naming the booking, so buttons repeated down a list can be told apart. */
@@ -43,20 +60,21 @@ function failureMessage(error: unknown): string {
 export function BookingActions({
   booking,
   viewer,
-  onStale,
+  controls,
   focusAfter,
   describedBy,
 }: ActionsProps) {
   const change = useChangeBooking(booking.id)
-  // The status the dialog was opened on: what the person decided about, even if it has since moved.
-  const [dialog, setDialog] = useState<{ kind: 'DECLINE' | 'CANCEL'; on: BookingStatus } | null>(
-    null
-  )
   const [sentOn, setSentOn] = useState<BookingStatus>()
   // Held until the refreshed booking arrives, so the same thing can't be sent twice.
-  const busy = change.isPending || (change.isSuccess && sentOn === booking.status)
+  const busy =
+    change.isPending ||
+    (change.isSuccess && sentOn === booking.status) ||
+    controls.blockedId === booking.id
   const { actions } = booking
   if (actions.length === 0) return null
+
+  const ask = (kind: Ask['kind']) => controls.onAsk({ kind, booking, viewer, focusAfter })
 
   async function run(action: 'ACCEPT' | 'COMPLETE') {
     setSentOn(booking.status)
@@ -70,7 +88,7 @@ export function BookingActions({
       )
       focusAfter.current?.focus()
     } catch (error) {
-      if (isStale(error)) onStale(failureMessage(error))
+      if (isStale(error)) controls.onStale(failureMessage(error), booking.id)
       else toast.error(failureMessage(error))
     }
   }
@@ -102,7 +120,7 @@ export function BookingActions({
           variant="outline"
           disabled={busy}
           aria-describedby={describedBy}
-          onClick={() => setDialog({ kind: 'DECLINE', on: booking.status })}
+          onClick={() => ask('DECLINE')}
         >
           Decline
         </Button>
@@ -130,23 +148,12 @@ export function BookingActions({
           className="flex-1 text-destructive hover:bg-destructive-soft sm:flex-none"
           disabled={busy}
           aria-describedby={describedBy}
-          onClick={() => setDialog({ kind: 'CANCEL', on: booking.status })}
+          onClick={() => ask('CANCEL')}
         >
           {viewer === 'CUSTOMER' && booking.status === 'REQUESTED'
             ? 'Withdraw request'
             : 'Cancel booking'}
         </Button>
-      ) : null}
-      {dialog ? (
-        <ReasonDialog
-          booking={booking}
-          viewer={viewer}
-          kind={dialog.kind}
-          openedOn={dialog.on}
-          onClose={() => setDialog(null)}
-          onStale={onStale}
-          focusAfter={focusAfter}
-        />
       ) : null}
     </div>
   )
@@ -185,19 +192,17 @@ function wording(
 }
 
 /** Confirms a decline or a cancellation, taking the note or reason that goes with it. */
-function ReasonDialog({
-  booking,
-  viewer,
-  kind,
-  openedOn,
+export function ReasonDialog({
+  ask: { booking, viewer, kind, focusAfter },
   onClose,
   onStale,
-  focusAfter,
-}: Pick<ActionsProps, 'booking' | 'viewer' | 'onStale' | 'focusAfter'> & {
-  kind: 'DECLINE' | 'CANCEL'
-  openedOn: BookingStatus
+}: {
+  ask: Ask
   onClose: () => void
+  onStale: BookingControls['onStale']
 }) {
+  // What the person decided about, even if the booking has moved on since.
+  const openedOn = booking.status
   const change = useChangeBooking(booking.id)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
@@ -229,7 +234,7 @@ function ReasonDialog({
       if (isStale(failure)) {
         changed.current = true
         onClose()
-        onStale(failureMessage(failure))
+        onStale(failureMessage(failure), booking.id)
         return
       }
       const fieldError =
@@ -250,8 +255,9 @@ function ReasonDialog({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          if (changed.current) focusAfter.current?.focus()
-          else opener.current?.focus()
+          // A refresh may have moved the card, and its button with it, while this was open.
+          if (!changed.current && opener.current?.isConnected) opener.current.focus()
+          else focusAfter.current?.focus()
         }}
       >
         <DialogTitle>{words.title}</DialogTitle>

@@ -8,13 +8,13 @@ import {
   ReceiptText,
   UserRound,
 } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { Link } from 'react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useBookingCounts } from '@/features/booking/api'
 import { BookingGroupSection, ProJobCard } from '@/features/booking/booking-group'
-import { Notice } from '@/features/booking/notice'
+import { useBookingControls } from '@/features/booking/use-booking-controls'
 import {
   type ProviderProfile,
   useMyOfferings,
@@ -45,12 +45,19 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
   const listed = profile.publiclyVisible
   const noHours = hours.data !== undefined && hours.data.intervals.length === 0
   const cityNames = profile.cities.map((city) => city.name)
-  const [notice, setNotice] = useState('')
+  const { controls, notice, dialog } = useBookingControls()
+  const title = useRef<HTMLHeadingElement>(null)
 
   return (
     <div className="mx-auto w-full max-w-6xl px-5 py-12 sm:px-8 lg:py-16">
       <title>Dashboard | SnapServe</title>
-      <h1 className="font-bold text-headline">Hi {profile.displayName}</h1>
+      <h1
+        ref={title}
+        tabIndex={-1}
+        className="rounded-sm font-bold text-headline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        Hi {profile.displayName}
+      </h1>
       <Summary />
       {noHours ? (
         <p
@@ -68,7 +75,8 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
       ) : null}
 
       <div className="mt-8">
-        {notice ? <Notice message={notice} onDismiss={() => setNotice('')} /> : null}
+        {notice}
+        {dialog}
         <div className="grid items-start gap-10 lg:grid-cols-2 lg:gap-6">
           <BookingGroupSection
             group="REQUESTED"
@@ -78,7 +86,7 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
             emptyBody={<p>New booking requests land here for you to accept or decline.</p>}
           >
             {(booking, heading) => (
-              <ProJobCard booking={booking} onStale={setNotice} focusAfter={heading} />
+              <ProJobCard booking={booking} controls={controls} focusAfter={heading} />
             )}
           </BookingGroupSection>
           <div className="grid gap-10">
@@ -88,10 +96,10 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
               icon={CheckCheck}
               emptyTitle="Nothing to wrap up"
               emptyBody={null}
-              hideWhenEmpty
+              hideWhenEmpty={{ fallback: title }}
             >
               {(booking, heading) => (
-                <ProJobCard booking={booking} onStale={setNotice} focusAfter={heading} />
+                <ProJobCard booking={booking} controls={controls} focusAfter={heading} />
               )}
             </BookingGroupSection>
             <BookingGroupSection
@@ -102,7 +110,7 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
               emptyBody={<p>Requests you accept show here, soonest first.</p>}
             >
               {(booking, heading) => (
-                <ProJobCard booking={booking} onStale={setNotice} focusAfter={heading} />
+                <ProJobCard booking={booking} controls={controls} focusAfter={heading} />
               )}
             </BookingGroupSection>
           </div>

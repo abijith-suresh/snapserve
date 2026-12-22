@@ -23,8 +23,8 @@ import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { type Booking, type BookingViewer, useBooking } from './api'
 import { BookingActions } from './booking-actions'
 import { bookingDay, describeStatus, momentLabel, timelineLabel, timeRange } from './format'
-import { Notice } from './notice'
 import { StatusBadge } from './status-badge'
+import { useBookingControls } from './use-booking-controls'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -92,7 +92,7 @@ function Loaded({ booking }: { booking: Booking }) {
   const status = describeStatus(booking.status, name, viewer)
   // Still "confirmed" after its time: only the pro marking it completed moves it on.
   const overdue = booking.status === 'CONFIRMED' && Date.parse(booking.scheduledEnd) <= Date.now()
-  const [notice, setNotice] = useState('')
+  const { controls, notice, dialog } = useBookingControls()
   const heading = useRef<HTMLHeadingElement>(null)
   const Icon = categoryIcon(booking.service.category.slug)
   const zone = booking.timeZone
@@ -100,8 +100,9 @@ function Loaded({ booking }: { booking: Booking }) {
   return (
     <Shell>
       <title>{`${booking.service.title} with ${other.displayName} | SnapServe`}</title>
-      {notice ? <Notice message={notice} onDismiss={() => setNotice('')} /> : null}
-      {justBooked ? (
+      {notice}
+      {dialog}
+      {justBooked && booking.status === 'REQUESTED' ? (
         <div
           role="status"
           className="mb-8 flex items-start gap-3 rounded-2xl border border-success/30 bg-success-soft p-4 text-success sm:p-5"
@@ -139,7 +140,7 @@ function Loaded({ booking }: { booking: Booking }) {
           <BookingActions
             booking={booking}
             viewer={viewer}
-            onStale={setNotice}
+            controls={controls}
             focusAfter={heading}
           />
         </div>

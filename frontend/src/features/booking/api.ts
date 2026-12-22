@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { discoveryKeys } from '@/features/discovery/api'
 import { ApiError, unwrap } from '@/features/pro/api'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { api } from '@/shared/api/client'
@@ -21,6 +22,15 @@ export function revisedQuoteOf(error: unknown): RevisedQuote | null {
 }
 
 export const BOOKINGS_PAGE_SIZE = 10
+
+/**
+ * How often open booking screens are refetched, for what the other side did and what time brought.
+ * TanStack Query only does so while the tab is visible.
+ */
+export const BOOKING_REFRESH_MS = 30_000
+
+/** Statuses a booking never leaves, so there is nothing more to watch for. */
+const FINAL: ReadonlySet<BookingStatus> = new Set(['DECLINED', 'CANCELLED', 'EXPIRED', 'COMPLETED'])
 
 /** Keys include the account, so another account in the same tab never sees this one's data. */
 export const bookingKeys = {
@@ -51,6 +61,8 @@ export function useBooking(id: string) {
     queryKey: bookingKeys.one(account.id, id),
     queryFn: () =>
       unwrap(api.GET('/api/v1/bookings/{bookingId}', { params: { path: { bookingId: id } } })),
+    refetchInterval: (query) =>
+      query.state.data && FINAL.has(query.state.data.status) ? false : BOOKING_REFRESH_MS,
   })
 }
 
@@ -67,6 +79,7 @@ export function useBookingGroup(group: BookingGroup) {
       ),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.page + 1 < last.totalPages ? last.page + 1 : undefined),
+    refetchInterval: BOOKING_REFRESH_MS,
   })
 }
 
@@ -76,6 +89,7 @@ export function useBookingCounts() {
   return useQuery({
     queryKey: [...bookingKeys.list(account.id), 'counts'],
     queryFn: () => unwrap(api.GET('/api/v1/bookings/counts')),
+    refetchInterval: BOOKING_REFRESH_MS,
   })
 }
 
@@ -123,9 +137,18 @@ export function useChangeBooking(id: string) {
   }
   return useMutation({
     mutationFn: (change: BookingChange) => unwrap(send(id, change)),
-    onSuccess: (booking) => {
+    // Fail at once when offline. The default would hold the request and send it whenever the
+    // connection came back, long after the person had given up on it.
+    networkMode: 'always',
+    onSuccess: (booking, change) => {
       queryClient.setQueryData(bookingKeys.one(account.id, id), booking)
       refresh()
+      // The time is free again, so the pro's slots are out of date.
+      if (change.action === 'CANCEL' || change.action === 'DECLINE') {
+        void queryClient.invalidateQueries({
+          queryKey: discoveryKeys.provider(booking.pro.id),
+        })
+      }
     },
     onError: (error) => {
       if (isStale(error)) refresh()
