@@ -11,7 +11,6 @@ import { Pagination } from '@/features/discovery/pagination'
 import { type AccountFilters, type AdminAccount, suspension, useAdminAccounts } from './api'
 import { day } from './format'
 import {
-  ActionButton,
   type Confirmation,
   ConfirmDialog,
   FilterLinks,
@@ -55,6 +54,25 @@ export function PeoplePage() {
       sending: 'Suspending…',
       done: `${account.displayName} is suspended.`,
       run: () => suspension(account.id, true),
+    })
+
+  const askReinstate = (account: AdminAccount) =>
+    setConfirmation({
+      title: `Reinstate ${account.displayName}?`,
+      description: (
+        <>
+          <Email of={account} />
+          <p>
+            They can log in again{account.role === 'PROVIDER' ? ', and their page is back' : ''}.
+            Their bookings are as they were left.
+          </p>
+        </>
+      ),
+      confirm: 'Reinstate account',
+      sending: 'Reinstating…',
+      done: `${account.displayName} is reinstated.`,
+      harmless: true,
+      run: () => suspension(account.id, false),
     })
 
   return (
@@ -102,7 +120,11 @@ export function PeoplePage() {
                 <ul className="divide-y rounded-xl border bg-card">
                   {data.items.map((account) => (
                     <li key={account.id}>
-                      <AccountRow account={account} onSuspend={() => askSuspend(account)} />
+                      <AccountRow
+                        account={account}
+                        onSuspend={() => askSuspend(account)}
+                        onReinstate={() => askReinstate(account)}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -126,6 +148,7 @@ function SuspensionEffects({ account }: { account: AdminAccount }) {
   const pro = account.role === 'PROVIDER'
   return (
     <>
+      <Email of={account} />
       <p>
         They are signed out and can’t log in until you reinstate them. A screen they already have
         open may keep working for up to 15 minutes.
@@ -137,6 +160,11 @@ function SuspensionEffects({ account }: { account: AdminAccount }) {
       </p>
     </>
   )
+}
+
+/** Names repeat; the address says which person this is. */
+function Email({ of }: { of: AdminAccount }) {
+  return <p className="break-words font-semibold text-foreground">{of.email}</p>
 }
 
 function SearchForm({ initial }: { initial: string }) {
@@ -168,7 +196,15 @@ function SearchForm({ initial }: { initial: string }) {
   )
 }
 
-function AccountRow({ account, onSuspend }: { account: AdminAccount; onSuspend: () => void }) {
+function AccountRow({
+  account,
+  onSuspend,
+  onReinstate,
+}: {
+  account: AdminAccount
+  onSuspend: () => void
+  onReinstate: () => void
+}) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
       <UserAvatar name={account.displayName} photoUrl={account.photoUrl} />
@@ -189,14 +225,13 @@ function AccountRow({ account, onSuspend }: { account: AdminAccount; onSuspend: 
         {account.role === 'ADMIN' ? (
           <p className="text-muted-foreground text-sm">Admins can’t be suspended</p>
         ) : account.suspendedAt ? (
-          <ActionButton
+          <Button
             variant="outline"
-            action={() => suspension(account.id, false)}
-            done={`${account.displayName} is reinstated.`}
-            label={`Reinstate ${account.displayName}`}
+            aria-label={`Reinstate ${account.displayName}`}
+            onClick={onReinstate}
           >
             Reinstate
-          </ActionButton>
+          </Button>
         ) : (
           <Button
             variant="outline"

@@ -85,13 +85,37 @@ export function ListState<T>({
     data: T | undefined
     isError: boolean
     isFetching: boolean
+    /** True while the previous filter's or page's rows stand in for the ones being loaded. */
+    isPlaceholderData?: boolean
     refetch: () => unknown
   }
   /** What is loading, e.g. "reviews". */
   label: string
   children: (data: T) => ReactNode
 }) {
-  if (query.data !== undefined) return children(query.data)
+  if (query.data !== undefined) {
+    const stale = query.isPlaceholderData === true
+    return (
+      <>
+        <p role="status" className={cn(stale ? 'mb-3 flex items-center gap-2' : 'sr-only')}>
+          {stale ? (
+            <>
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              Loading {label}
+            </>
+          ) : null}
+        </p>
+        {/* These rows answer the previous question, so nothing on them can be acted on. */}
+        <fieldset
+          disabled={stale}
+          aria-busy={stale}
+          className={cn('min-w-0', stale && 'opacity-60')}
+        >
+          {children(query.data)}
+        </fieldset>
+      </>
+    )
+  }
   if (query.isError) {
     return (
       <ErrorState
@@ -121,6 +145,8 @@ export interface Confirmation {
   confirm: string
   sending: string
   done: string
+  /** A change that only gives something back isn't styled as a risk. */
+  harmless?: boolean
   run: () => Promise<void>
 }
 
@@ -178,7 +204,11 @@ function OpenConfirmDialog({ request, onClose }: { request: Confirmation; onClos
           <Button ref={keep} variant="outline" onClick={onClose} disabled={change.isPending}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={() => void confirm()} disabled={change.isPending}>
+          <Button
+            variant={request.harmless ? 'default' : 'destructive'}
+            onClick={() => void confirm()}
+            disabled={change.isPending}
+          >
             {change.isPending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
             {change.isPending ? request.sending : request.confirm}
           </Button>

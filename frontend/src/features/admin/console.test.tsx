@@ -219,7 +219,7 @@ describe('accounts', () => {
     await waitFor(() => expect(asked.at(-1)).toBe('?q=asha&status=SUSPENDED&page=0'))
   })
 
-  it('says what suspending does, then reinstates without asking', async () => {
+  it('names the person and their address before suspending or reinstating', async () => {
     let account = ACCOUNT
     const seen: string[] = []
     server.use(
@@ -241,11 +241,49 @@ describe('accounts', () => {
     const dialog = screen.getByRole('dialog', { name: 'Suspend Asha Rao?' })
     expect(dialog).toHaveTextContent('up to 15 minutes')
     expect(dialog).toHaveTextContent('Their bookings stay as they are')
+    expect(dialog).toHaveTextContent('asha@example.com')
     await user.click(within(dialog).getByRole('button', { name: 'Suspend account' }))
 
     await user.click(await screen.findByRole('button', { name: 'Reinstate Asha Rao' }))
+    const back = screen.getByRole('dialog', { name: 'Reinstate Asha Rao?' })
+    expect(back).toHaveTextContent('asha@example.com')
+    await user.click(within(back).getByRole('button', { name: 'Reinstate account' }))
     expect(await screen.findByRole('button', { name: 'Suspend Asha Rao' })).toBeInTheDocument()
     expect(seen).toEqual(['suspend', 'reinstate'])
+  })
+
+  it('can’t act on the previous filter’s rows while the next ones load', async () => {
+    let arrive: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve
+    })
+    server.use(
+      http.get('*/api/v1/admin/accounts', async ({ request }) => {
+        if (!new URL(request.url).searchParams.has('status')) {
+          return HttpResponse.json(page([ACCOUNT]))
+        }
+        await held
+        return HttpResponse.json(
+          page([{ ...ACCOUNT, id: 'a2', displayName: 'Binu Das', email: 'binu@example.com' }])
+        )
+      })
+    )
+    const { user } = renderApp('/admin/people')
+
+    expect(await screen.findByRole('button', { name: 'Suspend Asha Rao' })).toBeEnabled()
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Status' })).getByRole('link', {
+        name: 'Active',
+      })
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Suspend Asha Rao' })).toBeDisabled()
+    )
+    expect(screen.getByText('Loading accounts')).toBeInTheDocument()
+
+    arrive()
+    expect(await screen.findByRole('button', { name: 'Suspend Binu Das' })).toBeEnabled()
+    expect(screen.queryByText('Loading accounts')).not.toBeInTheDocument()
   })
 
   it('reports a failure at once when offline, and keeps the question open', async () => {
@@ -336,6 +374,22 @@ describe('categories', () => {
     expect(screen.getByRole('button', { name: 'Move Cleaning down' })).toHaveFocus()
   })
 
+  it('puts the old order back when the change and the refetch both fail', async () => {
+    server.use(
+      http.put('*/api/v1/admin/categories/order', () => {
+        server.use(http.get('*/api/v1/admin/categories', () => HttpResponse.error()))
+        return HttpResponse.error()
+      })
+    )
+    const { user } = renderApp('/admin/categories')
+
+    await user.click(await screen.findByRole('button', { name: 'Move Cleaning up' }))
+
+    expect(await screen.findByText(/SnapServe couldn’t be reached/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Move Plumbing up' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Move Cleaning up' })).toBeEnabled()
+  })
+
   it('puts a duplicate name on the field', async () => {
     server.use(
       http.post('*/api/v1/admin/categories', () =>
@@ -370,6 +424,7 @@ describe('categories', () => {
     await user.click(await screen.findByRole('button', { name: 'Deactivate Plumbing' }))
     const dialog = screen.getByRole('dialog')
     expect(dialog).toHaveTextContent('1 service uses it now')
+    expect(dialog).toHaveTextContent('paused ones can’t be resumed until the category is active')
     await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Activate Painting' }))
@@ -409,6 +464,24 @@ describe('what customers and pros see', () => {
       expect(screen.getAllByRole('link', { name: /Pipes and taps/ })).toHaveLength(2)
     )
     expect(screen.queryByRole('link', { name: /Electrical/ })).not.toBeInTheDocument()
+  })
+
+  it('offers every service from the footer when the catalog can’t be loaded', async () => {
+    endSession()
+    server.use(http.get('*/api/v1/categories', () => problem(400, 'No')))
+    renderApp('/')
+    const footer = await screen.findByRole('navigation', { name: 'Services' })
+    expect(within(footer).getByRole('link', { name: 'Browse all services' })).toHaveAttribute(
+      'href',
+      '/pros'
+    )
+  })
+
+  it('says so on the home page when no services are listed', async () => {
+    endSession()
+    server.use(http.get('*/api/v1/categories', () => HttpResponse.json([])))
+    renderApp('/')
+    expect(await screen.findByText('No services are listed yet')).toBeInTheDocument()
   })
 
   it('lets a pro keep or drop a city that has been retired', async () => {

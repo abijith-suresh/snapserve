@@ -66,7 +66,7 @@ const CATEGORIES: Kind = {
   detailHint: 'Optional. Shown under the name on the home page.',
   detailMax: 200,
   deactivation: (entry) =>
-    `It leaves search filters and the home page, and no new services can be added to it. ${entry.usage} now; those stay bookable, and past bookings don’t change.`,
+    `It leaves search filters and the home page, and no new services can be added to it. ${entry.usage} now. Active ones stay bookable; paused ones can’t be resumed until the category is active again or they move to another. Past bookings don’t change.`,
   create: (name, description) =>
     send(api.POST('/api/v1/admin/categories', { body: { name, description } })),
   update: (id, { name, detail, active }) =>
@@ -202,7 +202,21 @@ function EntryList({
 }) {
   const account = useSignedInAccount()
   const queryClient = useQueryClient()
-  const reorder = useAdminAction(kind.reorder)
+  const key = [...adminKeys.all(account.id), kind.list]
+  // Shows the new order at once, and puts the old one back if the change is refused or never sent.
+  const reorder = useAdminAction(async (ids: string[]) => {
+    await queryClient.cancelQueries({ queryKey: key })
+    const before = queryClient.getQueryData<{ id: string }[]>(key)
+    queryClient.setQueryData<{ id: string }[]>(key, (items) =>
+      items ? ids.flatMap((id) => items.filter((item) => item.id === id)) : items
+    )
+    try {
+      await kind.reorder(ids)
+    } catch (error) {
+      queryClient.setQueryData(key, before)
+      throw error
+    }
+  })
   const [announcement, setAnnouncement] = useState('')
   const buttons = useRef(new Map<string, HTMLButtonElement>())
   const moved = useRef<{ id: string; direction: Direction } | null>(null)
@@ -227,16 +241,12 @@ function EntryList({
     ids.splice(target, 0, entry.id)
     moved.current = { id: entry.id, direction }
 
-    // Show the new order at once; the refetch afterwards has the last word.
-    const key = [...adminKeys.all(account.id), kind.list]
-    await queryClient.cancelQueries({ queryKey: key })
-    queryClient.setQueryData<{ id: string }[]>(key, (items) =>
-      items ? ids.flatMap((id) => items.filter((item) => item.id === id)) : items
-    )
     try {
       await reorder.mutateAsync(ids)
       setAnnouncement(`${entry.name} moved to position ${target + 1} of ${entries.length}.`)
     } catch (error) {
+      // The row goes back, so the focus has to follow it again.
+      moved.current = { id: entry.id, direction }
       toast.error(failureMessage(error))
     }
   }
