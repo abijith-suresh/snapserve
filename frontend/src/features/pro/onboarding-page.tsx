@@ -22,6 +22,7 @@ import {
   useCities,
   useMyProfile,
   useMyWorkingHours,
+  useRefreshCatalogOnRejection,
 } from './api'
 import { defaultWeek, weekFrom } from './hours'
 import { HoursEditor } from './hours-editor'
@@ -173,7 +174,8 @@ function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHo
         {step === 1 ? (
           <CitiesStep
             cities={cities.data}
-            citiesFailed={cities.isError}
+            current={profile.cities}
+            citiesFailed={cities.isError && !cities.data}
             defaultValue={cityIds}
             basics={basics}
             onBack={(ids) => {
@@ -303,6 +305,7 @@ function BasicsStep({
 
 function CitiesStep({
   cities,
+  current,
   citiesFailed,
   defaultValue,
   basics,
@@ -311,6 +314,7 @@ function CitiesStep({
   onSaved,
 }: {
   cities: City[] | undefined
+  current: City[]
   citiesFailed: boolean
   defaultValue: string[]
   basics: BasicsValues
@@ -332,11 +336,14 @@ function CitiesStep({
   })
   const cityIds = watch('cityIds')
 
+  const refreshCatalog = useRefreshCatalogOnRejection()
+
   async function onSubmit(values: CitiesValues) {
     setFormError(null)
     try {
       const { data, error } = await saveProfile(toProfileRequest(basics, values.cityIds))
       if (data) return onSaved(data)
+      refreshCatalog(error)
       const basicsErrors = basicsErrorsOf(error)
       if (Object.keys(basicsErrors).length > 0)
         return onBasicsRejected(values.cityIds, basicsErrors)
@@ -355,6 +362,7 @@ function CitiesStep({
       <CityPicker
         id="onboarding-cities"
         cities={cities}
+        current={current}
         value={cityIds}
         onChange={(ids) =>
           setValue('cityIds', ids, { shouldValidate: errors.cityIds !== undefined })

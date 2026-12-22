@@ -9,5 +9,7 @@ interface CityRepository extends JpaRepository<City, UUID> {
 
   List<City> findByActiveTrueOrderBySortOrderAscNameAsc();
 
+  List<City> findAllByOrderBySortOrderAscNameAsc();
+
   Optional<City> findBySlugAndActiveTrue(String slug);
 }

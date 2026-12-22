@@ -55,11 +55,13 @@ export function BookPage() {
 
 function BookFlow({ proId }: { proId: string }) {
   const pro = useProvider(proId)
+  // Ahead of the data: a refetch that finds the pro gone leaves the old one in the cache. Any
+  // other failure keeps the form, and what has been typed into it.
+  if (pro.error instanceof ApiError && pro.error.status === 404) return <NotListed />
   if (pro.data) {
     return pro.data.bookable ? <BookingForm pro={pro.data} /> : <NotTakingBookings pro={pro.data} />
   }
   if (pro.isError) {
-    if (pro.error instanceof ApiError && pro.error.status === 404) return <NotListed />
     return (
       <Shell title="Book a pro | SnapServe">
         <ErrorState

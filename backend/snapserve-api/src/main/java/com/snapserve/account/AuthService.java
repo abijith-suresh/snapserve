@@ -139,6 +139,10 @@ public class AuthService {
   public Session changePassword(
       UUID accountId, String currentPassword, String newPassword, ClientInfo client) {
     var standing = accounts.findForUpdate(accountId).orElseThrow(SessionEndedException::new);
+    // An access token outlives a suspension by minutes; it must not buy a new session.
+    if (standing.suspended()) {
+      throw new ApiException(HttpStatus.FORBIDDEN, SUSPENDED);
+    }
     var key = AccountService.normalizeEmail(standing.account().email());
     throttle.acquire(key, client.ipAddress());
     boolean changed;

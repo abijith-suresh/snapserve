@@ -12,7 +12,14 @@ import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } fr
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { categoryIcon } from '@/features/catalog/categories'
-import { ApiError, type Category, type City, useCategories, useCities } from '@/features/pro/api'
+import {
+  ApiError,
+  type Category,
+  type City,
+  useCategories,
+  useCities,
+  useRefreshCatalogOnRejection,
+} from '@/features/pro/api'
 import { cn } from '@/lib/utils'
 import { isProblem } from '@/shared/api/client'
 import { useProviderSearch } from './api'
@@ -498,6 +505,11 @@ function SearchError({
     error instanceof ApiError && error.status === 400 && isProblem(error.problem)
       ? (error.problem.fieldErrors ?? {})
       : null
+  // The link may be old, or the list these filters came from may be.
+  const refreshCatalog = useRefreshCatalogOnRejection()
+  useEffect(() => {
+    if (error instanceof ApiError) refreshCatalog(error.problem)
+  }, [error, refreshCatalog])
   if (fields && ('category' in fields || 'city' in fields)) {
     const which = 'category' in fields ? 'service' : 'city'
     return (

@@ -130,6 +130,23 @@ function booking(body: CreateBookingRequest): Booking {
 }
 
 describe('booking a pro', () => {
+  it('keeps what was typed through a failed refetch, and drops the form once the pro is gone', async () => {
+    customer()
+    stubPro()
+    const { user, queryClient } = renderApp(`${BOOK}?service=${TAP}`)
+    const note = await screen.findByLabelText('Note for Ravi')
+    await user.type(note, 'Use the side gate')
+
+    server.use(http.get('*/api/v1/providers/:id', () => problem(400, 'Something is off')))
+    await act(() => queryClient.invalidateQueries())
+    expect(screen.getByLabelText('Note for Ravi')).toHaveValue('Use the side gate')
+
+    server.use(http.get('*/api/v1/providers/:id', () => problem(404, 'There is no such pro')))
+    await act(() => queryClient.invalidateQueries())
+    expect(await screen.findByText('This pro isn’t listed')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Note for Ravi')).not.toBeInTheDocument()
+  })
+
   it('sends guests to log in and brings them back to their choices', async () => {
     endSession()
     stubPro()

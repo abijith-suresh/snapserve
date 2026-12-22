@@ -1,6 +1,7 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
-import { api } from '@/shared/api/client'
+import { api, isProblem } from '@/shared/api/client'
 import type { components } from '@/shared/api/generated/schema'
 import { useSession } from '@/shared/api/session'
 
@@ -35,8 +36,27 @@ export async function unwrap<T>(
   return data
 }
 
-/** Reference data changes rarely; keep it for the session. */
-const CATALOG_STALE_TIME = 60 * 60 * 1000
+/**
+ * An admin can change the catalog at any time, so it goes stale after a minute and is then
+ * refetched when the window regains focus or a page using it opens.
+ */
+const CATALOG_STALE_TIME = 60 * 1000
+
+/** Field errors that can mean the page offered a category or city that has since been retired. */
+const CATALOG_FIELDS = ['category', 'categoryId', 'city', 'cityIds']
+
+/** Given an API problem, refetches the catalog if the problem rejects something chosen from it. */
+export function useRefreshCatalogOnRejection() {
+  const queryClient = useQueryClient()
+  return useCallback(
+    (problem: unknown) => {
+      if (isProblem(problem) && CATALOG_FIELDS.some((field) => problem.fieldErrors?.[field])) {
+        void queryClient.invalidateQueries({ queryKey: ['catalog'] })
+      }
+    },
+    [queryClient]
+  )
+}
 
 export function useCategories() {
   return useQuery({

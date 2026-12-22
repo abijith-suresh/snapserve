@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { renderApp } from '@/test/render'
 import { HttpResponse, http, page, problem, proCard, publicProvider, server } from '@/test/server'
@@ -56,6 +56,18 @@ function stubPro(overrides: Parameters<typeof publicProvider>[0] = {}) {
 }
 
 describe('a pro’s public page', () => {
+  it('says the pro isn’t listed once a refetch finds them gone', async () => {
+    stubPro()
+    const { queryClient } = renderApp(PRO)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ravi Kumar' })).toBeInTheDocument()
+
+    server.use(http.get('*/api/v1/providers/:id', () => problem(404, 'There is no such pro')))
+    await act(() => queryClient.invalidateQueries())
+
+    expect(await screen.findByText('This pro isn’t listed')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Ravi Kumar' })).not.toBeInTheDocument()
+  })
+
   it('shows who the pro is, their services and prices, and reviews', async () => {
     stubPro()
     renderApp(PRO)

@@ -26,9 +26,10 @@ export function ProPage() {
 
 function ProPageFor({ proId }: { proId: string }) {
   const pro = useProvider(proId)
+  // Ahead of the data: a refetch that finds the pro gone leaves the old page in the cache.
+  if (pro.error instanceof ApiError && pro.error.status === 404) return <NotListed />
   if (pro.data) return <Loaded pro={pro.data} />
   if (pro.isError) {
-    if (pro.error instanceof ApiError && pro.error.status === 404) return <NotListed />
     return (
       <div className="mx-auto w-full max-w-2xl px-5 py-16 sm:px-8">
         <title>Pro | SnapServe</title>

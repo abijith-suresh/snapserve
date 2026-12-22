@@ -10,7 +10,13 @@ import { categoryIcon } from '@/features/catalog/categories'
 import { cn } from '@/lib/utils'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { isProblem } from '@/shared/api/client'
-import { type Offering, proKeys, updateOffering, useMyOfferings } from './api'
+import {
+  type Offering,
+  proKeys,
+  updateOffering,
+  useMyOfferings,
+  useRefreshCatalogOnRejection,
+} from './api'
 import { describePrice } from './format'
 import { QueryState } from './query-state'
 
@@ -86,6 +92,7 @@ function ServiceRow({ offering }: { offering: Offering }) {
   const account = useSignedInAccount()
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
+  const refreshCatalog = useRefreshCatalogOnRejection()
   const Icon = categoryIcon(offering.category.slug)
   const price = describePrice(offering)
   const titleId = `service-${offering.id}`
@@ -105,6 +112,7 @@ function ServiceRow({ offering }: { offering: Offering }) {
             : `Paused “${data.title}”. Customers can’t book it for now.`
         )
       } else {
+        refreshCatalog(error)
         toast.error(
           isProblem(error)
             ? (Object.values(error.fieldErrors ?? {})[0] ?? error.detail)

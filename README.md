@@ -31,9 +31,10 @@ boundaries inside that application:
 | `provider` | Professional profile, onboarding, offerings, availability |
 | `booking` | Free slots (the slot finder), booking requests, accept, decline, cancel and complete, and expiry of unanswered requests |
 | `review` | Reviews of completed bookings, the pro's replies, and rating summaries |
+| `admin` | The admin console's API: overview, verification, suspension, catalog and review moderation, orchestrating the modules above through their services |
 
 `shared`, `account`, `media`, `catalog` and `provider` (profile, onboarding, offerings, working
-hours and pro search) exist, with `booking` and `review`; the
+hours and pro search) exist, with `booking`, `admin` and `review`; the
 rest is planned under `backend/snapserve-api/src/main/java/com/snapserve`. Modules expose use cases
 to each other through application services rather than reaching into another module's repositories
 or persistence models.
@@ -45,7 +46,8 @@ paging in memory. So it is a single read-only SQL query. It writes nothing, and 
 comes from the module that owns it as a SQL fragment next to the Java version:
 `ProviderProfileService.VISIBLE_SQL` (who is listed, with a test proving it matches
 `isPubliclyVisible`) and `ReviewService.VISIBLE_RATINGS_SQL` (which reviews count). Writes always go
-through the owning module's service.
+through the owning module's service. The admin's verification queue (`ProviderVerificationService`)
+is the same kind of query.
 
 PostgreSQL is the source of truth. Flyway owns schema changes and JPA owns object mapping; runtime
 schema generation is disabled with `ddl-auto=validate`. The first migration creates the core
@@ -78,6 +80,7 @@ target for the next slices; rows marked built exist.
 | Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | The booking's customer or pro (built) |
 | Notifications | `GET /notifications` (newest first, paged), `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | The recipient only (built) |
 | Reviews | `POST /bookings/{id}/review` (the customer), `POST /bookings/{id}/review/reply` and `GET /providers/me/reviews` (the pro), `GET /providers/{id}/reviews` (public) | Role-dependent/public (built) |
+| Admin | `GET /admin/overview`; `GET /admin/pros`, `PUT/DELETE /admin/pros/{id}/verification`; `GET /admin/accounts`, `PUT/DELETE /admin/accounts/{id}/suspension`; `GET /admin/reviews`, `PUT/DELETE /admin/reviews/{id}/hidden`; `GET/POST /admin/categories` and `/admin/cities`, `PATCH .../{id}`, `PUT .../order` | Admin (built) |
 
 A booking's customer reviews it once, after it is completed (a rating from 1 to 5 and an optional
 comment), and its pro replies once; neither can be edited or deleted. A hidden review is left out of
@@ -162,6 +165,21 @@ This runs on a thread of its own, each notification in its own transaction, so t
 neither waits for it nor fails with it. It is best effort: a failure is logged, and news queued when
 the process stops is lost. The web app's header bell asks for the unread count every 30 seconds
 while the tab is visible and again when it regains focus.
+
+### Administration
+
+Everything under `/api/v1/admin` needs the `ADMIN` role; repeating an action is harmless.
+
+- **Suspension** revokes every refresh-token family in the same transaction, so the person can't
+  log in or refresh. An access token issued before it lasts up to 15 minutes, but cannot buy a new
+  session, create a booking or change the pro set-up. A suspended pro is left out of search, their
+  page is a 404 and they can't be booked, including by a request racing the suspension. Open
+  bookings are left as they are: reinstating restores everything, and the other side can still act
+  on them meanwhile. Admins can't be suspended.
+- **Categories and cities** are never deleted. A slug is made once from the first name and never
+  changes. A deactivated entry drops out of search filters, the landing page and new choices; a pro
+  who already uses one keeps it, and existing bookings are untouched. Reordering sends the whole
+  list, and a list that no longer matches is refused with a 409.
 
 ### Photos
 

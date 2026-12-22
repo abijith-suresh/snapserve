@@ -1,6 +1,5 @@
 package com.snapserve.booking;
 
-import com.snapserve.account.AccountRole;
 import com.snapserve.account.AccountService;
 import com.snapserve.account.AccountService.Contact;
 import com.snapserve.account.CustomerAddress;
@@ -139,18 +138,6 @@ public class BookingService {
   // miss the booking that just took the slot.
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public BookingView request(UUID customerId, NewBooking input) {
-    var customer =
-        accounts
-            .find(customerId)
-            .orElseThrow(
-                () -> new ApiException(HttpStatus.UNAUTHORIZED, "Authentication is required"));
-    if (customer.suspended()) {
-      throw new ApiException(HttpStatus.FORBIDDEN, "This account is suspended");
-    }
-    if (customer.account().role() != AccountRole.CUSTOMER) {
-      throw new ApiException(HttpStatus.FORBIDDEN, CUSTOMERS_ONLY);
-    }
-
     // Everything below runs under the customer's lock, then the pro's.
     var pro = lock(customerId, input.providerId());
     long open = bookings.countByCustomerIdAndStatus(customerId, BookingStatus.REQUESTED);
@@ -547,6 +534,11 @@ public class BookingService {
     try {
       if (!accounts.lockCustomerForBooking(customerId)) {
         throw new ApiException(HttpStatus.FORBIDDEN, CUSTOMERS_ONLY);
+      }
+      // Read under the lock: a suspension takes it too, so it is either seen here or waits for
+      // this booking to commit.
+      if (accounts.find(customerId).orElseThrow().suspended()) {
+        throw new ApiException(HttpStatus.FORBIDDEN, "This account is suspended");
       }
       return terms
           .lockForBooking(providerId)

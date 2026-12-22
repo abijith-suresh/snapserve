@@ -1,8 +1,13 @@
-import { BadgeCheck, MessageSquareWarning } from 'lucide-react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AppShell } from '@/components/layout/app-shell'
 import { PageLoading } from '@/components/states/states'
 import { AccountPage } from '@/features/account/account-page'
+import { CategoriesPage, CitiesPage } from '@/features/admin/catalog-pages'
+import { ConsoleLayout } from '@/features/admin/console-layout'
+import { OverviewPage } from '@/features/admin/overview-page'
+import { PeoplePage } from '@/features/admin/people-page'
+import { ProsPage } from '@/features/admin/pros-page'
+import { ReviewsPage } from '@/features/admin/reviews-page'
 import { ForgotPasswordPage } from '@/features/auth/forgot-password-page'
 import { GuestOnly, RequireRole } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/login-page'
@@ -19,8 +24,6 @@ import { ProfilePage } from '@/features/pro/profile-page'
 import { RequireOnboarded } from '@/features/pro/require-onboarded'
 import { ServicesPage } from '@/features/pro/services-page'
 import { MyReviewsPage } from '@/features/review/my-reviews-page'
-import { ComingSoonPage } from '@/pages/coming-soon-page'
-import { AdminOverviewPage } from '@/pages/homes/admin-overview-page'
 import { CustomerBookingsPage } from '@/pages/homes/customer-bookings-page'
 import { ProBookingsPage } from '@/pages/homes/pro-bookings-page'
 import { ProDashboardPage } from '@/pages/homes/pro-dashboard-page'
@@ -100,28 +103,17 @@ export const routes: RouteObject[] = [
       {
         element: <RequireRole roles={['ADMIN']} />,
         children: [
-          { path: 'admin', element: <AdminOverviewPage /> },
           {
-            path: 'admin/pros',
-            element: (
-              <ComingSoonPage
-                pageTitle="Pros"
-                icon={BadgeCheck}
-                title="The verification queue is on the way"
-                description="Pros waiting for the Verified badge will be listed here."
-              />
-            ),
-          },
-          {
-            path: 'admin/reviews',
-            element: (
-              <ComingSoonPage
-                pageTitle="Reviews"
-                icon={MessageSquareWarning}
-                title="Review moderation is on the way"
-                description="You’ll be able to hide and unhide abusive reviews here."
-              />
-            ),
+            path: 'admin',
+            element: <ConsoleLayout />,
+            children: [
+              { index: true, element: <OverviewPage /> },
+              { path: 'pros', element: <ProsPage /> },
+              { path: 'people', element: <PeoplePage /> },
+              { path: 'reviews', element: <ReviewsPage /> },
+              { path: 'categories', element: <CategoriesPage /> },
+              { path: 'cities', element: <CitiesPage /> },
+            ],
           },
         ],
       },
