@@ -3,6 +3,9 @@ security:
     secret: test-secret-for-snapserve-tests-that-is-at-least-sixty-four-bytes-long-0001
 
 app:
+  # Tests call the expiry job themselves; a background run would race them.
+  bookings:
+    expiry-check-seconds: 86400
   media:
     storage-path: ${java.io.tmpdir}/snapserve-media-test
   admin:

@@ -43,6 +43,9 @@ app:
       window: 15m
       lockout: 15m
       max-tracked-keys: 10000
+  bookings:
+    # Seconds between runs of the job that expires requests still unanswered at their start time.
+    expiry-check-seconds: 30
   scheduling:
     # Working hours are wall-clock times in this zone; bookings are stored in UTC.
     time-zone: ${APP_TIME_ZONE:Asia/Kolkata}
