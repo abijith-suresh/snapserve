@@ -760,7 +760,8 @@ describe('booking a pro', () => {
     const line1 = await screen.findByLabelText('House or flat, and street')
     await waitFor(() => expect(line1).toHaveValue('12 Marine Drive'))
     const save = screen.getByRole('checkbox', { name: /saved address/ })
-    expect(save).toBeChecked()
+    // The tick follows the prefill by an effect, so a slow machine can see it a moment late.
+    await waitFor(() => expect(save).toBeChecked())
     await user.clear(line1)
     await user.type(line1, '4 Beach Road')
     expect(save).not.toBeChecked()
