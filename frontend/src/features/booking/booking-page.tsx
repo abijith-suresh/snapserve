@@ -8,7 +8,7 @@ import {
   MapPin,
   MessageSquareText,
 } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
@@ -19,13 +19,23 @@ import { categoryIcon } from '@/features/catalog/categories'
 import { firstName, zoneName } from '@/features/discovery/format'
 import { ApiError } from '@/features/pro/api'
 import { formatDuration, formatInr } from '@/features/pro/format'
-import { type Booking, useBooking } from './api'
-import { bookingDay, describeStatus, timeRange } from './format'
+import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
+import { type Booking, type BookingViewer, useBooking } from './api'
+import { BookingActions } from './booking-actions'
+import { bookingDay, describeStatus, momentLabel, timelineLabel, timeRange } from './format'
+import { Notice } from './notice'
 import { StatusBadge } from './status-badge'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** One of the customer's bookings: its status and everything that was agreed. */
+const LIST = { CUSTOMER: '/bookings', PROVIDER: '/pro/bookings' } as const
+
+/** Which side of a booking the signed-in account is on; only customers and pros get here. */
+function useViewer(): BookingViewer {
+  return useSignedInAccount().role === 'PROVIDER' ? 'PROVIDER' : 'CUSTOMER'
+}
+
+/** One booking, as its customer or its pro sees it: status, history, terms and what to do next. */
 export function BookingPage() {
   const { bookingId = '' } = useParams()
   return UUID.test(bookingId) ? <BookingFor key={bookingId} id={bookingId} /> : <NotFound />
@@ -75,14 +85,22 @@ function Loaded({ booking }: { booking: Booking }) {
       navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
     }
   }, [location, navigate])
-  const name = firstName(booking.pro.displayName)
-  const status = describeStatus(booking.status, name)
+  const viewer = useViewer()
+  const isPro = viewer === 'PROVIDER'
+  const other = isPro ? booking.customer : booking.pro
+  const name = firstName(other.displayName)
+  const status = describeStatus(booking.status, name, viewer)
+  // Still "confirmed" after its time: only the pro marking it completed moves it on.
+  const overdue = booking.status === 'CONFIRMED' && Date.parse(booking.scheduledEnd) <= Date.now()
+  const [notice, setNotice] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
   const Icon = categoryIcon(booking.service.category.slug)
   const zone = booking.timeZone
 
   return (
     <Shell>
-      <title>{`${booking.service.title} with ${booking.pro.displayName} | SnapServe`}</title>
+      <title>{`${booking.service.title} with ${other.displayName} | SnapServe`}</title>
+      {notice ? <Notice message={notice} onDismiss={() => setNotice('')} /> : null}
       {justBooked ? (
         <div
           role="status"
@@ -102,23 +120,52 @@ function Loaded({ booking }: { booking: Booking }) {
         <StatusBadge status={booking.status} className="px-3 py-1 text-sm" />
         <span className="text-muted-foreground text-sm">Booking {booking.id.slice(0, 8)}</span>
       </div>
-      <h1 className="mt-3 font-bold text-headline">{booking.service.title}</h1>
-      <p className="mt-2 max-w-xl text-lead text-muted-foreground">{status.explanation}</p>
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        className="mt-3 rounded-sm font-bold text-headline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        {booking.service.title}
+      </h1>
+      <p className="mt-2 max-w-xl text-lead text-muted-foreground">
+        {overdue
+          ? isPro
+            ? 'The booked time has passed. Mark it completed once the job is done.'
+            : `The booked time has passed. It shows as completed once ${name} marks it.`
+          : status.explanation}
+      </p>
+      {booking.actions.length > 0 ? (
+        <div className="mt-6">
+          <BookingActions
+            booking={booking}
+            viewer={viewer}
+            onStale={setNotice}
+            focusAfter={heading}
+          />
+        </div>
+      ) : null}
 
       <section
         aria-label="Booking details"
         className="relative mt-8 overflow-hidden rounded-2xl border bg-card shadow-md"
       >
         <div className="flex items-center gap-4 p-5 sm:p-6">
-          <UserAvatar name={booking.pro.displayName} photoUrl={booking.pro.photoUrl} />
+          <UserAvatar
+            name={other.displayName}
+            photoUrl={isPro ? undefined : booking.pro.photoUrl}
+          />
           <div className="min-w-0 flex-1">
-            <p className="text-muted-foreground text-sm">Your pro</p>
-            <Link
-              to={`/pros/${booking.pro.id}`}
-              className="rounded-sm font-semibold text-lg outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              {booking.pro.displayName}
-            </Link>
+            <p className="text-muted-foreground text-sm">{isPro ? 'Customer' : 'Your pro'}</p>
+            {isPro ? (
+              <p className="font-semibold text-lg">{other.displayName}</p>
+            ) : (
+              <Link
+                to={`/pros/${booking.pro.id}`}
+                className="rounded-sm font-semibold text-lg outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                {other.displayName}
+              </Link>
+            )}
           </div>
           <span className="hidden size-11 place-items-center rounded-xl bg-accent text-accent-foreground sm:grid">
             <Icon aria-hidden="true" className="size-5" />
@@ -159,25 +206,75 @@ function Loaded({ booking }: { booking: Booking }) {
             </span>
           </Detail>
           {booking.note ? (
-            <Detail icon={MessageSquareText} term={`Your note to ${name}`} wide>
+            <Detail
+              icon={MessageSquareText}
+              term={isPro ? `${name}’s note` : `Your note to ${name}`}
+              wide
+            >
               <span className="whitespace-pre-line font-normal">{booking.note}</span>
             </Detail>
           ) : null}
         </dl>
       </section>
 
+      <Timeline booking={booking} viewer={viewer} />
+
       <div className="mt-8 flex flex-wrap gap-3">
-        <Button asChild>
-          <Link to="/bookings">
+        <Button asChild variant={booking.actions.length > 0 ? 'outline' : 'default'}>
+          <Link to={LIST[viewer]}>
             <ArrowLeft aria-hidden="true" />
             All my bookings
           </Link>
         </Button>
-        <Button asChild variant="outline">
-          <Link to="/pros">Find another pro</Link>
-        </Button>
+        {isPro ? null : (
+          <Button asChild variant="outline">
+            <Link to="/pros">Find another pro</Link>
+          </Button>
+        )}
       </div>
     </Shell>
+  )
+}
+
+/** Every step the booking has taken, with what the other person was told. Both sides see it. */
+function Timeline({ booking, viewer }: { booking: Booking; viewer: BookingViewer }) {
+  return (
+    <section aria-labelledby="timeline-heading" className="mt-10">
+      <h2 id="timeline-heading" className="font-semibold text-title">
+        What’s happened
+      </h2>
+      <ol className="mt-4">
+        {booking.timeline.map((entry, index) => {
+          const said =
+            entry.status === 'DECLINED'
+              ? booking.declineNote
+              : entry.status === 'CANCELLED'
+                ? booking.cancellation?.reason
+                : undefined
+          return (
+            <li key={entry.status} className="flex gap-4">
+              <div aria-hidden="true" className="flex flex-col items-center">
+                <span className="mt-1.5 size-3 shrink-0 rounded-full bg-primary" />
+                {index < booking.timeline.length - 1 ? (
+                  <span className="w-0.5 flex-1 bg-border" />
+                ) : null}
+              </div>
+              <div className="min-w-0 pb-5">
+                <p className="font-semibold">{timelineLabel(entry.status, booking, viewer)}</p>
+                <p className="text-muted-foreground text-sm tabular-nums">
+                  <time dateTime={entry.at}>{momentLabel(entry.at, booking.timeZone)}</time>
+                </p>
+                {said ? (
+                  <blockquote className="mt-2 whitespace-pre-line break-words rounded-lg bg-muted px-3 py-2 text-sm">
+                    {said}
+                  </blockquote>
+                ) : null}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
   )
 }
 
@@ -208,6 +305,7 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 function NotFound() {
+  const viewer = useViewer()
   return (
     <Shell>
       <title>Booking not found | SnapServe</title>
@@ -218,7 +316,7 @@ function NotFound() {
         description={<p>The link may be wrong, or the booking belongs to another account.</p>}
         actions={
           <Button asChild>
-            <Link to="/bookings">My bookings</Link>
+            <Link to={LIST[viewer]}>My bookings</Link>
           </Button>
         }
       />

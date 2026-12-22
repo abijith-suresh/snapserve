@@ -86,8 +86,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The signed-in account's bookings, latest start first
-         * @description A customer's own requests, or a pro's bookings.
+         * The signed-in account's bookings
+         * @description A customer's own requests, or a pro's bookings. Without a group, all of them, latest start first. PAST lists latest first and includes confirmed jobs that have ended but aren't marked completed yet; TO_COMPLETE lists only those. The other groups list soonest first.
          */
         get: operations["listMyBookings"];
         put?: never;
@@ -96,6 +96,23 @@ export interface paths {
          * @description Customers only. The booking starts REQUESTED and keeps a copy of the service, the price and the address. The start is checked again while the pro is locked, so one slot can never be booked twice.
          */
         post: operations["requestBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bookings/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many of the signed-in account's bookings are open */
+        get: operations["countMyBookings"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -113,6 +130,86 @@ export interface paths {
         get: operations["getBooking"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bookings/{bookingId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a request
+         * @description The booked pro only, before the start. REQUESTED becomes CONFIRMED.
+         */
+        post: operations["acceptBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bookings/{bookingId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a booking
+         * @description The customer cancels a REQUESTED or CONFIRMED booking before it starts, with an optional reason. The pro cancels a CONFIRMED booking with a required reason, and declines requests instead. The time is free again.
+         */
+        post: operations["cancelBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bookings/{bookingId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a job completed
+         * @description The booked pro only, once the scheduled end has passed. CONFIRMED becomes COMPLETED.
+         */
+        post: operations["completeBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bookings/{bookingId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline a request, with an optional note
+         * @description The booked pro only, before the start. REQUESTED becomes DECLINED and the time is free again.
+         */
+        post: operations["declineBooking"];
         delete?: never;
         options?: never;
         head?: never;
@@ -499,10 +596,16 @@ export interface components {
         };
         /** @description A booking. The service, price and address are as they were when it was made; later edits to the pro's service or the customer's profile don't change them. */
         Booking: {
+            /** @description What the signed-in account may do to this booking right now. The server checks again when the action is sent. */
+            actions: ("ACCEPT" | "DECLINE" | "CANCEL" | "COMPLETE")[];
             address: components["schemas"]["ServiceAddress"];
+            /** @description Who cancelled and why; set only for a CANCELLED booking */
+            cancellation?: components["schemas"]["BookingCancellation"];
             /** Format: date-time */
             createdAt: string;
             customer: components["schemas"]["BookingCustomer"];
+            /** @description The pro's note when declining, if they left one */
+            declineNote?: string;
             /**
              * Format: int32
              * @example 120
@@ -526,6 +629,14 @@ export interface components {
              * @example Asia/Kolkata
              */
             timeZone: string;
+            /** @description Every status the booking has had and when it got there, oldest first. The customer and the pro see the same timeline. */
+            timeline: components["schemas"]["BookingTimelineEntry"][];
+        };
+        BookingCancellation: {
+            /** @enum {string} */
+            by: "CUSTOMER" | "PROVIDER";
+            /** @description Always set when the pro cancelled */
+            reason?: string;
         };
         /** @description A problem+json 409 from a booking request */
         BookingConflictProblem: {
@@ -550,6 +661,24 @@ export interface components {
             /** @example about:blank */
             type?: string;
         };
+        /** @description How many of the account's bookings are open */
+        BookingCounts: {
+            /**
+             * Format: int64
+             * @description Confirmed and ended, waiting for the pro to mark them completed
+             */
+            awaitingCompletion: number;
+            /**
+             * Format: int64
+             * @description Waiting for the pro's answer
+             */
+            requested: number;
+            /**
+             * Format: int64
+             * @description Confirmed and not yet ended
+             */
+            upcoming: number;
+        };
         BookingCustomer: {
             displayName: string;
             /** Format: uuid */
@@ -572,6 +701,49 @@ export interface components {
             id: string;
             /** @description Where the photo loads from; unset means show initials */
             photoUrl?: string;
+        };
+        /** @description The booking reached a status */
+        BookingTimelineEntry: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            status: "REQUESTED" | "CONFIRMED" | "DECLINED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
+        };
+        /** @description A problem+json refusal of a booking transition */
+        BookingTransitionProblem: {
+            /**
+             * @description The status the booking is in now
+             * @enum {string}
+             */
+            bookingStatus?: "REQUESTED" | "CONFIRMED" | "DECLINED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
+            /** @example This booking was cancelled, so it can’t be accepted. */
+            detail: string;
+            /** @example /api/v1/bookings/6f1c2d4e-0000-4000-8000-000000000000/accept */
+            instance: string;
+            /** @description Correlates the response with server logs */
+            requestId?: string;
+            /**
+             * Format: int32
+             * @example 409
+             */
+            status: number;
+            /** @example Conflict */
+            title: string;
+            /** @example about:blank */
+            type?: string;
+        };
+        /** @description Calling a booking off */
+        CancelBookingRequest: {
+            /**
+             * @description The status the booking had when the caller decided to cancel. If it has moved on since, for example the pro just accepted, nothing is cancelled (409).
+             * @enum {string}
+             */
+            expectedStatus?: "REQUESTED" | "CONFIRMED" | "DECLINED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
+            /**
+             * @description Why. Required when the pro cancels; optional for the customer.
+             * @example Something came up at home.
+             */
+            reason?: string;
         };
         /** @description A service category */
         Category: {
@@ -683,6 +855,14 @@ export interface components {
              * @example Fix a leaking tap
              */
             title: string;
+        };
+        /** @description A pro turning a request down */
+        DeclineBookingRequest: {
+            /**
+             * @description An optional note to the customer
+             * @example I’m fully booked that week, sorry.
+             */
+            note?: string;
         };
         ExpectedTerms: {
             /** @example INR */
@@ -1405,6 +1585,8 @@ export interface operations {
     listMyBookings: {
         parameters: {
             query?: {
+                /** @description Only this group of bookings */
+                group?: "REQUESTED" | "UPCOMING" | "TO_COMPLETE" | "PAST";
                 /** @description Page number, from 0 */
                 page?: number;
                 /** @description Page size, 1 to 50; default 10 */
@@ -1532,6 +1714,44 @@ export interface operations {
             };
         };
     };
+    countMyBookings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingCounts"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The account is suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
     getBooking: {
         parameters: {
             query?: never;
@@ -1572,6 +1792,300 @@ export interface operations {
             };
             /** @description No such booking, or the account is neither its customer nor its pro */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    acceptBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The confirmed booking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description A suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such booking, or the action isn't this account's to take, for example the customer accepting */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The booking's status or time rules the action out, for example a request the customer has just cancelled; bookingStatus says where it stands now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BookingTransitionProblem"];
+                };
+            };
+            /** @description Someone else is changing this booking right now; try again in a moment */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    cancelBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelBookingRequest"];
+            };
+        };
+        responses: {
+            /** @description The cancelled booking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"];
+                };
+            };
+            /** @description A missing reason from the pro, or one that is too long; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description A suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such booking, or the action isn't this account's to take, for example the customer accepting */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The booking's status or time rules the action out, for example a request the customer has just cancelled; bookingStatus says where it stands now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BookingTransitionProblem"];
+                };
+            };
+            /** @description Someone else is changing this booking right now; try again in a moment */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    completeBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The completed booking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description A suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such booking, or the action isn't this account's to take, for example the customer accepting */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The booking's status or time rules the action out, for example a request the customer has just cancelled; bookingStatus says where it stands now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BookingTransitionProblem"];
+                };
+            };
+            /** @description Someone else is changing this booking right now; try again in a moment */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    declineBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeclineBookingRequest"];
+            };
+        };
+        responses: {
+            /** @description The declined booking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Booking"];
+                };
+            };
+            /** @description A note that is too long; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description A suspended account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description No such booking, or the action isn't this account's to take, for example the customer accepting */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The booking's status or time rules the action out, for example a request the customer has just cancelled; bookingStatus says where it stands now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BookingTransitionProblem"];
+                };
+            };
+            /** @description Someone else is changing this booking right now; try again in a moment */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

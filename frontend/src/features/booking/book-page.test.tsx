@@ -121,6 +121,8 @@ function booking(body: CreateBookingRequest): Booking {
     pro: { id: PRO_ID, displayName: 'Ravi Kumar' },
     customer: { id: 'c1', displayName: 'Asha Rao' },
     createdAt: new Date().toISOString(),
+    timeline: [{ status: 'REQUESTED', at: new Date().toISOString() }],
+    actions: ['CANCEL'],
   }
 }
 
@@ -871,7 +873,12 @@ describe('my bookings', () => {
       },
       expectedPrice: 499,
     })
-    server.use(http.get('*/api/v1/bookings', () => HttpResponse.json(page([request]))))
+    server.use(
+      http.get('*/api/v1/bookings', ({ request: sent }) => {
+        const group = new URL(sent.url).searchParams.get('group')
+        return HttpResponse.json(page(group === 'REQUESTED' ? [request] : []))
+      })
+    )
     renderApp('/bookings')
 
     const row = await screen.findByRole('link', { name: /Fix a leaking tap/ })

@@ -1,17 +1,20 @@
 import {
   CalendarCheck,
   CalendarClock,
+  CheckCheck,
   CircleAlert,
   Inbox,
   MapPin,
   ReceiptText,
   UserRound,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
-import { EmptyState } from '@/components/states/states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useBookingCounts } from '@/features/booking/api'
+import { BookingGroupSection, ProJobCard } from '@/features/booking/booking-group'
+import { Notice } from '@/features/booking/notice'
 import {
   type ProviderProfile,
   useMyOfferings,
@@ -22,8 +25,8 @@ import { summarizeHours } from '@/features/pro/hours'
 import { QueryState } from '@/features/pro/query-state'
 
 /**
- * The pro's home, behind the onboarding gate: whether customers can find them, then requests and
- * upcoming jobs.
+ * The pro's home, behind the onboarding gate and built to run a day from a phone: requests to
+ * answer, jobs to wrap up and what's coming, then whether customers can find them.
  */
 export function ProDashboardPage() {
   const profile = useMyProfile()
@@ -42,20 +45,73 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
   const listed = profile.publiclyVisible
   const noHours = hours.data !== undefined && hours.data.intervals.length === 0
   const cityNames = profile.cities.map((city) => city.name)
+  const [notice, setNotice] = useState('')
 
   return (
     <div className="mx-auto w-full max-w-6xl px-5 py-12 sm:px-8 lg:py-16">
       <title>Dashboard | SnapServe</title>
       <h1 className="font-bold text-headline">Hi {profile.displayName}</h1>
-      <p className="mt-3 max-w-xl text-lead text-muted-foreground">
-        {listed
-          ? 'Customers can find you and see your services.'
-          : 'Customers can’t find you while every service is paused.'}
-      </p>
+      <Summary />
+      {noHours ? (
+        <p
+          role="status"
+          className="mt-6 flex items-start gap-3 rounded-lg bg-signal-soft px-4 py-3 text-signal-foreground text-sm"
+        >
+          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>
+            You haven’t set any working hours, so customers can’t book you.{' '}
+            <Link to="/pro/hours" className="font-semibold underline underline-offset-2">
+              Set your hours
+            </Link>
+          </span>
+        </p>
+      ) : null}
+
+      <div className="mt-8">
+        {notice ? <Notice message={notice} onDismiss={() => setNotice('')} /> : null}
+        <div className="grid items-start gap-10 lg:grid-cols-2 lg:gap-6">
+          <BookingGroupSection
+            group="REQUESTED"
+            title="New requests"
+            icon={Inbox}
+            emptyTitle="No requests waiting"
+            emptyBody={<p>New booking requests land here for you to accept or decline.</p>}
+          >
+            {(booking, heading) => (
+              <ProJobCard booking={booking} onStale={setNotice} focusAfter={heading} />
+            )}
+          </BookingGroupSection>
+          <div className="grid gap-10">
+            <BookingGroupSection
+              group="TO_COMPLETE"
+              title="To wrap up"
+              icon={CheckCheck}
+              emptyTitle="Nothing to wrap up"
+              emptyBody={null}
+              hideWhenEmpty
+            >
+              {(booking, heading) => (
+                <ProJobCard booking={booking} onStale={setNotice} focusAfter={heading} />
+              )}
+            </BookingGroupSection>
+            <BookingGroupSection
+              group="UPCOMING"
+              title="Upcoming jobs"
+              icon={CalendarCheck}
+              emptyTitle="No upcoming jobs"
+              emptyBody={<p>Requests you accept show here, soonest first.</p>}
+            >
+              {(booking, heading) => (
+                <ProJobCard booking={booking} onStale={setNotice} focusAfter={heading} />
+              )}
+            </BookingGroupSection>
+          </div>
+        </div>
+      </div>
 
       <section
         aria-labelledby="listing-heading"
-        className="mt-10 rounded-2xl border bg-card p-6 shadow-xs sm:p-8"
+        className="mt-12 rounded-2xl border bg-card p-6 shadow-xs sm:p-8"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 id="listing-heading" className="font-semibold text-title">
@@ -69,20 +125,11 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
             <Badge variant="signal">Not listed</Badge>
           )}
         </div>
-        {noHours ? (
-          <p
-            role="status"
-            className="mt-6 flex items-start gap-3 rounded-lg bg-signal-soft px-4 py-3 text-signal-foreground text-sm"
-          >
-            <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <span>
-              You haven’t set any working hours, so customers can’t book you.{' '}
-              <Link to="/pro/hours" className="font-semibold underline underline-offset-2">
-                Set your hours
-              </Link>
-            </span>
-          </p>
-        ) : null}
+        <p className="mt-2 text-muted-foreground">
+          {listed
+            ? 'Customers can find you and see your services.'
+            : 'Customers can’t find you while every service is paused.'}
+        </p>
         <dl className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
           <Fact icon={ReceiptText} term="Services">
             {active === undefined ? '…' : active === 0 ? 'All paused' : `${active} bookable`}
@@ -109,20 +156,30 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
           </Button>
         </div>
       </section>
-
-      <div className="mt-10 grid gap-6 lg:grid-cols-2">
-        <EmptyState
-          icon={Inbox}
-          title="No requests waiting"
-          description={<p>New booking requests land here for you to accept or decline.</p>}
-        />
-        <EmptyState
-          icon={CalendarCheck}
-          title="No upcoming jobs"
-          description={<p>Requests you accept show here, soonest first.</p>}
-        />
-      </div>
     </div>
+  )
+}
+
+/** The day at a glance, from the same counts the lists are refreshed with. */
+function Summary() {
+  const counts = useBookingCounts().data
+  if (!counts)
+    return <p className="mt-3 text-lead text-muted-foreground">Your jobs, at a glance.</p>
+  const parts = [
+    counts.requested
+      ? `${counts.requested} ${counts.requested === 1 ? 'request' : 'requests'} to answer`
+      : null,
+    counts.awaitingCompletion
+      ? `${counts.awaitingCompletion} ${counts.awaitingCompletion === 1 ? 'job' : 'jobs'} to wrap up`
+      : null,
+    counts.upcoming
+      ? `${counts.upcoming} upcoming ${counts.upcoming === 1 ? 'job' : 'jobs'}`
+      : null,
+  ].filter(Boolean)
+  return (
+    <p className="mt-3 text-lead text-muted-foreground">
+      {parts.length > 0 ? parts.join(' · ') : 'Nothing needs you right now.'}
+    </p>
   )
 }
 

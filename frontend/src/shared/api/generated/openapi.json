@@ -9,7 +9,7 @@
     "url" : "/"
   } ],
   "tags" : [ {
-    "description" : "Booking requests and their status",
+    "description" : "Booking requests, their status, and moving them along",
     "name" : "Bookings"
   }, {
     "description" : "Sign up, log in, refresh and log out",
@@ -227,9 +227,18 @@
     },
     "/api/v1/bookings" : {
       "get" : {
-        "description" : "A customer's own requests, or a pro's bookings.",
+        "description" : "A customer's own requests, or a pro's bookings. Without a group, all of them, latest start first. PAST lists latest first and includes confirmed jobs that have ended but aren't marked completed yet; TO_COMPLETE lists only those. The other groups list soonest first.",
         "operationId" : "listMyBookings",
         "parameters" : [ {
+          "description" : "Only this group of bookings",
+          "in" : "query",
+          "name" : "group",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "REQUESTED", "UPCOMING", "TO_COMPLETE", "PAST" ]
+          }
+        }, {
           "description" : "Page number, from 0",
           "in" : "query",
           "name" : "page",
@@ -293,7 +302,7 @@
         "security" : [ {
           "bearerAuth" : [ ]
         } ],
-        "summary" : "The signed-in account's bookings, latest start first",
+        "summary" : "The signed-in account's bookings",
         "tags" : [ "Bookings" ]
       },
       "post" : {
@@ -388,6 +397,48 @@
         "tags" : [ "Bookings" ]
       }
     },
+    "/api/v1/bookings/counts" : {
+      "get" : {
+        "operationId" : "countMyBookings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BookingCounts"
+                }
+              }
+            },
+            "description" : "The counts"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "How many of the signed-in account's bookings are open",
+        "tags" : [ "Bookings" ]
+      }
+    },
     "/api/v1/bookings/{bookingId}" : {
       "get" : {
         "operationId" : "getBooking",
@@ -446,6 +497,372 @@
           "bearerAuth" : [ ]
         } ],
         "summary" : "One of the signed-in account's bookings",
+        "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/bookings/{bookingId}/accept" : {
+      "post" : {
+        "description" : "The booked pro only, before the start. REQUESTED becomes CONFIRMED.",
+        "operationId" : "acceptBooking",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "bookingId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description" : "The confirmed booking"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A suspended account"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such booking, or the action isn't this account's to take, for example the customer accepting"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BookingTransitionProblem"
+                }
+              }
+            },
+            "description" : "The booking's status or time rules the action out, for example a request the customer has just cancelled; bookingStatus says where it stands now"
+          },
+          "503" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Someone else is changing this booking right now; try again in a moment"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Accept a request",
+        "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/bookings/{bookingId}/cancel" : {
+      "post" : {
+        "description" : "The customer cancels a REQUESTED or CONFIRMED booking before it starts, with an optional reason. The pro cancels a CONFIRMED booking with a required reason, and declines requests instead. The time is free again.",
+        "operationId" : "cancelBooking",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "bookingId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancelBookingRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description" : "The cancelled booking"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A missing reason from the pro, or one that is too long; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A suspended account"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such booking, or the action isn't this account's to take, for example the customer accepting"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BookingTransitionProblem"
+                }
+              }
+            },
+            "description" : "The booking's status or time rules the action out, for example a request the customer has just cancelled; bookingStatus says where it stands now"
+          },
+          "503" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Someone else is changing this booking right now; try again in a moment"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Cancel a booking",
+        "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/bookings/{bookingId}/complete" : {
+      "post" : {
+        "description" : "The booked pro only, once the scheduled end has passed. CONFIRMED becomes COMPLETED.",
+        "operationId" : "completeBooking",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "bookingId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description" : "The completed booking"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A suspended account"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such booking, or the action isn't this account's to take, for example the customer accepting"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BookingTransitionProblem"
+                }
+              }
+            },
+            "description" : "The booking's status or time rules the action out, for example a request the customer has just cancelled; bookingStatus says where it stands now"
+          },
+          "503" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Someone else is changing this booking right now; try again in a moment"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Mark a job completed",
+        "tags" : [ "Bookings" ]
+      }
+    },
+    "/api/v1/bookings/{bookingId}/decline" : {
+      "post" : {
+        "description" : "The booked pro only, before the start. REQUESTED becomes DECLINED and the time is free again.",
+        "operationId" : "declineBooking",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "bookingId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeclineBookingRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Booking"
+                }
+              }
+            },
+            "description" : "The declined booking"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A note that is too long; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A suspended account"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such booking, or the action isn't this account's to take, for example the customer accepting"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BookingTransitionProblem"
+                }
+              }
+            },
+            "description" : "The booking's status or time rules the action out, for example a request the customer has just cancelled; bookingStatus says where it stands now"
+          },
+          "503" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Someone else is changing this booking right now; try again in a moment"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Decline a request, with an optional note",
         "tags" : [ "Bookings" ]
       }
     },
@@ -1721,8 +2138,20 @@
         "type" : "object",
         "description" : "A booking. The service, price and address are as they were when it was made; later edits to the pro's service or the customer's profile don't change them.",
         "properties" : {
+          "actions" : {
+            "type" : "array",
+            "description" : "What the signed-in account may do to this booking right now. The server checks again when the action is sent.",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "ACCEPT", "DECLINE", "CANCEL", "COMPLETE" ]
+            }
+          },
           "address" : {
             "$ref" : "#/components/schemas/ServiceAddress"
+          },
+          "cancellation" : {
+            "$ref" : "#/components/schemas/BookingCancellation",
+            "description" : "Who cancelled and why; set only for a CANCELLED booking"
           },
           "createdAt" : {
             "type" : "string",
@@ -1730,6 +2159,10 @@
           },
           "customer" : {
             "$ref" : "#/components/schemas/BookingCustomer"
+          },
+          "declineNote" : {
+            "type" : "string",
+            "description" : "The pro's note when declining, if they left one"
           },
           "durationMinutes" : {
             "type" : "integer",
@@ -1769,9 +2202,30 @@
             "type" : "string",
             "description" : "IANA zone to show times in",
             "example" : "Asia/Kolkata"
+          },
+          "timeline" : {
+            "type" : "array",
+            "description" : "Every status the booking has had and when it got there, oldest first. The customer and the pro see the same timeline.",
+            "items" : {
+              "$ref" : "#/components/schemas/BookingTimelineEntry"
+            }
           }
         },
-        "required" : [ "address", "createdAt", "customer", "durationMinutes", "id", "price", "pro", "scheduledEnd", "scheduledStart", "service", "status", "timeZone" ]
+        "required" : [ "actions", "address", "createdAt", "customer", "durationMinutes", "id", "price", "pro", "scheduledEnd", "scheduledStart", "service", "status", "timeZone", "timeline" ]
+      },
+      "BookingCancellation" : {
+        "type" : "object",
+        "properties" : {
+          "by" : {
+            "type" : "string",
+            "enum" : [ "CUSTOMER", "PROVIDER" ]
+          },
+          "reason" : {
+            "type" : "string",
+            "description" : "Always set when the pro cancelled"
+          }
+        },
+        "required" : [ "by" ]
       },
       "BookingConflictProblem" : {
         "type" : "object",
@@ -1814,6 +2268,28 @@
           }
         },
         "required" : [ "detail", "instance", "status", "title" ]
+      },
+      "BookingCounts" : {
+        "type" : "object",
+        "description" : "How many of the account's bookings are open",
+        "properties" : {
+          "awaitingCompletion" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Confirmed and ended, waiting for the pro to mark them completed"
+          },
+          "requested" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Waiting for the pro's answer"
+          },
+          "upcoming" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Confirmed and not yet ended"
+          }
+        },
+        "required" : [ "awaitingCompletion", "requested", "upcoming" ]
       },
       "BookingCustomer" : {
         "type" : "object",
@@ -1863,6 +2339,76 @@
           }
         },
         "required" : [ "displayName", "id" ]
+      },
+      "BookingTimelineEntry" : {
+        "type" : "object",
+        "description" : "The booking reached a status",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "REQUESTED", "CONFIRMED", "DECLINED", "CANCELLED", "EXPIRED", "COMPLETED" ]
+          }
+        },
+        "required" : [ "at", "status" ]
+      },
+      "BookingTransitionProblem" : {
+        "type" : "object",
+        "description" : "A problem+json refusal of a booking transition",
+        "properties" : {
+          "bookingStatus" : {
+            "type" : "string",
+            "description" : "The status the booking is in now",
+            "enum" : [ "REQUESTED", "CONFIRMED", "DECLINED", "CANCELLED", "EXPIRED", "COMPLETED" ]
+          },
+          "detail" : {
+            "type" : "string",
+            "example" : "This booking was cancelled, so it can’t be accepted."
+          },
+          "instance" : {
+            "type" : "string",
+            "example" : "/api/v1/bookings/6f1c2d4e-0000-4000-8000-000000000000/accept"
+          },
+          "requestId" : {
+            "type" : "string",
+            "description" : "Correlates the response with server logs"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32",
+            "example" : 409
+          },
+          "title" : {
+            "type" : "string",
+            "example" : "Conflict"
+          },
+          "type" : {
+            "type" : "string",
+            "example" : "about:blank"
+          }
+        },
+        "required" : [ "detail", "instance", "status", "title" ]
+      },
+      "CancelBookingRequest" : {
+        "type" : "object",
+        "description" : "Calling a booking off",
+        "properties" : {
+          "expectedStatus" : {
+            "type" : "string",
+            "description" : "The status the booking had when the caller decided to cancel. If it has moved on since, for example the pro just accepted, nothing is cancelled (409).",
+            "enum" : [ "REQUESTED", "CONFIRMED", "DECLINED", "CANCELLED", "EXPIRED", "COMPLETED" ]
+          },
+          "reason" : {
+            "type" : "string",
+            "description" : "Why. Required when the pro cancels; optional for the customer.",
+            "example" : "Something came up at home.",
+            "maxLength" : 500,
+            "minLength" : 0
+          }
+        }
       },
       "Category" : {
         "type" : "object",
@@ -2046,6 +2592,19 @@
           }
         },
         "required" : [ "categoryId", "price", "pricingType", "title" ]
+      },
+      "DeclineBookingRequest" : {
+        "type" : "object",
+        "description" : "A pro turning a request down",
+        "properties" : {
+          "note" : {
+            "type" : "string",
+            "description" : "An optional note to the customer",
+            "example" : "I’m fully booked that week, sorry.",
+            "maxLength" : 500,
+            "minLength" : 0
+          }
+        }
       },
       "ExpectedTerms" : {
         "type" : "object",

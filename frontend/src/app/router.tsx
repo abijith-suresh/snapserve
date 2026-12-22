@@ -1,4 +1,4 @@
-import { BadgeCheck, CalendarDays, MessageSquareWarning } from 'lucide-react'
+import { BadgeCheck, MessageSquareWarning } from 'lucide-react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AppShell } from '@/components/layout/app-shell'
 import { PageLoading } from '@/components/states/states'
@@ -19,6 +19,7 @@ import { ServicesPage } from '@/features/pro/services-page'
 import { ComingSoonPage } from '@/pages/coming-soon-page'
 import { AdminOverviewPage } from '@/pages/homes/admin-overview-page'
 import { CustomerBookingsPage } from '@/pages/homes/customer-bookings-page'
+import { ProBookingsPage } from '@/pages/homes/pro-bookings-page'
 import { ProDashboardPage } from '@/pages/homes/pro-dashboard-page'
 import { LandingPage } from '@/pages/landing/landing-page'
 import { NotFoundPage } from '@/pages/not-found-page'
@@ -78,17 +79,8 @@ export const routes: RouteObject[] = [
             element: <RequireOnboarded />,
             children: [
               { path: 'pro/dashboard', element: <ProDashboardPage /> },
-              {
-                path: 'pro/bookings',
-                element: (
-                  <ComingSoonPage
-                    pageTitle="Bookings"
-                    icon={CalendarDays}
-                    title="Your bookings will live here"
-                    description="Requests to accept or decline, upcoming jobs and past work, once booking opens."
-                  />
-                ),
-              },
+              { path: 'pro/bookings', element: <ProBookingsPage /> },
+              { path: 'pro/bookings/:bookingId', element: <BookingPage /> },
               { path: 'pro/services', element: <ServicesPage /> },
               { path: 'pro/services/new', element: <OfferingEditorPage /> },
               { path: 'pro/services/:offeringId', element: <OfferingEditorPage /> },
