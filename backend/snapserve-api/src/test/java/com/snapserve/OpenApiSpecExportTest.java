@@ -57,7 +57,11 @@ class OpenApiSpecExportTest {
             "/api/v1/cities",
             "/api/v1/providers/me/profile",
             "/api/v1/providers/me/offerings",
-            "/api/v1/providers/me/offerings/{offeringId}")
+            "/api/v1/providers/me/offerings/{offeringId}",
+            "/api/v1/notifications",
+            "/api/v1/notifications/unread-count",
+            "/api/v1/notifications/{notificationId}/read",
+            "/api/v1/notifications/read-all")
         .doesNotContainKey("/api/v1/test/ok");
     assertThat(JsonPath.<String>read(spec, "$.components.securitySchemes.bearerAuth.scheme"))
         .isEqualTo("bearer");
