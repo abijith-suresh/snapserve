@@ -96,3 +96,7 @@ Thumbs.db
 
 # Local media uploads when running the API outside Docker
 backend/snapserve-api/data/
+
+# Playwright output
+playwright-report/
+test-results/

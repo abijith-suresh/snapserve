@@ -20,6 +20,24 @@ Run `bun run verify` from the repo root before handoff. It is the only gate that
 Java backend and the React frontend. Add focused tests for what you touched; CI owns the full
 suite.
 
+## End-to-end test
+
+`bun run test:e2e` drives one journey in a browser, from sign-up to an admin hiding the review
+(`frontend/e2e/`). It needs a running stack with the demo data, so it is not part of
+`bun run verify`; CI runs it on pull requests as "End-to-end".
+
+```bash
+docker compose up -d --build --wait                              # needs .env, see Setup
+cd frontend && bunx playwright install --only-shell chromium && cd ..   # once
+bun run test:e2e
+```
+
+It can run again on the same database. It moves its own booking into the past with SQL, so that the
+job can be completed. For another setup, set `E2E_BASE_URL` (default `http://localhost:8080`),
+`E2E_MAILPIT_URL` (`http://localhost:8025`) and `E2E_COMPOSE`, the Compose command that reaches the
+`db` service (`docker compose`; add `-p <name>` for a renamed project). A failed run leaves traces
+and screenshots in `frontend/test-results/`.
+
 ## Local checks and memory
 
 Several agents often work at once, each in its own worktree, on a 15 GB laptop. The repo's
