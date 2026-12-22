@@ -9,6 +9,7 @@ import com.snapserve.shared.exception.ApiException;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -101,11 +102,18 @@ public class ReviewWritingService {
   /**
    * The pro answers the review of their job, publicly.
    *
-   * @throws ApiException 404 when there is no such booking or the account isn't its pro; 409 when
-   *     there is no review, it is hidden, or it already has a reply
+   * @throws ApiException 400 with a field error on {@code body} when it is blank; 404 when there is
+   *     no such booking or the account isn't its pro; 409 when there is no review, it is hidden, or
+   *     it already has a reply
    */
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public BookingReview reply(UUID accountId, UUID bookingId, String body) {
+    // The same idea of blank as a comment's. @NotBlank only knows ASCII space, so a reply of,
+    // say, em spaces gets this far and would be stored empty.
+    if (body.isBlank()) {
+      throw new ApiException(
+          HttpStatus.BAD_REQUEST, "Request validation failed", Map.of("body", "Write a reply"));
+    }
     BookingView view = bookings.get(accountId, bookingId);
     if (!view.booking().providerId().equals(accountId)) {
       throw notFound();

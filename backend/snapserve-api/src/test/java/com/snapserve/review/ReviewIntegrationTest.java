@@ -149,8 +149,9 @@ class ReviewIntegrationTest {
         .andExpect(jsonPath("$.fieldErrors.comment").isNotEmpty());
     review(customer, job, "{\"rating\": 1, \"comment\": \"" + "x".repeat(1000) + "\"}")
         .andExpect(status().isCreated());
-    for (var body :
-        List.of("{}", "{\"body\": \"  \"}", "{\"body\": \"" + "x".repeat(1001) + "\"}")) {
+    var emSpaces = "{\"body\": \"\\u2003\\u2003\"}";
+    var tooLong = "{\"body\": \"" + "x".repeat(1001) + "\"}";
+    for (var body : List.of("{}", "{\"body\": \"  \"}", emSpaces, tooLong)) {
       assertProblem(reply(pro, job, body), 400)
           .andExpect(jsonPath("$.fieldErrors.body").isNotEmpty());
     }

@@ -1,5 +1,5 @@
 import { ArrowLeft, MessageSquareQuote, Reply } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { EmptyState, ErrorState } from '@/components/states/states'
@@ -18,6 +18,22 @@ export function MyReviewsPage() {
   const query = useMyReviews()
   const waiting = useMyReviews({ needsReply: true }).data?.pages[0]?.totalItems
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
+  const title = useRef<HTMLHeadingElement>(null)
+
+  // A reply takes its form away, and the refetch after it moves the card down the list, perhaps
+  // past the pages loaded. Until that lands, focus that gets dropped goes back to the card, or to
+  // the page's heading once the card is gone.
+  const [answered, setAnswered] = useState<string>()
+  useEffect(() => {
+    // Also run when a new list arrives.
+    void query.dataUpdatedAt
+    if (!answered) return
+    if (!document.activeElement || document.activeElement === document.body) {
+      const card = document.getElementById(cardTitleId(answered))
+      ;(card ?? title.current)?.focus()
+    }
+    if (!query.isFetching) setAnswered(undefined)
+  }, [answered, query.dataUpdatedAt, query.isFetching])
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-10 sm:px-8 lg:py-14">
@@ -28,7 +44,13 @@ export function MyReviewsPage() {
           Dashboard
         </Link>
       </Button>
-      <h1 className="mt-4 font-bold text-headline">Your reviews</h1>
+      <h1
+        ref={title}
+        tabIndex={-1}
+        className="mt-4 rounded-sm font-bold text-headline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        Your reviews
+      </h1>
       <p className="mt-3 max-w-xl text-lead text-muted-foreground">
         {waiting === undefined
           ? 'What customers said about your jobs.'
@@ -66,10 +88,10 @@ export function MyReviewsPage() {
           />
         ) : (
           <>
-            <ul className="grid gap-4">
+            <ul className="grid grid-cols-1 gap-4">
               {items.map((item) => (
                 <li key={item.bookingId}>
-                  <ReceivedReview item={item} />
+                  <ReceivedReview item={item} onAnswered={() => setAnswered(item.bookingId)} />
                 </li>
               ))}
             </ul>
@@ -90,20 +112,21 @@ export function MyReviewsPage() {
   )
 }
 
-function ReceivedReview({ item }: { item: MyReview }) {
+const cardTitleId = (bookingId: string) => `review-${bookingId}`
+
+function ReceivedReview({ item, onAnswered }: { item: MyReview; onAnswered: () => void }) {
   const { review } = item
   // The pro's own id: their public page is what a reply changes.
   const proId = useSignedInAccount().id
   const [replying, setReplying] = useState(false)
-  const heading = useRef<HTMLHeadingElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const needsReply = !review.hidden && !review.reply
-  const titleId = `review-${item.bookingId}`
+  const titleId = cardTitleId(item.bookingId)
 
-  // The form leaves with whatever the person did, so focus goes back to something that stays.
-  function close(focus: () => void) {
+  // The reply is posted, here or elsewhere: the page sees to focus.
+  function done() {
     setReplying(false)
-    requestAnimationFrame(focus)
+    onAnswered()
   }
 
   return (
@@ -114,7 +137,6 @@ function ReceivedReview({ item }: { item: MyReview }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2
-            ref={heading}
             id={titleId}
             tabIndex={-1}
             className="break-words rounded-sm font-semibold text-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -135,12 +157,15 @@ function ReceivedReview({ item }: { item: MyReview }) {
             proId={proId}
             customerName={item.customerName}
             autoFocus
-            onPosted={() => close(() => heading.current?.focus())}
+            onPosted={done}
             onStale={(message) => {
               toast.error(message)
-              close(() => heading.current?.focus())
+              done()
             }}
-            onCancel={() => close(() => opener.current?.focus())}
+            onCancel={() => {
+              setReplying(false)
+              requestAnimationFrame(() => opener.current?.focus())
+            }}
           />
         </div>
       ) : null}

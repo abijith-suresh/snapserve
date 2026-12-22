@@ -9,12 +9,14 @@ import com.snapserve.booking.BookingExpired;
 import com.snapserve.booking.BookingParty;
 import com.snapserve.booking.BookingRequested;
 import com.snapserve.booking.BookingService;
+import com.snapserve.booking.BookingService.BookingView;
 import com.snapserve.demo.DemoData.Customer;
 import com.snapserve.demo.DemoData.Job;
 import com.snapserve.demo.DemoData.Offer;
 import com.snapserve.demo.DemoData.Pro;
 import com.snapserve.demo.DemoData.State;
 import com.snapserve.notification.NotificationService;
+import com.snapserve.review.ReviewPosted;
 import com.snapserve.shared.SchedulingProperties;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -30,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -209,12 +212,7 @@ class DemoSeeder {
               .toList();
       for (int i = 0; i < latest.size(); i++) {
         var item = latest.get(i);
-        notifications.recordPast(
-            item.event(),
-            bookings.get(recipient, item.event().bookingId()),
-            recipient,
-            item.happened(),
-            i >= UNREAD_NEWS);
+        item.write().accept(bookings.get(recipient, item.bookingId()), i >= UNREAD_NEWS);
       }
     }
 
@@ -242,7 +240,13 @@ class DemoSeeder {
       // Both sides are candidates; the notification module writes only for those it's news to.
       for (var recipient : List.of(customer, pro)) {
         if (event.actor().filter(by -> by == partyOf(recipient, customer)).isEmpty()) {
-          news.add(new News(recipient, event, happened));
+          news.add(
+              new News(
+                  recipient,
+                  booking,
+                  happened,
+                  (view, read) ->
+                      notifications.recordPast(event, view, recipient, happened, read)));
         }
       }
     }
@@ -466,6 +470,15 @@ class DemoSeeder {
           hidden == null ? null : admin,
           at(written),
           at(hidden == null ? written : hidden));
+      if (hidden == null) {
+        var posted = new ReviewPosted(id, booking, customer, pro, review.rating());
+        news.add(
+            new News(
+                pro,
+                booking,
+                written,
+                (view, read) -> notifications.recordPast(posted, view, pro, written, read)));
+      }
       if (review.reply() != null) {
         var replied = earlier(written.plus(Duration.ofHours(5)), now);
         insert(
@@ -539,7 +552,14 @@ class DemoSeeder {
     return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
   }
 
-  private record News(UUID recipient, BookingEvent event, Instant happened) {}
+  /**
+   * Something a login would have been told of.
+   *
+   * @param write stores the notification, given the recipient's view of the booking and whether
+   *     they have read it
+   */
+  private record News(
+      UUID recipient, UUID bookingId, Instant happened, BiConsumer<BookingView, Boolean> write) {}
 
   private record City(UUID id, String slug, String name) {}
 

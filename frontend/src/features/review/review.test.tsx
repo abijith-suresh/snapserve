@@ -266,6 +266,51 @@ describe('replying to a review', () => {
     expect(screen.queryByText('Needs a reply')).not.toBeInTheDocument()
   })
 
+  it('shows a reply before the list is fetched again, and keeps focus when the card leaves', async () => {
+    const item: MyReview = {
+      bookingId: ID,
+      customerName: 'Asha Rao',
+      serviceTitle: 'Fix a leaking tap',
+      scheduledStart: '2026-12-10T04:30:00Z',
+      timeZone: 'Asia/Kolkata',
+      review: review(),
+    }
+    let replied = false
+    let release = () => {
+      // Replaced by the promise below.
+    }
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('*/api/v1/providers/me/reviews', async () => {
+        if (!replied) return HttpResponse.json(page([item]))
+        await held
+        // Moved past the loaded page by the reorder.
+        return HttpResponse.json(page([]))
+      }),
+      http.post('*/api/v1/bookings/:id/review/reply', () => {
+        replied = true
+        return HttpResponse.json(withReply(), { status: 201 })
+      })
+    )
+    const { user } = renderApp('/pro/reviews')
+
+    await user.click(await screen.findByRole('button', { name: 'Reply' }))
+    await user.type(replyBox(), 'Thank you!')
+    await user.click(send())
+
+    // The refetch is still held back, and the card already reads as answered.
+    const heading = await screen.findByRole('heading', { name: 'Asha Rao' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(screen.getByText('Thank you!')).toBeInTheDocument()
+    expect(screen.queryByText('Needs a reply')).not.toBeInTheDocument()
+    expect(screen.getByText(/all caught up/)).toBeInTheDocument()
+
+    release()
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Your reviews' })).toHaveFocus())
+  })
+
   it('counts the waiting reviews on the dashboard', async () => {
     store(completed())
     server.use(

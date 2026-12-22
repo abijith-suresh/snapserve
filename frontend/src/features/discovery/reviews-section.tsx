@@ -104,7 +104,7 @@ export function ReviewsSection({ pro }: { pro: PublicProvider }) {
             </div>
           ) : (
             <>
-              <ol className="mt-6 grid gap-4">
+              <ol className="mt-6 grid grid-cols-1 gap-4">
                 {items.map((review) => (
                   <li key={review.id}>
                     {!review.comment && !review.reply ? (

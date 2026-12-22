@@ -354,10 +354,18 @@ class DemoSeederIntegrationTest {
               count(
                   "SELECT count(*)"
                       + mine
-                      + " AND (n.type <> 'BOOKING_' || CASE b.status WHEN 'REQUESTED' THEN"
-                      + " 'REQUESTED' ELSE b.status END OR n.created_at > now())"))
+                      + " AND (n.type <> CASE WHEN n.type = 'REVIEW_POSTED' AND b.status ="
+                      + " 'COMPLETED' THEN n.type ELSE 'BOOKING_' || b.status END"
+                      + " OR n.created_at > now())"))
           .isZero();
     }
+    assertThat(
+            count(
+                "SELECT count(*) FROM notifications n JOIN accounts a ON a.id = n.recipient_id"
+                    + " WHERE n.type = 'REVIEW_POSTED' AND a.email = '"
+                    + DemoData.PRO_LOGIN
+                    + "'"))
+        .isPositive();
     assertThat(
             count(
                 "SELECT count(*) FROM notifications n JOIN accounts a ON a.id = n.recipient_id"

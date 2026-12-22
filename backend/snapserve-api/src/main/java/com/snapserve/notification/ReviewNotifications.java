@@ -4,6 +4,7 @@ import com.snapserve.booking.BookingService;
 import com.snapserve.booking.BookingService.BookingView;
 import com.snapserve.review.ReviewPosted;
 import com.snapserve.shared.SchedulingProperties;
+import java.time.ZoneId;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -26,11 +27,11 @@ class ReviewNotifications {
   void on(ReviewPosted event) {
     notifier.later(
         "review of booking " + event.bookingId(),
-        () -> about(event, bookings.get(event.providerId(), event.bookingId())));
+        () -> about(event, bookings.get(event.providerId(), event.bookingId()), scheduling.zone()));
   }
 
   /** Nothing for a review that has been hidden by the time this runs. */
-  private List<Notice> about(ReviewPosted event, BookingView view) {
+  static List<Notice> about(ReviewPosted event, BookingView view, ZoneId zone) {
     var review = view.review();
     if (review == null || review.hidden()) {
       return List.of();
@@ -40,9 +41,7 @@ class ReviewNotifications {
         "“"
             + view.booking().service().title()
             + "” on "
-            + BookingNotices.WHEN
-                .withZone(scheduling.zone())
-                .format(view.booking().scheduledStart());
+            + BookingNotices.WHEN.withZone(zone).format(view.booking().scheduledStart());
     return List.of(
         new Notice(
             event.providerId(),
