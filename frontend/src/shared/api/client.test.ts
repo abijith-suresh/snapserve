@@ -42,6 +42,26 @@ describe('api client', () => {
     expect(getAccessToken()).toBe('token-b')
   })
 
+  it('doesn’t replay a call as another account that signed in meanwhile', async () => {
+    let calls = 0
+    server.use(
+      http.post('*/api/v1/auth/refresh', () =>
+        HttpResponse.json(authResponse({ id: 'someone-else' }, 'token-b'))
+      ),
+      http.get('*/api/v1/me', () => {
+        calls++
+        return problem(401, 'Authentication is required')
+      })
+    )
+    startSession(authResponse({}, 'token-a'))
+
+    const { response } = await api.GET('/api/v1/me')
+
+    expect(response.status).toBe(401)
+    expect(calls).toBe(1)
+    expect(getAccessToken()).toBe('token-b')
+  })
+
   it('ends the session when the refresh fails', async () => {
     server.use(http.get('*/api/v1/me', () => problem(401, 'Authentication is required')))
     startSession(authResponse({}, 'token-a'))

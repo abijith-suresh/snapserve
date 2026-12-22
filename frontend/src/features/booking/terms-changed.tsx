@@ -28,7 +28,7 @@ export function TermsChanged({
   revised,
   total,
   estimate,
-  timeKept,
+  time,
   formId,
 }: {
   name: string
@@ -37,8 +37,8 @@ export function TermsChanged({
   /** The price as the page now shows it, for the length now chosen. */
   total: string
   estimate: boolean
-  /** Whether the chosen start is still free for the job as it is now. */
-  timeKept: boolean
+  /** Whether the chosen start is still free for the job as it is now, once that is known. */
+  time: keyof typeof KEPT
   formId: string
 }) {
   const changes = describeChanges(shown, revised)
@@ -68,17 +68,19 @@ export function TermsChanged({
           </div>
         ))}
       </dl>
-      <p className="mt-2 text-foreground/80">
-        {timeKept
-          ? 'Your time, address and note are kept. Book again to agree to the new terms.'
-          : 'Your address and note are kept, but the time you picked is no longer free. Choose another time, then book.'}
-      </p>
-      <Button type="submit" form={formId} className="mt-3 w-full">
+      <p className="mt-2 text-foreground/80">{KEPT[time]}</p>
+      <Button type="submit" form={formId} className="mt-3 w-full" disabled={time === 'checking'}>
         Book at {total}
         {estimate ? ' (estimate)' : ''}
       </Button>
     </div>
   )
+}
+
+const KEPT = {
+  kept: 'Your time, address and note are kept. Book again to agree to the new terms.',
+  checking: 'Your address and note are kept. Checking that your time still works…',
+  gone: 'Your address and note are kept, but the time you picked is no longer free. Choose another time, then book.',
 }
 
 const PRICING = { FIXED: 'Fixed price', HOURLY: 'Hourly rate' } as const

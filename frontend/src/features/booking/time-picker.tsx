@@ -68,7 +68,7 @@ export function TimePicker({
       <div role="alert" className="rounded-xl bg-destructive-soft/60 p-4 text-sm">
         <p className="font-semibold">Free times couldn’t be loaded.</p>
         <p className="mt-1 text-muted-foreground">Check your connection and try again.</p>
-        <Button variant="outline" size="sm" className="mt-3" onClick={onRetry}>
+        <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
           Try again
         </Button>
       </div>

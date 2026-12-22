@@ -49,7 +49,8 @@ export function BookPage() {
   const account = useSignedInAccount()
   if (!UUID.test(proId)) return <NotListed />
   if (account.role !== 'CUSTOMER') return <CustomersOnly proId={proId} />
-  return <BookFlow key={proId} proId={proId} />
+  // Keyed by account too: after a switch in another tab, nothing typed carries over.
+  return <BookFlow key={`${account.id} ${proId}`} proId={proId} />
 }
 
 function BookFlow({ proId }: { proId: string }) {
@@ -85,9 +86,15 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
   const state = parseBookState(params)
   const name = firstName(pro.displayName)
 
-  const offering =
-    pro.offerings.find((item) => item.id === state.service) ??
-    (pro.offerings.length === 1 ? (pro.offerings[0] ?? null) : null)
+  // The only service is chosen for the customer, but never in place of one they chose: a service
+  // that has gone is reported, not swapped.
+  const offering = state.service
+    ? (pro.offerings.find((item) => item.id === state.service) ?? null)
+    : pro.offerings.length === 1
+      ? (pro.offerings[0] ?? null)
+      : null
+  const serviceGone = state.service !== null && offering === null
+  const goneMessage = `${name} no longer offers that service. Choose another.`
   const minutes = offering ? bookingMinutes(offering, state.duration) : null
   const price = offering && minutes ? quote(offering, minutes) : null
 
@@ -95,7 +102,9 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
   const days = slots.data?.days ?? []
   const startFree =
     state.start !== null && days.some((day) => day.starts.some((s) => sameInstant(s, state.start)))
-  const start = startFree ? state.start : null
+  // The times on screen are still the previous length's, so they can't vouch for the chosen start.
+  const checkingTime = minutes !== null && state.start !== null && slots.isPlaceholderData
+  const start = startFree || checkingTime ? state.start : null
   const startGone =
     state.start !== null && slots.isSuccess && !slots.isPlaceholderData && !startFree
 
@@ -117,7 +126,9 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
   const timeHeading = useRef<HTMLHeadingElement>(null)
 
   const update = (patch: Partial<BookState>) => {
-    setParams(new URLSearchParams(bookSearch({ ...state, ...patch })), {
+    // Any choice pins the service in the URL, so it can't change underneath the customer.
+    const next = { ...state, service: state.service ?? offering?.id ?? null, ...patch }
+    setParams(new URLSearchParams(bookSearch(next)), {
       replace: true,
       preventScrollReset: true,
     })
@@ -138,21 +149,25 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
       saveAddress: true,
     },
   })
-  const { errors, isSubmitting } = form.formState
+  // Read during render: react-hook-form only tracks the parts of its state that rendering uses.
+  const { errors, isSubmitting, dirtyFields } = form.formState
+  const addressTouched = ADDRESS_FIELDS.some((field) => dirtyFields[field])
   const values = useWatch({ control: form.control })
   const note = values.note ?? ''
   const city = pro.cities.find((item) => item.slug === values.citySlug)?.name ?? ''
 
-  // Start from the saved address once it arrives, unless the person has already started typing.
+  // Start from the saved address once it arrives, unless the person has already started typing one
+  // or it is in a city this pro doesn't serve.
   const savedAddress = saved.data
+  const savedCity = pro.cities.find(
+    (item) => item.name.toLowerCase() === savedAddress?.city?.toLowerCase()
+  )
+  const savedElsewhere = Boolean(savedAddress?.line1 && savedAddress.city) && !savedCity
   const prefilled = useRef(false)
   useEffect(() => {
     if (prefilled.current || !savedAddress) return
     prefilled.current = true
-    if (!savedAddress.line1 || form.formState.isDirty) return
-    const savedCity = pro.cities.find(
-      (item) => item.name.toLowerCase() === savedAddress.city?.toLowerCase()
-    )
+    if (!savedAddress.line1 || addressTouched || savedElsewhere) return
     form.reset({
       ...form.getValues(),
       addressLine1: savedAddress.line1,
@@ -160,7 +175,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
       citySlug: savedCity?.slug ?? form.getValues('citySlug'),
       postalCode: savedAddress.postalCode ?? '',
     })
-  }, [savedAddress, pro.cities, form])
+  }, [savedAddress, savedCity, savedElsewhere, addressTouched, form])
 
   // Saving replaces the saved address, so the box starts ticked only when there is none yet or the
   // address entered is the saved one. Once the person ticks or unticks it, their choice stands.
@@ -208,7 +223,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
 
   /** The choices above the address that are still missing. */
   const missingChoices = (): { service?: string; time?: string } => {
-    if (!offering) return { service: 'Choose a service' }
+    if (!offering) return { service: serviceGone ? goneMessage : 'Choose a service' }
     if (!start || !minutes) return { time: 'Choose a start time' }
     return {}
   }
@@ -231,6 +246,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
 
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
+    if (checkingTime) return
     if (!offering || !start || !minutes || !price) {
       reportProblems({})
       return
@@ -319,8 +335,13 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
       return
     }
     if (response.status === 409 && fieldErrors.offeringId) {
-      setStepErrors({ service: fieldErrors.offeringId })
-      update({ service: null, duration: null, start: null })
+      // Take the service off the page at once; its id stays chosen, so nothing replaces it.
+      queryClient.setQueryData<PublicProvider>(discoveryKeys.provider(pro.id), (current) =>
+        current
+          ? { ...current, offerings: current.offerings.filter((item) => item.id !== offering.id) }
+          : current
+      )
+      update({ service: offering.id, duration: null, start: null })
       void refreshSlots()
       serviceHeading.current?.focus()
       return
@@ -369,7 +390,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
         revised={revision.revised}
         total={price.total}
         estimate={price.estimate}
-        timeKept={start !== null}
+        time={checkingTime ? 'checking' : start ? 'kept' : startGone ? 'gone' : 'checking'}
         formId={FORM_ID}
       />
     ) : null
@@ -415,7 +436,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
             <ServicePicker
               offerings={pro.offerings}
               selected={offering?.id ?? null}
-              error={stepErrors.service}
+              error={stepErrors.service ?? (serviceGone ? goneMessage : undefined)}
               onSelect={(id) => {
                 setStepErrors({})
                 setNotice(null)
@@ -490,8 +511,11 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
                 date={state.date}
                 start={start}
                 onDate={(date) => {
+                  setStepErrors({})
+                  setNotice(null)
                   setRevision(null)
-                  update({ date })
+                  // A time belongs to its day: don't send one the page no longer shows.
+                  update({ date, start: null })
                 }}
                 onStart={(value, date) => {
                   setStepErrors({})
@@ -516,6 +540,12 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
             description={`${name} works in ${cityNames.join(', ')}.`}
             done={addressDone(values)}
           >
+            {savedElsewhere ? (
+              <p className="mb-5 rounded-xl bg-muted p-4 text-muted-foreground text-sm">
+                Your saved address is in {savedAddress?.city}, where {name} doesn’t work. Enter the
+                address for this job.
+              </p>
+            ) : null}
             <div className="grid gap-5 sm:grid-cols-2">
               <TextField
                 id="booking-line1"
@@ -608,6 +638,7 @@ function BookingForm({ pro }: { pro: PublicProvider }) {
             city={city}
             formId={FORM_ID}
             submitting={isSubmitting}
+            checkingTime={checkingTime}
             formError={
               termsChanged || formError ? (
                 <div className="grid gap-3">

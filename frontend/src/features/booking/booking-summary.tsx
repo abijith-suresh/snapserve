@@ -19,6 +19,8 @@ interface BookingSummaryProps {
   city: string
   formId: string
   submitting: boolean
+  /** The chosen time is being checked against a new job length. */
+  checkingTime: boolean
   formError: ReactNode
 }
 
@@ -32,6 +34,7 @@ export function BookingSummary({
   city,
   formId,
   submitting,
+  checkingTime,
   formError,
 }: BookingSummaryProps) {
   const name = firstName(pro.displayName)
@@ -107,11 +110,17 @@ export function BookingSummary({
 
         {formError ? <div className="mt-4">{formError}</div> : null}
 
-        <Button type="submit" form={formId} size="lg" className="mt-5 w-full" disabled={submitting}>
-          {submitting ? (
+        <Button
+          type="submit"
+          form={formId}
+          size="lg"
+          className="mt-5 w-full"
+          disabled={submitting || checkingTime}
+        >
+          {submitting || checkingTime ? (
             <>
               <Loader2 aria-hidden="true" className="animate-spin" />
-              Sending your request…
+              {submitting ? 'Sending your request…' : 'Checking your time…'}
             </>
           ) : (
             <>

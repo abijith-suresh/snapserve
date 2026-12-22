@@ -39,17 +39,25 @@ function withToken(request: Request): Request {
   return request
 }
 
+function signedInId(): string | null {
+  const session = getSession()
+  return session.status === 'authenticated' ? session.account.id : null
+}
+
 /**
  * Sends the access token, and on a 401 refreshes the session once and retries. Auth endpoints are
- * never retried: their 401s are answers, not expired tokens. If the refresh gets no answer the
- * call rejects with {@link ApiUnavailableError} and the session is kept.
+ * never retried: their 401s are answers, not expired tokens. Nor is a call retried when the refresh
+ * signs in a different account (another tab logged in as someone else): it must not run as them.
+ * If the refresh gets no answer the call rejects with {@link ApiUnavailableError} and the session
+ * is kept.
  */
 async function authFetch(request: Request): Promise<Response> {
   const hadToken = getAccessToken() !== null
   const retry = isAuthCall(request) ? null : request.clone()
+  const sentBy = signedInId()
   const response = await fetch(withToken(request))
   if (response.status !== 401 || !retry || !hadToken) return response
-  if (!(await refreshSession())) return response
+  if (!(await refreshSession()) || signedInId() !== sentBy) return response
   return fetch(withToken(retry))
 }
 
