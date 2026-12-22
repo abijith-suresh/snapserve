@@ -288,9 +288,8 @@ function EntryList({
                 {entry.detail ? (
                   <p className="text-muted-foreground text-sm">{entry.detail}</p>
                 ) : null}
-                <p className="break-all text-muted-foreground text-sm">
-                  {entry.usage}. Link name: {entry.slug}
-                </p>
+                <p className="text-muted-foreground text-sm">{entry.usage}</p>
+                <p className="break-words text-muted-foreground text-sm">Link name: {entry.slug}</p>
               </div>
               <div className="flex w-full justify-end gap-2 sm:w-auto">
                 <Button

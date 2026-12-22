@@ -178,29 +178,35 @@ function AccountRow({ account, onSuspend }: { account: AdminAccount; onSuspend: 
           <Badge variant="outline">{ROLE_LABEL[account.role]}</Badge>
           {account.suspendedAt ? <Badge variant="destructive">Suspended</Badge> : null}
         </p>
-        <p className="break-all text-muted-foreground text-sm">{account.email}</p>
+        <p className="break-words text-muted-foreground text-sm">{account.email}</p>
         <p className="text-muted-foreground text-sm">
           {account.suspendedAt
             ? `Suspended ${day(account.suspendedAt)}`
             : `Joined ${day(account.createdAt)}`}
         </p>
       </div>
-      {account.role === 'ADMIN' ? (
-        <p className="text-muted-foreground text-sm">Admins can’t be suspended</p>
-      ) : account.suspendedAt ? (
-        <ActionButton
-          variant="outline"
-          action={() => suspension(account.id, false)}
-          done={`${account.displayName} is reinstated.`}
-          label={`Reinstate ${account.displayName}`}
-        >
-          Reinstate
-        </ActionButton>
-      ) : (
-        <Button variant="outline" aria-label={`Suspend ${account.displayName}`} onClick={onSuspend}>
-          Suspend
-        </Button>
-      )}
+      <div className="flex w-full justify-end sm:w-auto">
+        {account.role === 'ADMIN' ? (
+          <p className="text-muted-foreground text-sm">Admins can’t be suspended</p>
+        ) : account.suspendedAt ? (
+          <ActionButton
+            variant="outline"
+            action={() => suspension(account.id, false)}
+            done={`${account.displayName} is reinstated.`}
+            label={`Reinstate ${account.displayName}`}
+          >
+            Reinstate
+          </ActionButton>
+        ) : (
+          <Button
+            variant="outline"
+            aria-label={`Suspend ${account.displayName}`}
+            onClick={onSuspend}
+          >
+            Suspend
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
