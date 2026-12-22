@@ -10,6 +10,21 @@ spring:
       # The service enforces 5 MB with a clear message; these only cap what is buffered at all.
       max-file-size: 6MB
       max-request-size: 8MB
+  mail:
+    # Compose points this at Mailpit. The timeouts keep a dead server from tying up mail threads.
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_STARTTLS:false}
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
   jpa:
     open-in-view: false
     hibernate:
@@ -30,9 +45,20 @@ security:
     access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
 
 app:
+  public:
+    # Where people reach the web app; links in emails start with it.
+    url: ${APP_PUBLIC_URL:http://localhost:5173}
+  mail:
+    from: ${MAIL_FROM:SnapServe <no-reply@snapserve.local>}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   auth:
+    # Emailed reset links: how long they work, and how many may be asked for per window.
+    password-reset:
+      token-ttl: 30m
+      max-requests-per-email: 3
+      max-requests-per-ip: 10
+      window: 15m
     refresh-token-ttl: ${REFRESH_TOKEN_TTL:14d}
     refresh-cookie-secure: ${REFRESH_COOKIE_SECURE:true}
     # Failed logins per account (email) and per client IP; a limit reached within `window` locks
@@ -63,6 +89,10 @@ springdoc:
   writer-with-default-pretty-printer: true
 
 management:
+  health:
+    # Mail is best effort: a mail server that is down must not mark the API unhealthy.
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

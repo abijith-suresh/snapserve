@@ -13,6 +13,7 @@ dependencies {
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.springdoc.openapi)
     implementation(libs.spring.boot.starter.flyway)
+    implementation(libs.spring.boot.starter.mail)
     // ImageIO has no WebP reader of its own; uploads are decoded and re-encoded, so this is needed.
     implementation(libs.twelvemonkeys.webp)
 
@@ -27,6 +28,8 @@ dependencies {
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.testcontainers.junit.jupiter)
     testImplementation(libs.testcontainers.postgresql)
+    // An in-process SMTP server that captures what the app sends.
+    testImplementation(libs.greenmail)
 }
 
 // The committed OpenAPI snapshot the frontend client is generated from. OpenApiSpecExportTest
