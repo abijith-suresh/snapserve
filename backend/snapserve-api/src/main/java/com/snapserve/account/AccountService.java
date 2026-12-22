@@ -97,14 +97,17 @@ public class AccountService {
   /**
    * Checks an email and password. Unknown email and wrong password are indistinguishable to the
    * caller, in result and in timing.
+   *
+   * <p>A known account stays locked until the caller's transaction ends, so the session it then
+   * starts is one a concurrent password reset still gets to revoke.
    */
-  @Transactional(readOnly = true)
+  @Transactional
   public Optional<Standing> authenticate(String email, String password) {
     if (!fitsBcrypt(password)) {
       passwordEncoder.matches("", timingDummyHash);
       return Optional.empty();
     }
-    var account = accounts.findByEmail(normalizeEmail(email));
+    var account = accounts.findByEmailForUpdate(normalizeEmail(email));
     if (account.isEmpty()) {
       passwordEncoder.matches(password, timingDummyHash);
       return Optional.empty();
@@ -118,6 +121,15 @@ public class AccountService {
   @Transactional(readOnly = true)
   public Optional<Standing> find(UUID id) {
     return accounts.findById(id).map(AccountService::standing);
+  }
+
+  /**
+   * {@link #find}, holding the account's row until the caller's transaction ends, for work that
+   * goes on to check or replace the password. Must be the transaction's first read of the account.
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public Optional<Standing> findForUpdate(UUID id) {
+    return accounts.findByIdForUpdate(id).map(AccountService::standing);
   }
 
   /** Display names by account id, in one query; unknown ids are left out. */

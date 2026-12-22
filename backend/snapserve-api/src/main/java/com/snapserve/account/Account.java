@@ -12,9 +12,16 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.DynamicUpdate;
 
-/** A person who can log in. The photo is only a reference: the media module owns the file. */
+/**
+ * A person who can log in. The photo is only a reference: the media module owns the file.
+ *
+ * <p>Updates write only the columns that changed. Otherwise a profile edit that loaded the account
+ * before a password reset committed would write the old password hash back.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "accounts")
 class Account {
 

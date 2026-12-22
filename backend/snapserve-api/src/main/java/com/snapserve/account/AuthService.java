@@ -138,7 +138,7 @@ public class AuthService {
   @Transactional
   public Session changePassword(
       UUID accountId, String currentPassword, String newPassword, ClientInfo client) {
-    var standing = accounts.find(accountId).orElseThrow(SessionEndedException::new);
+    var standing = accounts.findForUpdate(accountId).orElseThrow(SessionEndedException::new);
     var key = AccountService.normalizeEmail(standing.account().email());
     throttle.acquire(key, client.ipAddress());
     boolean changed;

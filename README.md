@@ -111,7 +111,8 @@ Each session records the client IP. By default the API takes it from the TCP con
 `X-Forwarded-*`, which any client can forge. Only the `prod` profile trusts those headers
 (`server.forward-headers-strategy: framework`), because in production the API belongs behind the
 Compose nginx, which overwrites them with what it saw. `docker-compose.yml` therefore never
-publishes the API's port: only nginx (`WEB_PORT`) and the Mailpit inbox are reachable from the host.
+publishes the API's port: only nginx (`WEB_PORT`) is reachable from other machines, and the Mailpit
+inbox from this one.
 
 Changing the password (`POST /me/password`) needs the current one and ends every session of the
 account, then starts a fresh one for the device that asked, so that device stays signed in. The
@@ -129,6 +130,7 @@ works once, lasts 30 minutes and is replaced by any newer request. Suspended acc
 nothing, and a link issued before a suspension stops working.
 
 `POST /auth/reset-password` takes the token and a new password, ends every session of the account
+(access tokens already issued keep working until they expire, within 15 minutes by default)
 and lifts its login lockout (not the per-IP one). Unknown, used, replaced and expired tokens all get
 the same 410. Changing the password while signed in also cancels any outstanding link. Expired
 tokens are deleted when the next link is requested.
@@ -191,7 +193,8 @@ docker compose up --build
 
 - App: `http://localhost:8080` (change with `WEB_PORT`). nginx serves the web app and proxies
   `/api` to the API, so the browser sees one origin and needs no CORS setup.
-- Mailpit inbox: `http://localhost:8025` (`MAILPIT_PORT`). It catches the app's email, such as password reset links.
+- Mailpit inbox: `http://localhost:8025` (`MAILPIT_PORT`). It catches the app's email, such as password reset links, so it
+  listens on this machine only.
 - The API, PostgreSQL and Mailpit's SMTP port are internal to the Compose network. To reach the
   database from the host, uncomment the `ports` entry on `db` in `docker-compose.yml`.
 - Data lives in the `postgres_data` and `media_data` volumes and survives `docker compose restart`
@@ -205,7 +208,8 @@ then the API sees every request as http.
 
 ## Run for development
 
-Start only PostgreSQL (`docker compose up db`, after uncommenting its `ports`) and run the API
+Start only PostgreSQL and Mailpit (`docker compose up db mailpit`, after uncommenting the `ports`
+entry of `db` and the SMTP line under `mailpit`'s) and run the API
 with `./gradlew :backend:snapserve-api:bootRun`, with the `DATABASE_*` and `JWT_SECRET` values from
 `.env`. Swagger UI is then at `http://localhost:8080/swagger-ui.html`.
 

@@ -21,7 +21,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Forgotten passwords: an emailed single-use link, then a new password that ends every session.
+ * Forgotten passwords: an emailed single-use link, then a new password that ends every session
+ * (access tokens already issued lapse on their own).
  *
  * <p>Asking for a link must not reveal whether an account exists, so {@link #requestReset} only
  * counts the request and hands it to a background thread; the lookup, the token and the email all
