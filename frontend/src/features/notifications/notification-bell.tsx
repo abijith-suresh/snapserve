@@ -12,9 +12,13 @@ import {
 } from '@/components/ui/sheet'
 import { bookingKeys } from '@/features/booking/api'
 import { useMediaQuery } from '@/lib/use-media-query'
+import { cn } from '@/lib/utils'
 import { type Account, useSession } from '@/shared/api/session'
 import { notificationKeys, useMarkRead, useUnreadCount } from './api'
 import { NotificationList } from './notification-list'
+
+/** Focusable only from code, and shows it to keyboard users. */
+const HEADING = 'rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
 /**
  * The header's bell, for customers and pros. Always mounted by the header, so it can also drop
@@ -60,7 +64,8 @@ function useNews(accountId: string) {
     if (unread === undefined) return
     const previous = before.current
     before.current = unread
-    if (unread === 0) setAnnouncement('')
+    // Cleared on the way down, so climbing back to the same number is new text and is said again.
+    if (previous !== undefined && unread < previous) setAnnouncement('')
     if (previous === undefined || unread <= previous) return
     setAnnouncement(unread === 1 ? '1 unread notification' : `${unread} unread notifications`)
     void queryClient.invalidateQueries({ queryKey: bookingKeys.all(accountId) })
@@ -75,7 +80,16 @@ function SignedInBell({ account }: { account: Account }) {
   const [open, setOpen] = useState(false)
   const wide = useMediaQuery('(min-width: 768px)')
   const titleId = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const queryClient = useQueryClient()
   const close = () => setOpen(false)
+  // The list is fetched as it opens; ask for the count too, so the two agree.
+  const onOpenChange = (next: boolean) => {
+    setOpen(next)
+    if (next) void queryClient.invalidateQueries({ queryKey: notificationKeys.unread(account.id) })
+  }
+  // "Mark all read" goes away once pressed, so focus moves to the heading, which stays.
+  const keepFocus = () => heading.current?.focus()
   const trigger = <BellButton unread={unread} />
   const body = (
     <div className="min-h-0 overflow-y-auto overscroll-contain">
@@ -90,7 +104,7 @@ function SignedInBell({ account }: { account: Account }) {
         {announcement}
       </span>
       {wide ? (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open} onOpenChange={onOpenChange}>
           <PopoverTrigger asChild>{trigger}</PopoverTrigger>
           <PopoverContent
             align="end"
@@ -99,16 +113,16 @@ function SignedInBell({ account }: { account: Account }) {
             className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-96 flex-col overflow-hidden"
           >
             <div className="flex min-h-14 items-center justify-between gap-3 border-b py-2 pr-2 pl-4">
-              <h2 id={titleId} className="font-semibold">
+              <h2 ref={heading} id={titleId} tabIndex={-1} className={cn('font-semibold', HEADING)}>
                 Notifications
               </h2>
-              <MarkAllRead accountId={account.id} unread={unread} />
+              <MarkAllRead accountId={account.id} unread={unread} onPress={keepFocus} />
             </div>
             {body}
           </PopoverContent>
         </Popover>
       ) : (
-        <Sheet open={open} onOpenChange={setOpen}>
+        <Sheet open={open} onOpenChange={onOpenChange}>
           <SheetTrigger asChild>{trigger}</SheetTrigger>
           <SheetContent
             side="bottom"
@@ -117,8 +131,10 @@ function SignedInBell({ account }: { account: Account }) {
           >
             {/* Room on the right for the sheet's close button. */}
             <div className="flex min-h-16 items-center justify-between gap-3 border-b py-2 pr-16 pl-4">
-              <SheetTitle className="text-lg">Notifications</SheetTitle>
-              <MarkAllRead accountId={account.id} unread={unread} />
+              <SheetTitle ref={heading} tabIndex={-1} className={cn('text-lg', HEADING)}>
+                Notifications
+              </SheetTitle>
+              <MarkAllRead accountId={account.id} unread={unread} onPress={keepFocus} />
             </div>
             <SheetDescription className="sr-only">Changes to your bookings</SheetDescription>
             {body}
@@ -152,11 +168,26 @@ function BellButton({ unread, ...props }: ComponentProps<typeof Button> & { unre
   )
 }
 
-function MarkAllRead({ accountId, unread }: { accountId: string; unread: number }) {
+function MarkAllRead({
+  accountId,
+  unread,
+  onPress,
+}: {
+  accountId: string
+  unread: number
+  onPress: () => void
+}) {
   const markRead = useMarkRead(accountId)
   if (unread === 0) return null
   return (
-    <Button variant="ghost" size="sm" onClick={() => markRead.mutate(undefined)}>
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={() => {
+        onPress()
+        markRead.mutate(undefined)
+      }}
+    >
       <CheckCheck aria-hidden="true" />
       Mark all read
     </Button>

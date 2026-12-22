@@ -1,4 +1,4 @@
-import { focusManager } from '@tanstack/react-query'
+import { focusManager, type QueryClient } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { endSession, startSession } from '@/shared/api/session'
@@ -64,6 +64,17 @@ function bookings() {
 
 const pro = () => startSession(authResponse({ role: 'PROVIDER', displayName: 'Ravi Kumar' }))
 
+/** Waits until the starting count is in, so that what arrives afterwards is news. */
+const firstCount = (queryClient: QueryClient) =>
+  waitFor(() =>
+    expect(
+      queryClient.getQueryCache().findAll({ queryKey: ['notifications'] })[0]?.state.data
+    ).toBeDefined()
+  )
+
+const askAgain = (queryClient: QueryClient) =>
+  act(() => queryClient.refetchQueries({ queryKey: ['notifications'], type: 'active' }))
+
 const bell = (name: string | RegExp = /^Notifications/) => screen.findByRole('button', { name })
 
 /** jsdom matches no media query, which is a phone; this makes the screen a desktop's. */
@@ -106,14 +117,14 @@ describe('the notification bell', () => {
     const news = inbox()
     bookings()
     pro()
-    renderApp('/pro/dashboard')
-    await bell('Notifications')
+    const { queryClient } = renderApp('/pro/dashboard')
+    await firstCount(queryClient)
 
     news.items = [notification()]
     await act(() => vi.advanceTimersByTimeAsync(UNREAD_POLL_MS))
 
     await bell('Notifications, 1 unread')
-    expect(screen.getByText('1 unread notification')).toHaveAttribute('aria-live', 'polite')
+    expect(await screen.findByText('1 unread notification')).toHaveAttribute('aria-live', 'polite')
   })
 
   // Booking screens refresh on a timer of their own, so only the count is asked for here.
@@ -122,11 +133,10 @@ describe('the notification bell', () => {
     const lists = bookings()
     pro()
     const { queryClient } = renderApp('/pro/dashboard')
-    await bell('Notifications')
+    await firstCount(queryClient)
     await waitFor(() => expect(lists.counts).toBe(1))
     const listsBefore = lists.lists
-    const poll = () =>
-      act(() => queryClient.refetchQueries({ queryKey: ['notifications'], type: 'active' }))
+    const poll = () => askAgain(queryClient)
 
     await poll()
     expect(news.counts).toBe(2)
@@ -138,6 +148,44 @@ describe('the notification bell', () => {
 
     await waitFor(() => expect(lists.counts).toBe(2))
     expect(lists.lists).toBeGreaterThan(listsBefore)
+  })
+
+  it('announces again when the count falls and climbs back to the same number', async () => {
+    const news = inbox()
+    bookings()
+    pro()
+    const { queryClient } = renderApp('/pro/dashboard')
+    await firstCount(queryClient)
+    const two = [notification(), notification({ id: 'n2' })]
+
+    news.items = two
+    await askAgain(queryClient)
+    const region = await screen.findByText('2 unread notifications')
+
+    news.items = [notification()]
+    await askAgain(queryClient)
+    await waitFor(() => expect(region).toBeEmptyDOMElement())
+
+    news.items = two
+    await askAgain(queryClient)
+    await waitFor(() => expect(region).toHaveTextContent('2 unread notifications'))
+  })
+
+  it('asks for the count again when the panel opens, so the badge matches the list', async () => {
+    desktop()
+    const news = inbox()
+    bookings()
+    pro()
+    const { user, queryClient } = renderApp('/pro/dashboard')
+    await firstCount(queryClient)
+
+    // Arrives between polls.
+    news.items = [notification()]
+    await user.click(await bell('Notifications'))
+
+    await bell('Notifications, 1 unread')
+    const panel = screen.getByRole('dialog', { name: 'Notifications' })
+    expect(within(panel).getByRole('button', { name: 'Mark all read' })).toBeInTheDocument()
   })
 
   it('stops polling in a hidden tab and asks again on focus', async () => {
@@ -205,8 +253,8 @@ describe('the notification panel', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('marks everything read, on a wide screen too', async () => {
-    desktop()
+  it.each(['phone', 'desktop'])('marks everything read on a %s', async (screenSize) => {
+    if (screenSize === 'desktop') desktop()
     const news = inbox([notification(), notification({ id: 'n2' })])
     bookings()
     pro()
@@ -218,9 +266,10 @@ describe('the notification panel', () => {
 
     await user.click(within(panel).getByRole('button', { name: 'Mark all read' }))
 
-    await bell('Notifications')
-    expect(news.read).toEqual(['all'])
+    await waitFor(() => expect(news.read).toEqual(['all']))
     expect(within(panel).queryByRole('button', { name: 'Mark all read' })).not.toBeInTheDocument()
+    // The pressed button is gone; focus stays in the panel, on its heading.
+    expect(within(panel).getByRole('heading', { name: 'Notifications' })).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(await bell()).toHaveFocus()
