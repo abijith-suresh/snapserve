@@ -5,6 +5,7 @@ import com.snapserve.catalog.CatalogService;
 import com.snapserve.catalog.CitySummary;
 import com.snapserve.shared.exception.ApiException;
 import java.time.Clock;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,13 +55,16 @@ public class ProviderSetupService {
   /**
    * Replaces the profile, including the account's name and phone.
    *
-   * @throws ApiException 400 with a field error on {@code cityIds} when a city is unknown or
-   *     inactive
+   * @throws ApiException 400 with a field error on {@code cityIds} when a city is unknown, or newly
+   *     added and inactive
    */
   @Transactional
   public ProfileView update(UUID providerId, ProfileUpdate update) {
     var profile = load(providerId);
-    if (!catalog.areActiveCities(update.cityIds())) {
+    // A city the pro already serves may have been retired since; keeping it is not a new choice.
+    var added = new HashSet<>(update.cityIds());
+    added.removeAll(profile.cityIds());
+    if (!catalog.areActiveCities(added)) {
       throw new ApiException(
           HttpStatus.BAD_REQUEST, "Request validation failed", Map.of("cityIds", CITIES_UNKNOWN));
     }
