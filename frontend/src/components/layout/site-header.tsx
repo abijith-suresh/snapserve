@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/sheet'
 import { UserAvatar } from '@/components/user-avatar'
 import { AccountMenu, useLogout } from '@/features/auth/account-menu'
+import { NotificationBell } from '@/features/notifications/notification-bell'
 import { useProSetupState } from '@/features/pro/api'
 import { cn } from '@/lib/utils'
 import { useSession } from '@/shared/api/session'
@@ -55,6 +56,7 @@ export function SiteHeader() {
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <ThemeToggle />
+          <NotificationBell />
           {account ? <AccountMenu account={account} /> : null}
           {session.status === 'anonymous' ? (
             <div className="hidden items-center gap-2 md:flex">

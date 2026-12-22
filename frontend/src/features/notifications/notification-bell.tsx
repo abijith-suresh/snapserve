@@ -1,0 +1,149 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { Bell, CheckCheck } from 'lucide-react'
+import { type ComponentProps, useEffect, useId, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet'
+import { bookingKeys } from '@/features/booking/api'
+import { useMediaQuery } from '@/lib/use-media-query'
+import { type Account, useSession } from '@/shared/api/session'
+import { notificationKeys, useMarkRead, useUnreadCount } from './api'
+import { NotificationList } from './notification-list'
+
+/**
+ * The header's bell, for customers and pros. Always mounted by the header, so it can also drop
+ * the cached news of whoever was signed in before.
+ */
+export function NotificationBell() {
+  const session = useSession()
+  const queryClient = useQueryClient()
+  const account = session.status === 'authenticated' ? session.account : null
+  const accountId = account?.id
+
+  useEffect(() => {
+    queryClient.removeQueries({
+      queryKey: notificationKeys.everyone,
+      predicate: (query) => query.queryKey[1] !== accountId,
+    })
+  }, [accountId, queryClient])
+
+  if (!account || account.role === 'ADMIN') return null
+  return <SignedInBell key={account.id} account={account} />
+}
+
+/**
+ * Follows the unread count. When it grows, something happened to a booking, so booking lists,
+ * counts and pages are fetched again, and the returned message announces it once.
+ */
+function useNews(accountId: string) {
+  const queryClient = useQueryClient()
+  const unread = useUnreadCount(accountId).data?.unread
+  const before = useRef<number>(undefined)
+  const [announcement, setAnnouncement] = useState('')
+
+  useEffect(() => {
+    if (unread === undefined) return
+    const previous = before.current
+    before.current = unread
+    if (unread === 0) setAnnouncement('')
+    if (previous === undefined || unread <= previous) return
+    setAnnouncement(unread === 1 ? '1 unread notification' : `${unread} unread notifications`)
+    void queryClient.invalidateQueries({ queryKey: bookingKeys.all(accountId) })
+    void queryClient.invalidateQueries({ queryKey: notificationKeys.list(accountId) })
+  }, [unread, accountId, queryClient])
+
+  return { unread: unread ?? 0, announcement }
+}
+
+function SignedInBell({ account }: { account: Account }) {
+  const { unread, announcement } = useNews(account.id)
+  const [open, setOpen] = useState(false)
+  const wide = useMediaQuery('(min-width: 768px)')
+  const titleId = useId()
+  const close = () => setOpen(false)
+  const trigger = <BellButton unread={unread} />
+  const body = (
+    <div className="min-h-0 overflow-y-auto overscroll-contain">
+      <NotificationList account={account} onOpen={close} />
+    </div>
+  )
+
+  return (
+    <>
+      <span role="status" className="sr-only">
+        {announcement}
+      </span>
+      {wide ? (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+          <PopoverContent
+            align="end"
+            aria-labelledby={titleId}
+            className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-96 flex-col overflow-hidden"
+          >
+            <div className="flex min-h-14 items-center justify-between gap-3 border-b py-2 pr-2 pl-4">
+              <h2 id={titleId} className="font-semibold">
+                Notifications
+              </h2>
+              <MarkAllRead accountId={account.id} unread={unread} />
+            </div>
+            {body}
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger asChild>{trigger}</SheetTrigger>
+          <SheetContent side="bottom" className="max-h-[85dvh] gap-0 rounded-t-2xl">
+            {/* Room on the right for the sheet's close button. */}
+            <div className="flex min-h-16 items-center justify-between gap-3 border-b py-2 pr-16 pl-4">
+              <SheetTitle className="text-lg">Notifications</SheetTitle>
+              <MarkAllRead accountId={account.id} unread={unread} />
+            </div>
+            <SheetDescription className="sr-only">Changes to your bookings</SheetDescription>
+            {body}
+          </SheetContent>
+        </Sheet>
+      )}
+    </>
+  )
+}
+
+function BellButton({ unread, ...props }: ComponentProps<typeof Button> & { unread: number }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+      {...props}
+    >
+      <span className="relative">
+        <Bell className="size-5" />
+        {unread > 0 ? (
+          <span
+            aria-hidden="true"
+            className="absolute -top-2 -right-2.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-primary px-1 font-bold text-[0.6875rem] text-primary-foreground leading-none ring-2 ring-background"
+          >
+            {unread > 9 ? '9+' : unread}
+          </span>
+        ) : null}
+      </span>
+    </Button>
+  )
+}
+
+function MarkAllRead({ accountId, unread }: { accountId: string; unread: number }) {
+  const markRead = useMarkRead(accountId)
+  if (unread === 0) return null
+  return (
+    <Button variant="ghost" size="sm" onClick={() => markRead.mutate(undefined)}>
+      <CheckCheck aria-hidden="true" />
+      Mark all read
+    </Button>
+  )
+}
