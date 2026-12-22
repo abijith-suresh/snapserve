@@ -54,7 +54,17 @@ public record BookingResponse(
             description =
                 "What the signed-in account may do to this booking right now. The server checks"
                     + " again when the action is sent.")
-        List<BookingAction> actions) {
+        List<BookingAction> actions,
+    @Schema(description = "The customer's review; only a COMPLETED booking can have one")
+        BookingReviewResponse review,
+    @Schema(
+            requiredMode = RequiredMode.REQUIRED,
+            description = "The signed-in account is the customer and can review this job now")
+        boolean canReview,
+    @Schema(
+            requiredMode = RequiredMode.REQUIRED,
+            description = "The signed-in account is the pro and can reply to the review now")
+        boolean canReply) {
 
   static BookingResponse from(BookingView view, ZoneId zone) {
     var b = view.booking();
@@ -89,7 +99,10 @@ public record BookingResponse(
         b.status() == BookingStatus.CANCELLED
             ? new Cancellation(b.outcome().cancelledBy(), b.outcome().cancellationReason())
             : null,
-        view.actions());
+        view.actions(),
+        BookingReviewResponse.from(view.review()),
+        view.canReview(),
+        view.canReply());
   }
 
   private static List<TimelineEntry> timeline(Snapshot b) {
