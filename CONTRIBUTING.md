@@ -57,7 +57,8 @@ is `FIXED` or `HOURLY`. A **booking** is the appointment request and its state.
 - Stay on Spring MVC: never WebFlux, `Mono`, or `Flux`.
 - Stay a modular monolith. A new domain module is a package under `com.snapserve`, not a Gradle
   subproject, and cross-module calls go through application services, never another module's
-  repositories or entities.
+  repositories or entities. The one writer outside this rule is the `demo` profile's seeder, which
+  inserts a history (past bookings, back-dated reviews) that no service would accept.
 - Flyway owns schema changes; Hibernate never owns the schema.
 - CORS lives in the security configuration; never add `@CrossOrigin` to controllers.
 - The frontend calls the API at the relative path `/api/v1`. In development Vite proxies `/api` to

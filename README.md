@@ -202,6 +202,32 @@ docker compose up --build
 
 Every variable is documented in `.env.example`.
 
+### Demo data
+
+Compose starts the API with the `demo` Spring profile, which fills an empty marketplace with about
+20 pros in Bengaluru, Pune and Hyderabad, 10 customers, bookings in every state and reviews. All
+the people in it are invented. Three logins, all with the password `snapserve-demo`:
+
+| Role | Email |
+| --- | --- |
+| Customer | `customer@demo.snapserve.test` |
+| Pro | `pro@demo.snapserve.test` |
+| Admin | `admin@demo.snapserve.test` |
+
+Every other demo account (`firstname.lastname@demo.snapserve.test`) uses the same password.
+
+**These credentials are public. Never run the demo profile on a public deployment**: set
+`DEMO_PROFILE=` (empty) in `.env` first. That stops seeding, but does not remove accounts already
+seeded, so start such a deployment on a new database.
+
+- It seeds only while there are no customer or pro accounts, so it never changes what you did in
+  the app. An admin from `ADMIN_EMAIL` is created as usual, alongside the demo admin.
+- Dates are relative to the first seed and stay put across restarts. Days later, requests will have
+  passed their start time and upcoming jobs will be in the past.
+- To start fresh, with new dates: `docker compose down -v`, then `docker compose up`. This deletes
+  the whole database and uploaded photos.
+- Outside Compose it is off; turn it on with `SPRING_PROFILES_ACTIVE=demo`.
+
 This stack speaks plain http. To add TLS, terminate it in front of nginx and make nginx pass that
 proxy's `X-Forwarded-Proto` to the API (see the comment in `frontend/deploy/default.conf.template`); until
 then the API sees every request as http.
