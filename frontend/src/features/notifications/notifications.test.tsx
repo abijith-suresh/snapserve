@@ -101,28 +101,43 @@ describe('the notification bell', () => {
     expect(screen.queryByRole('button', { name: /^Notifications/ })).not.toBeInTheDocument()
   })
 
-  it('polls while the tab is visible, and news refreshes the bookings and is announced', async () => {
+  it('polls the count while the tab is visible and updates without a reload', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const news = inbox()
-    const lists = bookings()
+    bookings()
     pro()
     renderApp('/pro/dashboard')
     await bell('Notifications')
-    await waitFor(() => expect(lists.counts).toBe(1))
-    const listsBefore = lists.lists
-
-    // A poll with nothing new fetches no bookings and says nothing.
-    await act(() => vi.advanceTimersByTimeAsync(UNREAD_POLL_MS))
-    await waitFor(() => expect(news.counts).toBe(2))
-    expect(lists.counts).toBe(1)
 
     news.items = [notification()]
     await act(() => vi.advanceTimersByTimeAsync(UNREAD_POLL_MS))
 
     await bell('Notifications, 1 unread')
+    expect(screen.getByText('1 unread notification')).toHaveAttribute('aria-live', 'polite')
+  })
+
+  // Booking screens refresh on a timer of their own, so only the count is asked for here.
+  it('fetches the bookings again only when the count grows', async () => {
+    const news = inbox()
+    const lists = bookings()
+    pro()
+    const { queryClient } = renderApp('/pro/dashboard')
+    await bell('Notifications')
+    await waitFor(() => expect(lists.counts).toBe(1))
+    const listsBefore = lists.lists
+    const poll = () =>
+      act(() => queryClient.refetchQueries({ queryKey: ['notifications'], type: 'active' }))
+
+    await poll()
+    expect(news.counts).toBe(2)
+    expect(lists.counts).toBe(1)
+    expect(screen.queryByText(/unread notification/)).not.toBeInTheDocument()
+
+    news.items = [notification()]
+    await poll()
+
     await waitFor(() => expect(lists.counts).toBe(2))
     expect(lists.lists).toBeGreaterThan(listsBefore)
-    expect(screen.getByText('1 unread notification')).toHaveAttribute('aria-live', 'polite')
   })
 
   it('stops polling in a hidden tab and asks again on focus', async () => {
