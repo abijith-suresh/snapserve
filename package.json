@@ -10,6 +10,7 @@
     "verify:unlocked": "./gradlew build && bun run api:types && bun run test:scripts && cd frontend && bun run lint && bun run type-check && bun run test && bun run build",
     "test:backend": "bun scripts/check-lock.ts -- ./gradlew test",
     "test:frontend": "cd frontend && bun run test",
+    "test:e2e": "cd frontend && bun run test:e2e",
     "test:scripts": "bun test ./scripts"
   },
   "devDependencies": {
