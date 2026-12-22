@@ -25,7 +25,7 @@ boundaries inside that application:
 | --- | --- |
 | `shared` | Security, CORS, API errors, OpenAPI and cross-cutting concerns |
 | `account` | Sign-up, login, sessions (access + refresh tokens), account settings (name, phone, photo, password), customer profiles, first-admin bootstrap |
-| `notification` | Outgoing email: the `Mailer` other modules call (HTML and plain text, sent after commit, best effort); booking notifications are planned |
+| `notification` | Outgoing email: the `Mailer` other modules call (HTML and plain text, sent after commit, best effort), and booking notifications, in-app and by email |
 | `media` | Stored images (profile photos): content-type sniffing, the 5 MB limit, and the file-system storage behind a `MediaStorage` interface |
 | `catalog` | Service categories and cities (reference data) |
 | `provider` | Professional profile, onboarding, offerings, availability |
@@ -55,7 +55,7 @@ PostgreSQL services with restricted permissions.
 MVP decisions: the product is booking-first; an account has exactly one role (`CUSTOMER`,
 `PROVIDER` or `ADMIN`); professionals self-publish without an approval workflow; an offering
 is `FIXED` or `HOURLY`; booking addresses are snapshotted so later profile edits do not change
-historical appointments; booking email notifications come later.
+historical appointments.
 
 ### Planned API surface
 
@@ -76,6 +76,7 @@ target for the next slices; rows marked built exist.
 | Availability | `GET/PUT /providers/me/availability` | Provider |
 | Bookings | `POST /bookings` (customers), `GET /bookings` (by `group`), `GET /bookings/counts`, `GET /bookings/{id}` (the booking's customer or pro), `GET /me/address` (customers) | Authenticated (built) |
 | Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | The booking's customer or pro (built) |
+| Notifications | `GET /notifications` (newest first, paged), `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | The recipient only (built) |
 | Reviews | `POST /bookings/{id}/review`, `GET /providers/{id}/reviews` (built) | Role-dependent/public |
 
 A pro's onboarding is complete once the profile (name, headline, bio, phone, at least one city)
@@ -138,6 +139,24 @@ tokens are deleted when the next link is requested.
 Email is sent after the database commit, on a small bounded pool, with SMTP timeouts and no
 retries. A failure is logged without the link or full address and never fails the request. The mail
 health check is off, so a mail server that is down doesn't mark the API unhealthy.
+
+### Booking notifications
+
+Once a booking change has committed, the `notification` module writes an in-app notification and
+sends an email to each person who should hear of it, never the one who made the change:
+
+| Event | Customer | Pro |
+| --- | --- | --- |
+| Requested | | ✓ |
+| Accepted, declined, completed | ✓ | |
+| Cancelled by the customer | | ✓ |
+| Cancelled by the pro | ✓ | |
+| Expired | ✓ | ✓ |
+
+This runs on a thread of its own, each notification in its own transaction, so the booking action
+neither waits for it nor fails with it. It is best effort: a failure is logged, and news queued when
+the process stops is lost. The web app's header bell asks for the unread count every 30 seconds
+while the tab is visible and again when it regains focus.
 
 ### Photos
 
