@@ -193,7 +193,9 @@ describe('booking a pro', () => {
       expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
     )
     expect(screen.getByLabelText('City')).toHaveDisplayValue('Kochi')
-    expect(screen.getByRole('checkbox', { name: /saved address/ })).toBeChecked()
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: /saved address/ })).toBeChecked()
+    )
     await user.type(screen.getByLabelText('Note for Ravi'), 'Under the kitchen sink')
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
@@ -600,7 +602,9 @@ describe('booking a pro', () => {
     expect(await screen.findByText(/Your saved address is in Bengaluru/)).toBeInTheDocument()
     expect(screen.getByLabelText('House or flat, and street')).toHaveValue('')
     expect(screen.getByLabelText('PIN code')).toHaveValue('')
-    expect(screen.getByRole('checkbox', { name: /saved address/ })).not.toBeChecked()
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: /saved address/ })).not.toBeChecked()
+    )
   })
 
   it('keeps what was typed while the saved address was still loading', async () => {
