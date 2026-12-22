@@ -55,11 +55,18 @@ public final class BackgroundExecutor implements AutoCloseable {
     pool.shutdown();
     try {
       if (!pool.awaitTermination(DRAIN_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
-        pool.shutdownNow();
+        abandon();
       }
     } catch (InterruptedException e) {
-      pool.shutdownNow();
+      abandon();
       Thread.currentThread().interrupt();
+    }
+  }
+
+  private void abandon() {
+    var dropped = pool.shutdownNow().size();
+    if (dropped > 0) {
+      log.warn("The {} queue was abandoned at shutdown; {} tasks were dropped", name, dropped);
     }
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/sheet'
 import { UserAvatar } from '@/components/user-avatar'
 import { AccountMenu, useLogout } from '@/features/auth/account-menu'
+import { NotificationBell } from '@/features/notifications/notification-bell'
 import { useProSetupState } from '@/features/pro/api'
 import { cn } from '@/lib/utils'
 import { useSession } from '@/shared/api/session'
@@ -30,7 +31,7 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-5 sm:px-8">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-1 px-2 sm:gap-6 sm:px-8 min-[360px]:px-5">
         <Wordmark />
 
         <nav aria-label="Main" className="hidden md:block">
@@ -53,8 +54,9 @@ export function SiteHeader() {
           </ul>
         </nav>
 
-        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        <div className="ml-auto flex items-center sm:gap-2 min-[360px]:gap-1">
           <ThemeToggle />
+          <NotificationBell />
           {account ? <AccountMenu account={account} /> : null}
           {session.status === 'anonymous' ? (
             <div className="hidden items-center gap-2 md:flex">

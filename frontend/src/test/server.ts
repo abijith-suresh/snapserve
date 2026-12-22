@@ -57,6 +57,9 @@ export const server = setupServer(
   http.post('*/api/v1/auth/refresh', () => problem(401, 'Your session has ended. Log in again.')),
   http.get('*/api/v1/categories', () => HttpResponse.json(CATEGORIES)),
   http.get('*/api/v1/cities', () => HttpResponse.json(CITIES)),
+  // No news, unless a test says otherwise; the header's bell asks on every signed-in page.
+  http.get('*/api/v1/notifications/unread-count', () => HttpResponse.json({ unread: 0 })),
+  http.get('*/api/v1/notifications', () => HttpResponse.json(page([]))),
   // A pro who finished onboarding, with one service.
   http.get('*/api/v1/providers/me/profile', () => HttpResponse.json(proProfile())),
   http.get('*/api/v1/providers/me/offerings', () => HttpResponse.json([offering()])),

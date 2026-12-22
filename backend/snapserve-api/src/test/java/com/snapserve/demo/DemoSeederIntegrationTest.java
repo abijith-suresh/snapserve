@@ -2,6 +2,10 @@ package com.snapserve.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -10,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.snapserve.account.AccountService;
 import com.snapserve.booking.SlotFinder;
+import com.snapserve.notification.Mailer;
 import com.snapserve.provider.WorkingHoursService;
 import com.snapserve.support.EmptyDatabaseConfig;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +41,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -56,6 +62,7 @@ class DemoSeederIntegrationTest {
   @Autowired WorkingHoursService workingHours;
   @Autowired JdbcTemplate jdbc;
   @Autowired MockMvc mockMvc;
+  @MockitoSpyBean Mailer mailer;
 
   @Test
   @Order(1)
@@ -323,6 +330,44 @@ class DemoSeederIntegrationTest {
         .rootCause()
         .hasMessageContaining("accounts_email_lower_key");
     assertThat(count("SELECT count(*) FROM accounts")).isOne();
+  }
+
+  @Test
+  @Order(16)
+  void theDemoLoginsHaveNotificationsSomeUnreadAndNoMailIsSent() throws Exception {
+    empty();
+    clearInvocations(mailer);
+    assertThat(seeder.seed()).isTrue();
+
+    for (var email : List.of(DemoData.CUSTOMER_LOGIN, DemoData.PRO_LOGIN)) {
+      var mine =
+          " FROM notifications n JOIN accounts a ON a.id = n.recipient_id"
+              + " JOIN bookings b ON b.id = n.booking_id WHERE a.email = '"
+              + email
+              + "'";
+      assertThat(count("SELECT count(*)" + mine))
+          .isBetween(DemoSeeder.UNREAD_NEWS + 1, DemoSeeder.NEWS);
+      assertThat(count("SELECT count(*)" + mine + " AND n.read_at IS NULL"))
+          .isEqualTo(DemoSeeder.UNREAD_NEWS);
+      // Each agrees with where its booking stands, and none is dated in the future.
+      assertThat(
+              count(
+                  "SELECT count(*)"
+                      + mine
+                      + " AND (n.type <> 'BOOKING_' || CASE b.status WHEN 'REQUESTED' THEN"
+                      + " 'REQUESTED' ELSE b.status END OR n.created_at > now())"))
+          .isZero();
+    }
+    assertThat(
+            count(
+                "SELECT count(*) FROM notifications n JOIN accounts a ON a.id = n.recipient_id"
+                    + " WHERE a.email NOT IN ('"
+                    + DemoData.CUSTOMER_LOGIN
+                    + "', '"
+                    + DemoData.PRO_LOGIN
+                    + "')"))
+        .isZero();
+    verify(mailer, never()).send(any());
   }
 
   private ResultActions login(String email, String password) throws Exception {
