@@ -1,6 +1,7 @@
 package com.snapserve.booking.web;
 
 import com.snapserve.account.AccountService;
+import com.snapserve.booking.BookingGroup;
 import com.snapserve.booking.BookingService;
 import com.snapserve.shared.Paging;
 import com.snapserve.shared.SchedulingProperties;
@@ -33,7 +34,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
 @RequestMapping(path = "/api/v1/bookings", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Bookings", description = "Booking requests and their status")
+@Tag(name = "Bookings", description = "Booking requests, their status, and moving them along")
 class BookingController {
 
   static final int DEFAULT_PAGE_SIZE = 10;
@@ -124,8 +125,12 @@ class BookingController {
   @GetMapping
   @Operation(
       operationId = "listMyBookings",
-      summary = "The signed-in account's bookings, latest start first",
-      description = "A customer's own requests, or a pro's bookings.",
+      summary = "The signed-in account's bookings",
+      description =
+          "A customer's own requests, or a pro's bookings. Without a group, all of them, latest"
+              + " start first. PAST lists latest first and includes confirmed jobs that have ended"
+              + " but aren't marked completed yet; TO_COMPLETE lists only those. The other groups"
+              + " list soonest first.",
       security = @SecurityRequirement(name = OpenApiConfig.BEARER))
   @ApiResponse(responseCode = "200", description = "One page of bookings")
   @ApiResponse(
@@ -138,13 +143,106 @@ class BookingController {
   @SignedInResponses
   PageResponse<BookingResponse> list(
       @AuthenticationPrincipal Jwt jwt,
+      @Parameter(description = "Only this group of bookings") @RequestParam(required = false)
+          BookingGroup group,
       @Parameter(description = "Page number, from 0") @RequestParam(required = false) Integer page,
       @Parameter(description = "Page size, 1 to 50; default 10") @RequestParam(required = false)
           Integer size) {
     var paging = Paging.of(page, size, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
     var zone = scheduling.zone();
     return PageResponse.from(
-        bookings.list(activeAccount(jwt), paging), view -> BookingResponse.from(view, zone));
+        bookings.list(activeAccount(jwt), group, paging), view -> BookingResponse.from(view, zone));
+  }
+
+  @GetMapping("/counts")
+  @Operation(
+      operationId = "countMyBookings",
+      summary = "How many of the signed-in account's bookings are open",
+      security = @SecurityRequirement(name = OpenApiConfig.BEARER))
+  @ApiResponse(responseCode = "200", description = "The counts")
+  @SignedInResponses
+  BookingCountsResponse counts(@AuthenticationPrincipal Jwt jwt) {
+    return BookingCountsResponse.from(bookings.counts(activeAccount(jwt)));
+  }
+
+  @PostMapping("/{bookingId}/accept")
+  @Operation(
+      operationId = "acceptBooking",
+      summary = "Accept a request",
+      description = "The booked pro only, before the start. REQUESTED becomes CONFIRMED.",
+      security = @SecurityRequirement(name = OpenApiConfig.BEARER))
+  @ApiResponse(responseCode = "200", description = "The confirmed booking")
+  @TransitionResponses
+  BookingResponse accept(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID bookingId) {
+    return BookingResponse.from(bookings.accept(activeAccount(jwt), bookingId), scheduling.zone());
+  }
+
+  @PostMapping(path = "/{bookingId}/decline")
+  @Operation(
+      operationId = "declineBooking",
+      summary = "Decline a request, with an optional note",
+      description =
+          "The booked pro only, before the start. REQUESTED becomes DECLINED and the time is free"
+              + " again.",
+      security = @SecurityRequirement(name = OpenApiConfig.BEARER))
+  @ApiResponse(responseCode = "200", description = "The declined booking")
+  @ApiResponse(
+      responseCode = "400",
+      description = "A note that is too long; see fieldErrors",
+      content =
+          @Content(
+              mediaType = ApiProblem.MEDIA_TYPE,
+              schema = @Schema(implementation = ApiProblem.class)))
+  @TransitionResponses
+  BookingResponse decline(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID bookingId,
+      @Valid @RequestBody(required = false) DeclineBookingRequest body) {
+    var note = body == null ? null : body.note();
+    return BookingResponse.from(
+        bookings.decline(activeAccount(jwt), bookingId, note), scheduling.zone());
+  }
+
+  @PostMapping(path = "/{bookingId}/cancel")
+  @Operation(
+      operationId = "cancelBooking",
+      summary = "Cancel a booking",
+      description =
+          "The customer cancels a REQUESTED or CONFIRMED booking before it starts, with an"
+              + " optional reason. The pro cancels a CONFIRMED booking with a required reason, and"
+              + " declines requests instead. The time is free again.",
+      security = @SecurityRequirement(name = OpenApiConfig.BEARER))
+  @ApiResponse(responseCode = "200", description = "The cancelled booking")
+  @ApiResponse(
+      responseCode = "400",
+      description = "A missing reason from the pro, or one that is too long; see fieldErrors",
+      content =
+          @Content(
+              mediaType = ApiProblem.MEDIA_TYPE,
+              schema = @Schema(implementation = ApiProblem.class)))
+  @TransitionResponses
+  BookingResponse cancel(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID bookingId,
+      @Valid @RequestBody(required = false) CancelBookingRequest body) {
+    var reason = body == null ? null : body.reason();
+    var expected = body == null ? null : body.expectedStatus();
+    return BookingResponse.from(
+        bookings.cancel(activeAccount(jwt), bookingId, reason, expected), scheduling.zone());
+  }
+
+  @PostMapping("/{bookingId}/complete")
+  @Operation(
+      operationId = "completeBooking",
+      summary = "Mark a job completed",
+      description =
+          "The booked pro only, once the scheduled end has passed. CONFIRMED becomes COMPLETED.",
+      security = @SecurityRequirement(name = OpenApiConfig.BEARER))
+  @ApiResponse(responseCode = "200", description = "The completed booking")
+  @TransitionResponses
+  BookingResponse complete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID bookingId) {
+    return BookingResponse.from(
+        bookings.complete(activeAccount(jwt), bookingId), scheduling.zone());
   }
 
   @GetMapping("/{bookingId}")

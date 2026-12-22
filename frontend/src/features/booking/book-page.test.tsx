@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { NETWORK_ERROR } from '@/features/auth/server-errors'
@@ -121,6 +122,8 @@ function booking(body: CreateBookingRequest): Booking {
     pro: { id: PRO_ID, displayName: 'Ravi Kumar' },
     customer: { id: 'c1', displayName: 'Asha Rao' },
     createdAt: new Date().toISOString(),
+    timeline: [{ status: 'REQUESTED', at: new Date().toISOString() }],
+    actions: ['CANCEL'],
   }
 }
 
@@ -190,7 +193,9 @@ describe('booking a pro', () => {
       expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
     )
     expect(screen.getByLabelText('City')).toHaveDisplayValue('Kochi')
-    expect(screen.getByRole('checkbox', { name: /saved address/ })).toBeChecked()
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: /saved address/ })).toBeChecked()
+    )
     await user.type(screen.getByLabelText('Note for Ravi'), 'Under the kitchen sink')
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
@@ -435,6 +440,34 @@ describe('booking a pro', () => {
     expect(sent.map((body) => body.expectedPrice)).toEqual([875, 833.32, 833.32, 833.32])
   })
 
+  it('fails a request at once when offline, and never sends it later', async () => {
+    customer()
+    stubPro()
+    let attempts = 0
+    server.use(
+      http.post('*/api/v1/bookings', () => {
+        attempts += 1
+        return HttpResponse.error()
+      })
+    )
+    const { user } = renderApp(
+      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+    )
+    await waitFor(() =>
+      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
+    )
+    onlineManager.setOnline(false)
+    try {
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      expect(await screen.findByText(NETWORK_ERROR)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled()
+    } finally {
+      await act(async () => onlineManager.setOnline(true))
+    }
+    expect(attempts).toBe(1)
+  })
+
   it('shows the newest terms when the pro changes them again before the customer agrees', async () => {
     customer()
     stubPro()
@@ -569,7 +602,9 @@ describe('booking a pro', () => {
     expect(await screen.findByText(/Your saved address is in Bengaluru/)).toBeInTheDocument()
     expect(screen.getByLabelText('House or flat, and street')).toHaveValue('')
     expect(screen.getByLabelText('PIN code')).toHaveValue('')
-    expect(screen.getByRole('checkbox', { name: /saved address/ })).not.toBeChecked()
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: /saved address/ })).not.toBeChecked()
+    )
   })
 
   it('keeps what was typed while the saved address was still loading', async () => {
@@ -729,7 +764,8 @@ describe('booking a pro', () => {
     const line1 = await screen.findByLabelText('House or flat, and street')
     await waitFor(() => expect(line1).toHaveValue('12 Marine Drive'))
     const save = screen.getByRole('checkbox', { name: /saved address/ })
-    expect(save).toBeChecked()
+    // The tick follows the prefill by an effect, so a slow machine can see it a moment late.
+    await waitFor(() => expect(save).toBeChecked())
     await user.clear(line1)
     await user.type(line1, '4 Beach Road')
     expect(save).not.toBeChecked()
@@ -871,7 +907,12 @@ describe('my bookings', () => {
       },
       expectedPrice: 499,
     })
-    server.use(http.get('*/api/v1/bookings', () => HttpResponse.json(page([request]))))
+    server.use(
+      http.get('*/api/v1/bookings', ({ request: sent }) => {
+        const group = new URL(sent.url).searchParams.get('group')
+        return HttpResponse.json(page(group === 'REQUESTED' ? [request] : []))
+      })
+    )
     renderApp('/bookings')
 
     const row = await screen.findByRole('link', { name: /Fix a leaking tap/ })

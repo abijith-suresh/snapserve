@@ -142,9 +142,10 @@ public final class TestMarketplace {
         INSERT INTO bookings (id, customer_id, provider_id, offering_id, status, scheduled_start,
             scheduled_end, offering_title, category_slug, category_name, pricing_type, unit_price,
             duration_minutes, agreed_price, currency, service_address_line1, service_city,
-            service_postal_code, confirmed_at, completed_at, cancelled_at, cancelled_by)
+            service_postal_code, confirmed_at, completed_at, cancelled_at, cancelled_by, declined_at,
+            expired_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, 'Job', 'plumbing', 'Plumbing', 'FIXED', 500, ?, 500, 'INR',
-            '1 MG Road', 'Kochi', '682001', ?, ?, ?, ?)
+            '1 MG Road', 'Kochi', '682001', ?, ?, ?, ?, ?, ?)
         """,
         id,
         customerId,
@@ -157,7 +158,9 @@ public final class TestMarketplace {
         done ? java.sql.Timestamp.from(start) : null,
         status.equals("COMPLETED") ? java.sql.Timestamp.from(end) : null,
         status.equals("CANCELLED") ? java.sql.Timestamp.from(start) : null,
-        status.equals("CANCELLED") ? "CUSTOMER" : null);
+        status.equals("CANCELLED") ? "CUSTOMER" : null,
+        status.equals("DECLINED") ? java.sql.Timestamp.from(start) : null,
+        status.equals("EXPIRED") ? java.sql.Timestamp.from(start) : null);
     return id;
   }
 

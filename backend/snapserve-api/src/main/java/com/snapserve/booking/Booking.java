@@ -8,7 +8,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
@@ -22,8 +21,9 @@ import org.hibernate.type.SqlTypes;
  * taken when the booking is made, so later edits to the pro's service or the customer's profile
  * never change it; {@code offeringId} is kept only to link back.
  *
- * <p>Decline, cancellation and the other transitions' columns are mapped with booking management
- * (#38); until then they keep their database defaults.
+ * <p>Its status only moves through the transition methods here, each of which {@link
+ * BookingService} calls after {@link BookingLifecycle} has allowed it, while holding the booking's
+ * row lock.
  */
 @Entity
 @Table(name = "bookings")
@@ -94,6 +94,31 @@ class Booking {
   @Column(name = "customer_note", columnDefinition = "text", updatable = false)
   private String customerNote;
 
+  @Column(name = "decline_note", columnDefinition = "text")
+  private String declineNote;
+
+  @Column(name = "cancellation_reason", columnDefinition = "text")
+  private String cancellationReason;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "cancelled_by", length = 16)
+  private BookingParty cancelledBy;
+
+  @Column(name = "confirmed_at")
+  private Instant confirmedAt;
+
+  @Column(name = "declined_at")
+  private Instant declinedAt;
+
+  @Column(name = "cancelled_at")
+  private Instant cancelledAt;
+
+  @Column(name = "expired_at")
+  private Instant expiredAt;
+
+  @Column(name = "completed_at")
+  private Instant completedAt;
+
   @Version
   @Column(nullable = false)
   private long version;
@@ -146,6 +171,59 @@ class Booking {
     return booking;
   }
 
+  void confirm(Instant now) {
+    status = BookingStatus.CONFIRMED;
+    confirmedAt = now;
+    updatedAt = now;
+  }
+
+  void decline(Instant now, String note) {
+    status = BookingStatus.DECLINED;
+    declinedAt = now;
+    declineNote = note;
+    updatedAt = now;
+  }
+
+  void cancel(Instant now, BookingParty by, String reason) {
+    status = BookingStatus.CANCELLED;
+    cancelledAt = now;
+    cancelledBy = by;
+    cancellationReason = reason;
+    updatedAt = now;
+  }
+
+  void expire(Instant now) {
+    status = BookingStatus.EXPIRED;
+    expiredAt = now;
+    updatedAt = now;
+  }
+
+  void complete(Instant now) {
+    status = BookingStatus.COMPLETED;
+    completedAt = now;
+    updatedAt = now;
+  }
+
+  BookingStatus status() {
+    return status;
+  }
+
+  Instant scheduledStart() {
+    return scheduledStart;
+  }
+
+  Instant scheduledEnd() {
+    return scheduledEnd;
+  }
+
+  /** The party the account is on this booking, or null when it's neither. */
+  BookingParty partyOf(UUID accountId) {
+    if (customerId.equals(accountId)) {
+      return BookingParty.CUSTOMER;
+    }
+    return providerId.equals(accountId) ? BookingParty.PROVIDER : null;
+  }
+
   /** The booking as plain values, for views and events. */
   Snapshot snapshot() {
     return new Snapshot(
@@ -167,11 +245,15 @@ class Booking {
         agreedPrice,
         new Snapshot.Address(addressLine1, addressLine2, city, postalCode),
         customerNote,
-        createdAt);
-  }
-
-  @PreUpdate
-  void onUpdate() {
-    updatedAt = Instant.now();
+        createdAt,
+        new Snapshot.Outcome(
+            confirmedAt,
+            declinedAt,
+            declineNote,
+            cancelledAt,
+            cancelledBy,
+            cancellationReason,
+            expiredAt,
+            completedAt));
   }
 }

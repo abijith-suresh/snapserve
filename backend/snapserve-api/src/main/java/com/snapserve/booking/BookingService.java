@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The booking module's entry point: every booking is created, and later moved through its states,
- * here and nowhere else.
+ * here and nowhere else. Each change publishes exactly one {@link BookingEvent}.
  *
  * <p>Creating a booking locks the customer's row, then the pro's (see {@link
  * BookingTermsService#lockForBooking}), and only then checks the chosen start against the pro's
@@ -37,6 +37,13 @@ import org.springframework.transaction.annotation.Transactional;
  * sees the first booking and is refused, so a pro is never booked twice. A partial unique index on
  * the start time backs this up in the database. Every request takes the locks in the same order, so
  * two requests never wait for each other in a circle.
+ *
+ * <p>A transition (accept, decline, cancel, complete, expire) locks only the booking's row, then
+ * checks {@link BookingLifecycle} against the status it reads under that lock. Two people acting on
+ * one booking at once therefore run one after the other, and the second is judged by what the first
+ * left behind. Where that rules it out (accepting what was just cancelled) it gets a 409 naming the
+ * status. Where it doesn't, both succeed: a customer may still cancel a booking the pro has just
+ * accepted, unless the cancel names the status it was decided on (see {@link #cancel}).
  */
 @Service
 public class BookingService {
@@ -54,6 +61,8 @@ public class BookingService {
       "The pro changed this service since you opened the page. Check the new terms and send again.";
   static final String BUSY =
       "Lots of people are booking this pro right now. Try again in a moment.";
+  static final String BUSY_BOOKING =
+      "Someone else is changing this booking right now. Try again in a moment.";
 
   /** Open requests one customer may have waiting with one pro. */
   static final int MAX_OPEN_PER_PRO = 2;
@@ -77,6 +86,11 @@ public class BookingService {
   static final String LOCK_TIMEOUT = "5s";
 
   static final String ONE_ACTIVE_PER_START = "bookings_provider_active_start_key";
+
+  static final String REASON_REQUIRED = "Tell the customer why you’re cancelling";
+  static final String MOVED_ON =
+      "The pro confirmed this booking while you were looking at it, so nothing was cancelled. Check"
+          + " it and cancel again if you still want to.";
 
   private final BookingRepository bookings;
   private final BookingTermsService terms;
@@ -227,7 +241,188 @@ public class BookingService {
     events.publishEvent(
         new BookingRequested(
             snapshot.id(), customerId, snapshot.providerId(), snapshot.scheduledStart()));
-    return view(List.of(snapshot)).getFirst();
+    return view(customerId, List.of(snapshot)).getFirst();
+  }
+
+  /**
+   * The booked pro takes a request. Publishes {@link BookingConfirmed}.
+   *
+   * @throws ApiException 404 when there is no such booking or the account isn't its pro; 409 when
+   *     it isn't a request any more or its start has passed; 503 when another change holds the
+   *     booking for longer than {@link #LOCK_TIMEOUT}
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public BookingView accept(UUID accountId, UUID bookingId) {
+    return transition(
+        accountId,
+        bookingId,
+        BookingAction.ACCEPT,
+        (booking, by, now) -> {
+          booking.confirm(now);
+          var b = booking.snapshot();
+          return new BookingConfirmed(b.id(), b.customerId(), b.providerId(), b.scheduledStart());
+        });
+  }
+
+  /**
+   * The booked pro turns a request down, optionally saying why. The time is free again at once.
+   * Publishes {@link BookingDeclined}.
+   *
+   * @throws ApiException as {@link #accept}
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public BookingView decline(UUID accountId, UUID bookingId, String note) {
+    var text = blankToNull(note);
+    return transition(
+        accountId,
+        bookingId,
+        BookingAction.DECLINE,
+        (booking, by, now) -> {
+          booking.decline(now, text);
+          var b = booking.snapshot();
+          return new BookingDeclined(
+              b.id(), b.customerId(), b.providerId(), b.scheduledStart(), text);
+        });
+  }
+
+  /**
+   * The customer withdraws a request or a confirmed booking before it starts, with an optional
+   * reason; or the pro calls off a confirmed booking, with a required one. The time is free again
+   * at once. Publishes {@link BookingCancelled}.
+   *
+   * @param expected the status the caller saw when deciding to cancel, or null not to check; a
+   *     request the pro has meanwhile confirmed is then left alone
+   * @throws ApiException 404 when there is no such booking or the account isn't on it; 400 with a
+   *     field error on {@code reason} when the pro gives none; 409 when the booking is closed,
+   *     already started (for the customer), or still a request (for the pro, who declines those);
+   *     503 as {@link #accept}
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public BookingView cancel(UUID accountId, UUID bookingId, String reason, BookingStatus expected) {
+    var text = blankToNull(reason);
+    return transition(
+        accountId,
+        bookingId,
+        BookingAction.CANCEL,
+        (booking, by, now) -> {
+          if (expected != null && booking.status() != expected) {
+            throw refused(
+                HttpStatus.CONFLICT,
+                expected == BookingStatus.REQUESTED
+                    ? MOVED_ON
+                    : BookingLifecycle.wrongStatusMessage(booking.status(), BookingAction.CANCEL),
+                booking);
+          }
+          if (by == BookingParty.PROVIDER && text == null) {
+            throw new ApiException(
+                HttpStatus.BAD_REQUEST,
+                "Request validation failed",
+                Map.of("reason", REASON_REQUIRED));
+          }
+          booking.cancel(now, by, text);
+          var b = booking.snapshot();
+          return new BookingCancelled(
+              b.id(), b.customerId(), b.providerId(), b.scheduledStart(), by, text);
+        });
+  }
+
+  /**
+   * The booked pro marks a confirmed job done, once its scheduled end has passed. Publishes {@link
+   * BookingCompleted}.
+   *
+   * @throws ApiException 404 as {@link #accept}; 409 when it isn't confirmed or hasn't ended yet;
+   *     503 as {@link #accept}
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public BookingView complete(UUID accountId, UUID bookingId) {
+    return transition(
+        accountId,
+        bookingId,
+        BookingAction.COMPLETE,
+        (booking, by, now) -> {
+          booking.complete(now);
+          var b = booking.snapshot();
+          return new BookingCompleted(b.id(), b.customerId(), b.providerId(), b.scheduledStart());
+        });
+  }
+
+  /** Requests whose start time has passed without an answer, earliest first. */
+  @Transactional(readOnly = true)
+  public List<UUID> dueToExpire() {
+    return bookings.findDueToExpire(clock.instant());
+  }
+
+  /**
+   * Closes one request still unanswered at its start time and publishes {@link BookingExpired}, in
+   * its own transaction. A request a pro is answering at this moment is skipped: their answer
+   * either lands first or is refused for being late, and the next run expires it.
+   *
+   * @return whether it expired
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public boolean expire(UUID bookingId) {
+    var now = clock.instant();
+    var due =
+        bookings
+            .lockRequestIfFree(bookingId)
+            .filter(b -> BookingLifecycle.expires(b.status(), b.scheduledStart(), now));
+    due.ifPresent(booking -> {
+      booking.expire(now);
+      bookings.flush();
+      var b = booking.snapshot();
+      events.publishEvent(
+          new BookingExpired(b.id(), b.customerId(), b.providerId(), b.scheduledStart()));
+    });
+    return due.isPresent();
+  }
+
+  /**
+   * Locks the booking, checks the account may take the action now, applies it and publishes its
+   * event.
+   */
+  private BookingView transition(
+      UUID accountId, UUID bookingId, BookingAction action, Change change) {
+    limitLockWait();
+    Booking booking;
+    try {
+      booking =
+          bookings
+              .findLockedById(bookingId)
+              .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, NOT_FOUND));
+    } catch (PessimisticLockingFailureException e) {
+      throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, BUSY_BOOKING);
+    }
+    var by = booking.partyOf(accountId);
+    if (by == null) {
+      throw new ApiException(HttpStatus.NOT_FOUND, NOT_FOUND);
+    }
+    var now = clock.instant();
+    var refusal =
+        BookingLifecycle.refusal(
+            booking.status(), booking.scheduledStart(), booking.scheduledEnd(), by, action, now);
+    if (refusal.isPresent()) {
+      var r = refusal.get();
+      if (r.status() == HttpStatus.NOT_FOUND) {
+        throw new ApiException(r.status(), r.message());
+      }
+      throw refused(r.status(), r.message(), booking);
+    }
+    var event = change.apply(booking, by, now);
+    bookings.flush();
+    events.publishEvent(event);
+    return view(accountId, List.of(booking.snapshot())).getFirst();
+  }
+
+  /** A refusal that also says where the booking stands now, for a caller holding a stale copy. */
+  private static ApiException refused(HttpStatus status, String message, Booking booking) {
+    return new ApiException(
+        status, message, Map.of(), Map.of("bookingStatus", booking.status().name()));
+  }
+
+  /** One transition's effect on a locked booking that the lifecycle has allowed. */
+  @FunctionalInterface
+  private interface Change {
+    BookingEvent apply(Booking booking, BookingParty by, Instant now);
   }
 
   /**
@@ -244,24 +439,48 @@ public class BookingService {
             .map(Booking::snapshot)
             .filter(b -> b.customerId().equals(accountId) || b.providerId().equals(accountId))
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, NOT_FOUND));
-    return view(List.of(booking)).getFirst();
+    return view(accountId, List.of(booking)).getFirst();
   }
 
-  /** The account's bookings, as customer or pro, latest start first. */
+  /**
+   * The account's bookings, as customer or pro. Without a group: all of them, latest start first.
+   * PAST comes latest first, the others soonest first; see {@link BookingGroup}.
+   */
   @Transactional(readOnly = true)
-  public Paging.Page<BookingView> list(UUID accountId, Paging paging) {
+  public Paging.Page<BookingView> list(UUID accountId, BookingGroup group, Paging paging) {
+    var now = clock.instant();
+    var soonest = Sort.by(Sort.Order.asc("scheduledStart"), Sort.Order.asc("id"));
+    var latest = Sort.by(Sort.Order.desc("scheduledStart"), Sort.Order.desc("id"));
     var page =
-        bookings.findForParty(
-            accountId,
-            PageRequest.of(
-                paging.page(),
-                paging.size(),
-                Sort.by(Sort.Order.desc("scheduledStart"), Sort.Order.desc("id"))));
+        group == null
+            ? bookings.findForParty(accountId, pageOf(paging, latest))
+            : switch (group) {
+              case REQUESTED ->
+                  bookings.findForPartyInStatus(
+                      accountId, BookingStatus.REQUESTED, pageOf(paging, soonest));
+              case UPCOMING ->
+                  bookings.findUpcomingForParty(accountId, now, pageOf(paging, soonest));
+              case TO_COMPLETE ->
+                  bookings.findToCompleteForParty(accountId, now, pageOf(paging, soonest));
+              case PAST -> bookings.findPastForParty(accountId, now, pageOf(paging, latest));
+            };
     return paging.page(
-        view(page.getContent().stream().map(Booking::snapshot).toList()), page.getTotalElements());
+        view(accountId, page.getContent().stream().map(Booking::snapshot).toList()),
+        page.getTotalElements());
   }
 
-  private List<BookingView> view(List<Snapshot> snapshots) {
+  /** How many of the account's bookings sit in each open group, for tabs and the dashboard. */
+  @Transactional(readOnly = true)
+  public Counts counts(UUID accountId) {
+    return bookings.countOpenForParty(accountId, clock.instant());
+  }
+
+  private static PageRequest pageOf(Paging paging, Sort sort) {
+    return PageRequest.of(paging.page(), paging.size(), sort);
+  }
+
+  private List<BookingView> view(UUID viewerId, List<Snapshot> snapshots) {
+    var now = clock.instant();
     var ids = new ArrayList<UUID>();
     snapshots.forEach(b -> {
       ids.add(b.customerId());
@@ -271,8 +490,24 @@ public class BookingService {
     return snapshots.stream()
         .map(b ->
             new BookingView(
-                b, contacts.get(b.providerId()), contacts.get(b.customerId()).displayName()))
+                b,
+                contacts.get(b.providerId()),
+                contacts.get(b.customerId()).displayName(),
+                BookingLifecycle.allowed(
+                    b.status(),
+                    b.scheduledStart(),
+                    b.scheduledEnd(),
+                    b.customerId().equals(viewerId) ? BookingParty.CUSTOMER : BookingParty.PROVIDER,
+                    now)))
         .toList();
+  }
+
+  /** Caps how long this transaction waits for any row lock; the setting ends with it. */
+  private void limitLockWait() {
+    jdbc.sql("SELECT set_config('lock_timeout', :timeout, true)")
+        .param("timeout", LOCK_TIMEOUT)
+        .query(String.class)
+        .single();
   }
 
   /**
@@ -281,11 +516,7 @@ public class BookingService {
    * @return the pro's terms, read under the lock
    */
   private BookingTermsService.ProviderTerms lock(UUID customerId, UUID providerId) {
-    // Local to this transaction: the setting ends with it.
-    jdbc.sql("SELECT set_config('lock_timeout', :timeout, true)")
-        .param("timeout", LOCK_TIMEOUT)
-        .query(String.class)
-        .single();
+    limitLockWait();
     try {
       if (!accounts.lockCustomerForBooking(customerId)) {
         throw new ApiException(HttpStatus.FORBIDDEN, CUSTOMERS_ONLY);
@@ -344,6 +575,20 @@ public class BookingService {
     public record Place(String line1, String line2, String citySlug, String postalCode) {}
   }
 
-  /** A booking with the names of the people on it, as they are now. */
-  public record BookingView(Snapshot booking, Contact provider, String customerName) {}
+  /**
+   * A booking with the names of the people on it, as they are now.
+   *
+   * @param actions what the account that asked may do to it right now
+   */
+  public record BookingView(
+      Snapshot booking, Contact provider, String customerName, List<BookingAction> actions) {}
+
+  /**
+   * How many of an account's bookings are open.
+   *
+   * @param requested waiting for the pro's answer
+   * @param upcoming confirmed and not yet ended
+   * @param awaitingCompletion confirmed and ended, for the pro to mark completed
+   */
+  public record Counts(long requested, long upcoming, long awaitingCompletion) {}
 }

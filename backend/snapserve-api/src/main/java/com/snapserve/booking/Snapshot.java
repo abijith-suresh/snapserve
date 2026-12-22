@@ -11,6 +11,7 @@ import java.util.UUID;
  * @param service the service as it was when the booking was made
  * @param agreedPrice the fixed price, or the hourly rate times the hours booked (an estimate)
  * @param address the service address as it was when the booking was made
+ * @param outcome when the booking moved on from REQUESTED, and why
  */
 public record Snapshot(
     UUID id,
@@ -24,7 +25,8 @@ public record Snapshot(
     BigDecimal agreedPrice,
     Address address,
     String customerNote,
-    Instant createdAt) {
+    Instant createdAt,
+    Outcome outcome) {
 
   /**
    * The booked service, copied at booking time.
@@ -43,4 +45,20 @@ public record Snapshot(
 
   /** Where the job is, copied at booking time. */
   public record Address(String line1, String line2, String city, String postalCode) {}
+
+  /**
+   * What happened after the request: each transition's time, unset until it happens.
+   *
+   * @param declineNote the pro's optional note when declining
+   * @param cancellationReason required when the pro cancels, optional for the customer
+   */
+  public record Outcome(
+      Instant confirmedAt,
+      Instant declinedAt,
+      String declineNote,
+      Instant cancelledAt,
+      BookingParty cancelledBy,
+      String cancellationReason,
+      Instant expiredAt,
+      Instant completedAt) {}
 }

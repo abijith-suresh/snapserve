@@ -29,11 +29,11 @@ boundaries inside that application:
 | `media` | Stored images (profile photos): content-type sniffing, the 5 MB limit, and the file-system storage behind a `MediaStorage` interface |
 | `catalog` | Service categories and cities (reference data) |
 | `provider` | Professional profile, onboarding, offerings, availability |
-| `booking` | Free slots (the slot finder) so far; request, accept, decline, cancel, and complete flows are planned |
+| `booking` | Free slots (the slot finder), booking requests, accept, decline, cancel and complete, and expiry of unanswered requests |
 | `review` | Reviews attached to completed bookings: reading and rating summaries so far |
 
 `shared`, `account`, `media`, `catalog` and `provider` (profile, onboarding, offerings, working
-hours and pro search) exist, with the read side of `review` and the slot finder in `booking`; the
+hours and pro search) exist, with `booking` and the read side of `review`; the
 rest is planned under `backend/snapserve-api/src/main/java/com/snapserve`. Modules expose use cases
 to each other through application services rather than reaching into another module's repositories
 or persistence models.
@@ -74,8 +74,8 @@ target for the next slices; rows marked built exist.
 | Professionals | `GET /providers` (search: `category`, `city`, `q`, `sort`, `page`, `size`), `GET /providers/{id}` | Public (built) |
 | Free slots | `GET /providers/{id}/slots?durationMinutes=` | Public (built) |
 | Availability | `GET/PUT /providers/me/availability` | Provider |
-| Bookings | `POST /bookings` (customers), `GET /bookings`, `GET /bookings/{id}` (the booking's customer or pro), `GET /me/address` (customers) | Authenticated (built) |
-| Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | Role-dependent |
+| Bookings | `POST /bookings` (customers), `GET /bookings` (by `group`), `GET /bookings/counts`, `GET /bookings/{id}` (the booking's customer or pro), `GET /me/address` (customers) | Authenticated (built) |
+| Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | The booking's customer or pro (built) |
 | Reviews | `POST /bookings/{id}/review`, `GET /providers/{id}/reviews` (built) | Role-dependent/public |
 
 A pro's onboarding is complete once the profile (name, headline, bio, phone, at least one city)

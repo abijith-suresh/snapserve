@@ -1,7 +1,10 @@
 package com.snapserve.booking.web;
 
+import com.snapserve.booking.BookingAction;
+import com.snapserve.booking.BookingParty;
 import com.snapserve.booking.BookingService.BookingView;
 import com.snapserve.booking.BookingStatus;
+import com.snapserve.booking.Snapshot;
 import com.snapserve.media.MediaService;
 import com.snapserve.provider.PricingType;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -9,6 +12,9 @@ import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 
 @Schema(
@@ -33,7 +39,22 @@ public record BookingResponse(
     @Schema(description = "The customer's note to the pro") String note,
     @Schema(requiredMode = RequiredMode.REQUIRED) BookingPro pro,
     @Schema(requiredMode = RequiredMode.REQUIRED) BookingCustomer customer,
-    @Schema(requiredMode = RequiredMode.REQUIRED) Instant createdAt) {
+    @Schema(requiredMode = RequiredMode.REQUIRED) Instant createdAt,
+    @Schema(
+            requiredMode = RequiredMode.REQUIRED,
+            description =
+                "Every status the booking has had and when it got there, oldest first. The"
+                    + " customer and the pro see the same timeline.")
+        List<TimelineEntry> timeline,
+    @Schema(description = "The pro's note when declining, if they left one") String declineNote,
+    @Schema(description = "Who cancelled and why; set only for a CANCELLED booking")
+        Cancellation cancellation,
+    @Schema(
+            requiredMode = RequiredMode.REQUIRED,
+            description =
+                "What the signed-in account may do to this booking right now. The server checks"
+                    + " again when the action is sent.")
+        List<BookingAction> actions) {
 
   static BookingResponse from(BookingView view, ZoneId zone) {
     var b = view.booking();
@@ -62,8 +83,43 @@ public record BookingResponse(
             view.provider().displayName(),
             MediaService.urlFor(view.provider().photoMediaId())),
         new BookingCustomer(b.customerId(), view.customerName()),
-        b.createdAt());
+        b.createdAt(),
+        timeline(b),
+        b.outcome().declineNote(),
+        b.status() == BookingStatus.CANCELLED
+            ? new Cancellation(b.outcome().cancelledBy(), b.outcome().cancellationReason())
+            : null,
+        view.actions());
   }
+
+  private static List<TimelineEntry> timeline(Snapshot b) {
+    var outcome = b.outcome();
+    var entries = new ArrayList<TimelineEntry>();
+    entries.add(new TimelineEntry(BookingStatus.REQUESTED, b.createdAt()));
+    add(entries, BookingStatus.CONFIRMED, outcome.confirmedAt());
+    add(entries, BookingStatus.DECLINED, outcome.declinedAt());
+    add(entries, BookingStatus.EXPIRED, outcome.expiredAt());
+    add(entries, BookingStatus.CANCELLED, outcome.cancelledAt());
+    add(entries, BookingStatus.COMPLETED, outcome.completedAt());
+    entries.sort(Comparator.comparing(TimelineEntry::at));
+    return List.copyOf(entries);
+  }
+
+  private static void add(List<TimelineEntry> entries, BookingStatus status, Instant at) {
+    if (at != null) {
+      entries.add(new TimelineEntry(status, at));
+    }
+  }
+
+  @Schema(name = "BookingTimelineEntry", description = "The booking reached a status")
+  public record TimelineEntry(
+      @Schema(requiredMode = RequiredMode.REQUIRED) BookingStatus status,
+      @Schema(requiredMode = RequiredMode.REQUIRED) Instant at) {}
+
+  @Schema(name = "BookingCancellation")
+  public record Cancellation(
+      @Schema(requiredMode = RequiredMode.REQUIRED) BookingParty by,
+      @Schema(description = "Always set when the pro cancelled") String reason) {}
 
   @Schema(name = "BookedService", description = "The service as it was when booked")
   public record BookedService(
