@@ -38,8 +38,22 @@ public class ProviderProfileService {
   }
 
   /**
+   * {@link #isPubliclyVisible(UUID)} as a SQL condition, for queries that list many pros at once
+   * and must filter and page in the database. {@code p} is the {@code provider_profiles} row and
+   * {@code a} the pro's {@code accounts} row. Keep the two in step: ProviderSearchIntegrationTest
+   * checks that search returns exactly the pros this service calls visible.
+   */
+  static final String VISIBLE_SQL =
+      """
+      p.onboarding_completed_at IS NOT NULL
+      AND a.suspended_at IS NULL
+      AND EXISTS (SELECT 1 FROM service_offerings live
+                  WHERE live.provider_id = p.account_id AND live.active)\
+      """;
+
+  /**
    * Whether customers may see the pro: onboarding is finished, at least one offering is active, and
-   * the account isn't suspended. Search (#24) filters on the same rule.
+   * the account isn't suspended. Search filters on the same rule, as {@link #VISIBLE_SQL}.
    */
   @Transactional(readOnly = true)
   public boolean isPubliclyVisible(UUID providerId) {

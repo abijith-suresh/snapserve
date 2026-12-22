@@ -1,6 +1,7 @@
 import { CalendarClock, Check, Droplets, MapPin } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
+import { Perforation } from '@/components/ui/perforation'
 import { cn } from '@/lib/utils'
 
 type Stage = 'requested' | 'confirmed'
@@ -70,11 +71,7 @@ export function RequestTicket({ className }: { className?: string }) {
           </dl>
         </div>
 
-        {/* Perforation: a dashed rule with a notch cut from each side. */}
-        <div aria-hidden="true" className="relative h-0 border-t-2 border-dashed">
-          <span className="absolute -top-3 -left-3 size-6 rounded-full border-r bg-background" />
-          <span className="absolute -top-3 -right-3 size-6 rounded-full border-l bg-background" />
-        </div>
+        <Perforation />
 
         <ol className="grid gap-3.5 p-6 text-sm sm:p-7">
           <Step done label="You pick a time and send the request" />

@@ -14,6 +14,12 @@ interface ServiceOfferingRepository extends JpaRepository<ServiceOffering, UUID>
           + " order by o.active desc, o.createdAt asc, o.id asc")
   List<ServiceOffering> findForProvider(@Param("providerId") UUID providerId);
 
+  /** What customers see: active offerings only, in the order the pro built them. */
+  @Query(
+      "select o from ServiceOffering o where o.providerId = :providerId and o.active = true"
+          + " order by o.createdAt asc, o.id asc")
+  List<ServiceOffering> findActiveForProvider(@Param("providerId") UUID providerId);
+
   boolean existsByProviderIdAndActiveTrue(UUID providerId);
 
   /** Matches the {@code (provider_id, lower(title))} unique index. */

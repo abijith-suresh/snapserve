@@ -27,7 +27,7 @@ export class ApiError extends Error {
   }
 }
 
-async function unwrap<T>(
+export async function unwrap<T>(
   call: Promise<{ data?: T; error?: unknown; response: Response }>
 ): Promise<T> {
   const { data, error, response } = await call

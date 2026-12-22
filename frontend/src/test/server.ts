@@ -10,6 +10,9 @@ type City = components['schemas']['City']
 type ProviderProfile = components['schemas']['ProviderProfile']
 type Offering = components['schemas']['Offering']
 type WorkingHours = components['schemas']['WorkingHours']
+type ProviderCard = components['schemas']['ProviderCard']
+type PublicProvider = components['schemas']['PublicProvider']
+type Page<T> = { items: T[]; page: number; size: number; totalItems: number; totalPages: number }
 
 export const CATEGORIES: Category[] = [
   {
@@ -115,6 +118,84 @@ export function offering(overrides: Partial<Offering> = {}): Offering {
     active: true,
     createdAt: '2026-12-01T10:00:00Z',
     updatedAt: '2026-12-01T10:00:00Z',
+    ...overrides,
+  }
+}
+
+/** A listed pro as a search result. */
+export function proCard(overrides: Partial<ProviderCard> = {}): ProviderCard {
+  return {
+    id: '7f1c0c3e-2f5e-4a8c-9a59-2a8a6f1d0002',
+    displayName: 'Ravi Kumar',
+    headline: 'Licensed plumber for leaks and fittings',
+    yearsExperience: 10,
+    verified: true,
+    cities: [CITIES[2] as City],
+    categories: [CATEGORIES[0] as Category],
+    startingPrice: { amount: 499, currency: 'INR', pricingType: 'FIXED', durationMinutes: 60 },
+    rating: { average: 4.75, count: 12 },
+    bookable: true,
+    ...overrides,
+  }
+}
+
+/** One page of results in the API's envelope. */
+export function page<T>(items: T[], overrides: Partial<Page<T>> = {}): Page<T> {
+  return {
+    items,
+    page: 0,
+    size: 12,
+    totalItems: items.length,
+    totalPages: items.length === 0 ? 0 : 1,
+    ...overrides,
+  }
+}
+
+/** A listed pro's public page. */
+export function publicProvider(overrides: Partial<PublicProvider> = {}): PublicProvider {
+  return {
+    id: '7f1c0c3e-2f5e-4a8c-9a59-2a8a6f1d0002',
+    displayName: 'Ravi Kumar',
+    headline: 'Licensed plumber for leaks and fittings',
+    bio: 'Ten years of fixing leaks.',
+    yearsExperience: 10,
+    verified: true,
+    memberSince: '2026-03-01T10:00:00Z',
+    cities: [CITIES[2] as City],
+    offerings: [
+      {
+        id: '30000000-0000-4000-8000-000000000001',
+        category: CATEGORIES[0] as Category,
+        title: 'Fix a leaking tap',
+        description: 'Parts extra.',
+        pricingType: 'FIXED',
+        price: 499,
+        currency: 'INR',
+        durationMinutes: 60,
+      },
+      {
+        id: '30000000-0000-4000-8000-000000000002',
+        category: CATEGORIES[2] as Category,
+        title: 'Deep clean a kitchen',
+        pricingType: 'HOURLY',
+        price: 350,
+        currency: 'INR',
+        minimumDurationMinutes: 120,
+      },
+    ],
+    rating: {
+      average: 4.5,
+      count: 2,
+      distribution: [
+        { stars: 5, count: 1 },
+        { stars: 4, count: 1 },
+        { stars: 3, count: 0 },
+        { stars: 2, count: 0 },
+        { stars: 1, count: 0 },
+      ],
+    },
+    bookable: true,
+    timeZone: 'Asia/Kolkata',
     ...overrides,
   }
 }

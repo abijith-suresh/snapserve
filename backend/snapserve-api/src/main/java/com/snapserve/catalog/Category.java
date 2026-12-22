@@ -34,6 +34,14 @@ class Category {
     return active;
   }
 
+  int sortOrder() {
+    return sortOrder;
+  }
+
+  String name() {
+    return name;
+  }
+
   CategorySummary toSummary() {
     return new CategorySummary(id, slug, name, description, active);
   }

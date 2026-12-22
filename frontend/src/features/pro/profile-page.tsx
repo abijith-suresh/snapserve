@@ -1,8 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
+import { ArrowUpRight, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -79,6 +80,15 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
       <p className="mt-3 text-lead text-muted-foreground">
         What customers read about you, and where you work.
       </p>
+      {profile.publiclyVisible ? (
+        <Link
+          to={`/pros/${profile.id}`}
+          className="mt-4 inline-flex items-center gap-1.5 rounded-sm font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          See your public page
+          <ArrowUpRight aria-hidden="true" className="size-4" />
+        </Link>
+      ) : null}
 
       <div className="mt-8 grid gap-5">
         <PhotoCard account={account} bare />
