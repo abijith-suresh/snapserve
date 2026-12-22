@@ -5,6 +5,7 @@ import { renderApp } from '@/test/render'
 import {
   authResponse,
   CATEGORIES,
+  CITIES,
   HttpResponse,
   http,
   newProProfile,
@@ -156,6 +157,31 @@ describe('offering form', () => {
     expect(sent).not.toHaveProperty('durationMinutes')
   })
 
+  it('fetches the categories again when the one chosen turns out to be retired', async () => {
+    let listed = CATEGORIES
+    server.use(
+      http.get('*/api/v1/categories', () => HttpResponse.json(listed)),
+      http.post('*/api/v1/providers/me/offerings', () => {
+        listed = CATEGORIES.slice(0, 1)
+        return problem(400, 'Request validation failed', {
+          categoryId: 'Choose one of the listed categories',
+        })
+      })
+    )
+    signedInPro()
+    const { user } = renderApp('/pro/services/new')
+
+    await user.click(await screen.findByRole('radio', { name: 'Electrical' }))
+    await user.type(screen.getByLabelText('Service title'), 'Install a ceiling fan')
+    await user.type(screen.getByLabelText('Price'), '799')
+    await user.click(screen.getByRole('button', { name: 'Add service' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('radio', { name: 'Electrical' })).not.toBeInTheDocument()
+    )
+    expect(screen.getByText('Choose one of the listed categories')).toBeInTheDocument()
+  })
+
   it('keeps showing a retired category the service is in', async () => {
     const retired = { id: '10000000-0000-4000-8000-000000000099', slug: 'masonry', name: 'Masonry' }
     server.use(
@@ -214,6 +240,32 @@ describe('services page', () => {
 })
 
 describe('profile page', () => {
+  it('lets go of a newly chosen city that was retired before saving', async () => {
+    let listed = CITIES
+    let sent: { cityIds: string[] } | undefined
+    server.use(
+      http.get('*/api/v1/cities', () => HttpResponse.json(listed)),
+      http.put('*/api/v1/providers/me/profile', async ({ request }) => {
+        sent = (await request.json()) as { cityIds: string[] }
+        listed = CITIES.filter((city) => city.name !== 'Chennai')
+        return problem(400, 'Request validation failed', {
+          cityIds: 'Choose from the listed cities',
+        })
+      })
+    )
+    signedInPro()
+    const { user } = renderApp('/pro/profile')
+
+    await user.click(await screen.findByRole('checkbox', { name: /Chennai/ }))
+    await user.click(screen.getByRole('button', { name: 'Save profile' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: /Chennai/ })).not.toBeInTheDocument()
+    )
+    // It was the only change, so dropping it leaves nothing to save.
+    expect(sent?.cityIds).toHaveLength(2)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save profile' })).toBeDisabled())
+  })
+
   it('saves the profile and cities', async () => {
     let sent: { cityIds?: string[]; headline?: string } | undefined
     server.use(

@@ -6,9 +6,11 @@ import {
   ReceiptIndianRupee,
   Search,
   Timer,
+  Wrench,
 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { EmptyState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import {
@@ -113,7 +115,14 @@ function Categories() {
             See every pro
           </Link>
         </div>
-        {categories.isError ? (
+        {categories.data?.length === 0 ? (
+          <EmptyState
+            className="mt-10"
+            icon={Wrench}
+            title="No services are listed yet"
+            description={<p>Check back soon.</p>}
+          />
+        ) : categories.isError && !categories.data ? (
           <p role="alert" className="mt-10 text-muted-foreground">
             The list of services couldn’t be loaded. Reload the page, or see every pro.
           </p>

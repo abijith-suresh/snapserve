@@ -12,7 +12,14 @@ import { FormAlert } from '@/features/auth/form-fields'
 import { applyProblem, NETWORK_ERROR } from '@/features/auth/server-errors'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { updateSessionAccount } from '@/shared/api/session'
-import { type ProviderProfile, proKeys, saveProfile, useCities, useMyProfile } from './api'
+import {
+  type ProviderProfile,
+  proKeys,
+  saveProfile,
+  useCities,
+  useMyProfile,
+  useRefreshCatalogOnRejection,
+} from './api'
 import { BasicsFields, CityPicker } from './profile-fields'
 import { QueryState } from './query-state'
 import {
@@ -37,6 +44,7 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
   const account = useSignedInAccount()
   const queryClient = useQueryClient()
   const cities = useCities()
+  const refreshCatalog = useRefreshCatalogOnRejection()
   const [formError, setFormError] = useState<string | null>(null)
   const {
     register,
@@ -60,6 +68,7 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
     try {
       const { data, error } = await saveProfile(toProfileRequest(values, values.cityIds))
       if (!data) {
+        refreshCatalog(error)
         setFormError(applyProblem(error, [...BASICS_FIELDS, 'cityIds'], setError))
         return
       }

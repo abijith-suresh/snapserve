@@ -24,15 +24,24 @@ export function SiteFooter() {
 
         <nav aria-label="Services">
           <h2 className="font-semibold text-sm">Services</h2>
-          <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
-            {categories.data?.map((category) => (
-              <li key={category.slug}>
-                <Link to={`/pros?category=${category.slug}`} className={linkClass}>
-                  {category.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          {categories.data?.length ? (
+            <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
+              {categories.data?.map((category) => (
+                <li key={category.slug}>
+                  <Link to={`/pros?category=${category.slug}`} className={linkClass}>
+                    {category.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            // Never an empty heading: with no list to show, there is still somewhere to go.
+            <p className="mt-4 text-sm">
+              <Link to="/pros" className={linkClass}>
+                Browse all services
+              </Link>
+            </p>
+          )}
         </nav>
 
         <nav aria-label="SnapServe">

@@ -15,7 +15,13 @@ import { applyProblem, NETWORK_ERROR } from '@/features/auth/server-errors'
 import { categoryIcon } from '@/features/catalog/categories'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
-import { type Category, type CreateOfferingRequest, type Offering, useCategories } from './api'
+import {
+  type Category,
+  type CreateOfferingRequest,
+  type Offering,
+  useCategories,
+  useRefreshCatalogOnRejection,
+} from './api'
 import { DURATION_OPTIONS, formatDuration } from './format'
 import { OfferingPreview } from './offering-preview'
 import { OFFERING_FIELDS, type OfferingValues, offeringSchema, toOfferingRequest } from './schemas'
@@ -58,6 +64,7 @@ export function OfferingForm({
   currentCategory,
 }: OfferingFormProps) {
   const categories = useCategories()
+  const refreshCatalog = useRefreshCatalogOnRejection()
   const [formError, setFormError] = useState<string | null>(null)
   const {
     register,
@@ -81,7 +88,10 @@ export function OfferingForm({
     try {
       const { data, error } = await save(toOfferingRequest(form))
       if (data) onSaved(data)
-      else setFormError(applyProblem(error, OFFERING_FIELDS, setError))
+      else {
+        refreshCatalog(error)
+        setFormError(applyProblem(error, OFFERING_FIELDS, setError))
+      }
     } catch {
       setFormError(NETWORK_ERROR)
     }
@@ -104,7 +114,7 @@ export function OfferingForm({
           idPrefix={idPrefix}
           categories={choices}
           retiredId={retired?.id}
-          failed={categories.isError}
+          failed={categories.isError && !categories.data}
           selected={values.categoryId}
           error={errors.categoryId?.message}
           field={register('categoryId')}

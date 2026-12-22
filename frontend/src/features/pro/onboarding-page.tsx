@@ -22,6 +22,7 @@ import {
   useCities,
   useMyProfile,
   useMyWorkingHours,
+  useRefreshCatalogOnRejection,
 } from './api'
 import { defaultWeek, weekFrom } from './hours'
 import { HoursEditor } from './hours-editor'
@@ -174,7 +175,7 @@ function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHo
           <CitiesStep
             cities={cities.data}
             current={profile.cities}
-            citiesFailed={cities.isError}
+            citiesFailed={cities.isError && !cities.data}
             defaultValue={cityIds}
             basics={basics}
             onBack={(ids) => {
@@ -335,11 +336,14 @@ function CitiesStep({
   })
   const cityIds = watch('cityIds')
 
+  const refreshCatalog = useRefreshCatalogOnRejection()
+
   async function onSubmit(values: CitiesValues) {
     setFormError(null)
     try {
       const { data, error } = await saveProfile(toProfileRequest(basics, values.cityIds))
       if (data) return onSaved(data)
+      refreshCatalog(error)
       const basicsErrors = basicsErrorsOf(error)
       if (Object.keys(basicsErrors).length > 0)
         return onBasicsRejected(values.cityIds, basicsErrors)

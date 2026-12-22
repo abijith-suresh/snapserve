@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import type { UseFormRegisterReturn } from 'react-hook-form'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FieldError, TextAreaField, TextField } from '@/features/auth/form-fields'
@@ -93,6 +94,17 @@ export function CityPicker({
     ? current.filter((city) => offered.every((item) => item.id !== city.id))
     : []
   const cities = offered ? [...offered, ...retired] : undefined
+
+  // A city picked here and retired before saving would stay chosen with nothing on screen to
+  // untick, so it is let go as soon as the list no longer has it.
+  const shown = cities ? value.filter((id) => cities.some((city) => city.id === id)) : value
+  const dropped = shown.length < value.length
+  const letGo = useRef(onChange)
+  letGo.current = onChange
+  const keep = shown.join(' ')
+  useEffect(() => {
+    if (dropped) letGo.current(keep ? keep.split(' ') : [])
+  }, [dropped, keep])
 
   function toggle(cityId: string) {
     const next = new Set(selected)
