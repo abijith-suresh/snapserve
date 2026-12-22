@@ -116,7 +116,8 @@ export const reviewHidden = (reviewId: string, hide: boolean) => {
 
 /**
  * A change made from the console. Whether it worked or not, everything it may have altered is
- * refetched: the console's own lists, and what customers see (search, pro pages and the catalog).
+ * refetched: the console's own lists, what customers see (search, pro pages, bookings and the
+ * catalog) and the pro's list of reviews.
  */
 export function useAdminAction<Input = void>(action: (input: Input) => Promise<void>) {
   const account = useSignedInAccount()
@@ -128,6 +129,9 @@ export function useAdminAction<Input = void>(action: (input: Input) => Promise<v
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['discovery'] })
       void queryClient.invalidateQueries({ queryKey: ['catalog'] })
+      // Hiding a review changes the pro's own list and the review shown on its booking.
+      void queryClient.invalidateQueries({ queryKey: ['reviews'] })
+      void queryClient.invalidateQueries({ queryKey: ['bookings'] })
       return queryClient.invalidateQueries({ queryKey: adminKeys.all(account.id) })
     },
   })

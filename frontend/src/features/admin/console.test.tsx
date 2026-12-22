@@ -1,7 +1,9 @@
 import { onlineManager } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { bookingKeys } from '@/features/booking/api'
 import { discoveryKeys } from '@/features/discovery/api'
+import { reviewKeys } from '@/features/review/api'
 import { endSession, startSession } from '@/shared/api/session'
 import { renderApp } from '@/test/render'
 import { authResponse, HttpResponse, http, page, problem, proProfile, server } from '@/test/server'
@@ -322,7 +324,9 @@ describe('reviews', () => {
         return new HttpResponse(null, { status: 204 })
       })
     )
-    const { user } = renderApp('/admin/reviews')
+    const { user, queryClient } = renderApp('/admin/reviews')
+    const elsewhere = [reviewKeys.mine('p1'), bookingKeys.one('c1', 'b1')]
+    for (const key of elsewhere) queryClient.setQueryData(key, {})
 
     await user.click(
       await screen.findByRole('button', { name: 'Hide Asha Rao’s review of Ravi Kumar' })
@@ -335,6 +339,7 @@ describe('reviews', () => {
     expect(
       screen.getByRole('button', { name: 'Unhide Asha Rao’s review of Ravi Kumar' })
     ).toBeInTheDocument()
+    for (const key of elsewhere) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
   })
 
   it('has an empty state per filter', async () => {
