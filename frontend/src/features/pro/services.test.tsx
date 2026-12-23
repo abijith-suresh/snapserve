@@ -29,7 +29,7 @@ describe('offering form', () => {
       })
     )
     signedInPro()
-    const { user, router } = renderApp('/pro/services/new')
+    const { user, router } = renderApp('/settings/services/new')
 
     await user.click(await screen.findByRole('radio', { name: 'Electrical' }))
     await user.type(screen.getByLabelText('Service title'), 'Install a ceiling fan')
@@ -48,15 +48,8 @@ describe('offering form', () => {
     await user.type(screen.getByLabelText('Price'), '799')
     await user.selectOptions(screen.getByLabelText('How long it takes'), '120')
 
-    const preview = screen.getByRole('figure', { name: 'How customers will see this service' })
-    expect(within(preview).getByText('Install a ceiling fan')).toBeInTheDocument()
-    expect(within(preview).getByText('₹799')).toBeInTheDocument()
-    expect(within(preview).getByText('fixed price')).toBeInTheDocument()
-    expect(within(preview).getByText('Takes about 2 hours')).toBeInTheDocument()
-    expect(within(preview).getByText('Electrical')).toBeInTheDocument()
-
     await user.click(screen.getByRole('button', { name: 'Add service' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pro/services'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/services'))
     expect(sent).toEqual({
       categoryId: CATEGORIES[1]?.id,
       title: 'Install a ceiling fan',
@@ -76,7 +69,7 @@ describe('offering form', () => {
       })
     )
     signedInPro()
-    const { user } = renderApp('/pro/services/new')
+    const { user } = renderApp('/settings/services/new')
 
     await user.click(await screen.findByRole('radio', { name: 'Cleaning' }))
     await user.type(screen.getByLabelText('Service title'), 'Deep clean')
@@ -90,10 +83,6 @@ describe('offering form', () => {
 
     await user.type(screen.getByLabelText('Hourly rate'), '350')
     await user.selectOptions(screen.getByLabelText('Shortest booking'), '180')
-
-    const preview = screen.getByRole('figure', { name: 'How customers will see this service' })
-    expect(within(preview).getByText('per hour')).toBeInTheDocument()
-    expect(within(preview).getByText('At least 3 hours, from ₹1,050')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Add service' }))
     await waitFor(() =>
@@ -117,7 +106,7 @@ describe('offering form', () => {
       )
     )
     signedInPro()
-    const { user } = renderApp('/pro/services/new')
+    const { user } = renderApp('/settings/services/new')
 
     await user.click(await screen.findByRole('radio', { name: 'Plumbing' }))
     await user.type(screen.getByLabelText('Service title'), 'Fix a leaking tap')
@@ -140,7 +129,7 @@ describe('offering form', () => {
       })
     )
     signedInPro()
-    const { user, router } = renderApp(`/pro/services/${offering().id}`)
+    const { user, router } = renderApp(`/settings/services/${offering().id}`)
 
     const title = await screen.findByLabelText('Service title')
     expect(title).toHaveValue('Fix a leaking tap')
@@ -152,7 +141,7 @@ describe('offering form', () => {
     await user.type(screen.getByLabelText('Hourly rate'), '300')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pro/services'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/services'))
     expect(sent).toMatchObject({ pricingType: 'HOURLY', price: 300, minimumDurationMinutes: 60 })
     expect(sent).not.toHaveProperty('durationMinutes')
   })
@@ -169,7 +158,7 @@ describe('offering form', () => {
       })
     )
     signedInPro()
-    const { user } = renderApp('/pro/services/new')
+    const { user } = renderApp('/settings/services/new')
 
     await user.click(await screen.findByRole('radio', { name: 'Electrical' }))
     await user.type(screen.getByLabelText('Service title'), 'Install a ceiling fan')
@@ -190,7 +179,7 @@ describe('offering form', () => {
       )
     )
     signedInPro()
-    renderApp(`/pro/services/${offering().id}`)
+    renderApp(`/settings/services/${offering().id}`)
 
     expect(await screen.findByRole('radio', { name: /Masonry\s*No longer listed/ })).toBeChecked()
     expect(screen.getByText(/This category is no longer listed/)).toBeInTheDocument()
@@ -208,33 +197,35 @@ describe('services page', () => {
       })
     )
     signedInPro()
-    const { user } = renderApp('/pro/services')
+    const { user } = renderApp('/settings/services')
 
     const row = (await screen.findByRole('heading', { name: 'Fix a leaking tap' })).closest('li')
     if (!row) throw new Error('service row not found')
     expect(within(row).getByText('₹499')).toBeInTheDocument()
-    expect(within(row).getByText('Takes about 1 hour')).toBeInTheDocument()
+    expect(within(row).getByRole('link', { name: 'Edit' })).toHaveAttribute(
+      'href',
+      `/settings/services/${offering().id}`
+    )
+    const toggle = within(row).getByRole('switch', { name: 'Bookable' })
+    expect(toggle).toBeChecked()
 
-    await user.click(within(row).getByRole('button', { name: 'Pause' }))
+    await user.click(toggle)
 
-    expect(
-      await screen.findByText('Paused “Fix a leaking tap”. Customers can’t book it for now.')
-    ).toBeVisible()
+    expect(await screen.findByText('“Fix a leaking tap” is paused.')).toBeVisible()
     expect(sent).toEqual({ active: false })
-    expect(within(row).getByText('Paused')).toBeInTheDocument()
-    expect(within(row).getByRole('button', { name: 'Resume' })).toBeInTheDocument()
+    expect(toggle).not.toBeChecked()
     expect(screen.getByRole('status')).toHaveTextContent('Every service is paused')
   })
 
   it('invites a pro without services to add one', async () => {
     server.use(http.get('*/api/v1/providers/me/offerings', () => HttpResponse.json([])))
     signedInPro()
-    renderApp('/pro/services')
+    renderApp('/settings/services')
 
     expect(await screen.findByRole('heading', { name: 'No services yet' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Add a service' })).toHaveAttribute(
       'href',
-      '/pro/services/new'
+      '/settings/services/new'
     )
   })
 })
@@ -254,16 +245,16 @@ describe('profile page', () => {
       })
     )
     signedInPro()
-    const { user } = renderApp('/pro/profile')
+    const { user } = renderApp('/settings/profile')
 
     await user.click(await screen.findByRole('checkbox', { name: /Chennai/ }))
-    await user.click(screen.getByRole('button', { name: 'Save profile' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() =>
       expect(screen.queryByRole('checkbox', { name: /Chennai/ })).not.toBeInTheDocument()
     )
     // It was the only change, so dropping it leaves nothing to save.
     expect(sent?.cityIds).toHaveLength(2)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save profile' })).toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled())
   })
 
   it('saves the profile and cities', async () => {
@@ -275,21 +266,21 @@ describe('profile page', () => {
       })
     )
     signedInPro()
-    const { user } = renderApp('/pro/profile')
+    const { user } = renderApp('/settings/profile')
 
     const headline = await screen.findByLabelText('Headline')
     expect(headline).toHaveValue('Licensed plumber for leaks and fittings')
     expect(await screen.findByRole('checkbox', { name: /Bengaluru/ })).toBeChecked()
 
     await user.click(screen.getByRole('checkbox', { name: /Bengaluru/ }))
-    await user.click(screen.getByRole('button', { name: 'Save profile' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(screen.getByText('Choose at least one city')).toBeInTheDocument()
     expect(sent).toBeUndefined()
 
     await user.click(screen.getByRole('checkbox', { name: /Chennai/ }))
     await user.clear(headline)
     await user.type(headline, 'Plumber and fitter')
-    await user.click(screen.getByRole('button', { name: 'Save profile' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(await screen.findByText('Profile saved')).toBeVisible()
     expect(sent?.cityIds).toEqual(['20000000-0000-4000-8000-000000000002'])
@@ -298,7 +289,12 @@ describe('profile page', () => {
 })
 
 describe('pro area guards', () => {
-  for (const path of ['/pro/services', '/pro/services/new', '/pro/profile', '/pro/dashboard']) {
+  for (const path of [
+    '/settings/services',
+    '/settings/services/new',
+    '/settings/profile',
+    '/pro/dashboard',
+  ]) {
     it(`sends a pro who hasn’t finished set-up from ${path} to onboarding`, async () => {
       server.use(
         http.get('*/api/v1/providers/me/profile', () => HttpResponse.json(newProProfile()))
@@ -320,7 +316,7 @@ describe('pro area guards', () => {
       'href',
       '/pro/onboarding'
     )
-    expect(within(banner).queryByRole('link', { name: 'Services' })).not.toBeInTheDocument()
+    expect(within(banner).queryByRole('link', { name: 'Bookings' })).not.toBeInTheDocument()
     expect(within(banner).queryByRole('link', { name: 'Dashboard' })).not.toBeInTheDocument()
   })
 
@@ -339,25 +335,33 @@ describe('pro area guards', () => {
     renderApp('/pro/onboarding')
 
     const banner = screen.getByRole('banner')
-    for (const name of ['Dashboard', 'Services', 'Bookings', 'My profile', 'Finish set-up']) {
+    for (const name of ['Dashboard', 'Bookings', 'Reviews', 'Finish set-up']) {
       expect(within(banner).queryByRole('link', { name })).not.toBeInTheDocument()
     }
 
     release?.()
     expect(await within(banner).findByRole('link', { name: 'Finish set-up' })).toBeInTheDocument()
-    expect(within(banner).queryByRole('link', { name: 'Services' })).not.toBeInTheDocument()
+    expect(within(banner).queryByRole('link', { name: 'Bookings' })).not.toBeInTheDocument()
   })
 
   it('shows a set-up pro the full pro navigation', async () => {
     signedInPro()
-    renderApp('/pro/services')
+    renderApp('/settings/services')
 
     const banner = screen.getByRole('banner')
-    expect(await within(banner).findByRole('link', { name: 'Services' })).toBeInTheDocument()
+    for (const name of ['Dashboard', 'Bookings', 'Reviews']) {
+      expect(await within(banner).findByRole('link', { name })).toBeInTheDocument()
+    }
+    expect(within(banner).queryByRole('link', { name: 'Services' })).not.toBeInTheDocument()
     expect(within(banner).queryByRole('link', { name: 'Finish set-up' })).not.toBeInTheDocument()
   })
 
-  for (const path of ['/pro/services', '/pro/services/new', '/pro/profile', '/pro/onboarding']) {
+  for (const path of [
+    '/settings/services',
+    '/settings/services/new',
+    '/settings/profile',
+    '/pro/onboarding',
+  ]) {
     it(`keeps customers out of ${path}`, async () => {
       startSession(authResponse({ role: 'CUSTOMER' }))
       const { router } = renderApp(path)

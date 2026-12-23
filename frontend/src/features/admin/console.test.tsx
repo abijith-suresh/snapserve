@@ -507,7 +507,7 @@ describe('what customers and pros see', () => {
         HttpResponse.json(proProfile({ cities: [{ id: 'gone', slug: 'mysuru', name: 'Mysuru' }] }))
       )
     )
-    const { user } = renderApp('/pro/profile')
+    const { user } = renderApp('/settings/profile')
 
     const retired = await screen.findByRole('checkbox', { name: /Mysuru\s*No longer offered/ })
     expect(retired).toBeChecked()

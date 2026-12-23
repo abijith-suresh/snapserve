@@ -2,7 +2,7 @@
 import { File as NodeFile } from 'node:buffer'
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { endSession, getAccessToken, startSession } from '@/shared/api/session'
+import { getAccessToken, startSession } from '@/shared/api/session'
 import { renderApp } from '@/test/render'
 import {
   account,
@@ -42,24 +42,7 @@ function image(name = 'me.png', type = 'image/png', size = 1024) {
   return new NodeFile([new Uint8Array(size)], name, { type }) as unknown as File
 }
 
-describe('account page', () => {
-  it('is reachable from the account menu and sends guests to log in', async () => {
-    endSession()
-    const guest = renderApp('/account')
-    await waitFor(() => expect(guest.router.state.location.pathname).toBe('/login'))
-  })
-
-  it('opens from the account menu for a signed-in customer', async () => {
-    signedIn()
-    const { user, router } = renderApp('/')
-
-    await user.click(await screen.findByRole('button', { name: /account menu/i }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Account settings' }))
-
-    await waitFor(() => expect(router.state.location.pathname).toBe('/account'))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Account settings' })).toBeVisible()
-  })
-
+describe('account settings', () => {
   describe('details', () => {
     it('saves a new name and phone and updates the header', async () => {
       let sent: unknown
@@ -72,14 +55,14 @@ describe('account page', () => {
         })
       )
       signedIn()
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/details')
 
       const name = await screen.findByLabelText('Name')
-      expect(screen.getByRole('button', { name: 'Save details' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
       await user.clear(name)
       await user.type(name, '  Asha R. Rao ')
       await user.type(screen.getByLabelText('Phone'), '+91 98765 43210')
-      await user.click(screen.getByRole('button', { name: 'Save details' }))
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
       expect(await screen.findAllByText('Details saved')).not.toHaveLength(0)
       expect(sent).toEqual({ displayName: 'Asha R. Rao', phone: '+91 98765 43210' })
@@ -88,23 +71,25 @@ describe('account page', () => {
 
     it('lets a customer clear the phone but not a pro', async () => {
       signedIn({ phone: '+91 98765 43210' })
-      const customer = renderApp('/account')
+      const customer = renderApp('/settings/details')
       await customer.user.clear(await screen.findByLabelText('Phone'))
-      expect(screen.getByRole('button', { name: 'Save details' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
     })
 
     it('asks a pro for a phone number', async () => {
       signedIn({ role: 'PROVIDER', displayName: 'Ravi Kumar' })
       server.use(http.get('*/api/v1/providers/me/profile', () => HttpResponse.json(proProfile())))
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/details')
 
       const phone = await screen.findByLabelText('Phone')
       await user.type(phone, 'abc')
-      await user.click(screen.getByRole('button', { name: 'Save details' }))
-      expect(phone).toHaveAccessibleDescription('Enter a valid phone number, like +91 98765 43210')
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(phone).toHaveAccessibleDescription(
+        /^Enter a valid phone number, like \+91 98765 43210/
+      )
       await user.clear(phone)
-      await user.click(screen.getByRole('button', { name: 'Save details' }))
-      expect(phone).toHaveAccessibleDescription('Enter a phone number')
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(phone).toHaveAccessibleDescription(/^Enter a phone number/)
     })
 
     it('rejects a phone number outside 7 to 15 digits and sends null when cleared', async () => {
@@ -116,27 +101,27 @@ describe('account page', () => {
         })
       )
       signedIn({ phone: '+91 98765 43210' })
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/details')
 
       const phone = await screen.findByLabelText('Phone')
       await user.clear(phone)
       await user.type(phone, '+91 98765 43210 12345')
-      await user.click(screen.getByRole('button', { name: 'Save details' }))
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
       expect(phone).toHaveAccessibleDescription(/valid phone number/)
       await user.clear(phone)
       await user.type(phone, '123456')
-      await user.click(screen.getByRole('button', { name: 'Save details' }))
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
       expect(phone).toHaveAccessibleDescription(/valid phone number/)
 
       await user.clear(phone)
-      await user.click(screen.getByRole('button', { name: 'Save details' }))
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
       expect(await screen.findAllByText('Details saved')).not.toHaveLength(0)
       expect(bodies).toEqual([{ displayName: 'Asha Rao', phone: null }])
     })
 
     it('shows the email as plain text, not a field', async () => {
       signedIn()
-      renderApp('/account')
+      renderApp('/settings/details')
 
       expect(await screen.findByText('asha@example.com')).toBeInTheDocument()
       expect(screen.queryByRole('textbox', { name: 'Email' })).not.toBeInTheDocument()
@@ -147,10 +132,10 @@ describe('account page', () => {
         http.put('*/api/v1/me', () => problem(400, 'Request validation failed', { phone: 'Nope' }))
       )
       signedIn()
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/details')
 
       await user.type(await screen.findByLabelText('Phone'), '+91 98765 43210')
-      await user.click(screen.getByRole('button', { name: 'Save details' }))
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
       await waitFor(() =>
         expect(screen.getByLabelText('Phone')).toHaveAccessibleDescription(/Nope/)
       )
@@ -160,10 +145,10 @@ describe('account page', () => {
   describe('photo', () => {
     it('shows initials until a photo is added', async () => {
       signedIn()
-      renderApp('/account')
+      renderApp('/settings/details')
 
       const card = (await screen.findByRole('heading', { name: 'Photo' })).closest(
-        '[data-slot="card"]'
+        'section'
       ) as HTMLElement
       expect(within(card).getByRole('img', { name: 'Asha Rao' })).toHaveTextContent('AR')
       expect(within(card).getByRole('button', { name: 'Add photo' })).toBeInTheDocument()
@@ -183,7 +168,7 @@ describe('account page', () => {
         })
       )
       signedIn()
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/details')
 
       await user.upload(
         await screen.findByLabelText('Choose a photo'),
@@ -206,7 +191,7 @@ describe('account page', () => {
         })
       )
       signedIn()
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/details')
       const picker = await screen.findByLabelText('Choose a photo')
 
       // user-event would drop the file for not matching the input's accept list.
@@ -233,7 +218,7 @@ describe('account page', () => {
         )
       )
       signedIn()
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/details')
 
       await user.upload(await screen.findByLabelText('Choose a photo'), image())
 
@@ -243,7 +228,7 @@ describe('account page', () => {
     it('removes the photo', async () => {
       server.use(http.delete('*/api/v1/me/photo', () => HttpResponse.json(account())))
       signedIn({ photoUrl: PHOTO_URL })
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/details')
 
       await user.click(await screen.findByRole('button', { name: 'Remove' }))
 
@@ -251,12 +236,17 @@ describe('account page', () => {
       expect(screen.getByRole('button', { name: 'Add photo' })).toBeInTheDocument()
     })
 
-    it('appears on the pro profile page too', async () => {
+    it('belongs to the profile for a pro, not to their details', async () => {
       signedIn({ role: 'PROVIDER', displayName: 'Ravi Kumar' })
-      renderApp('/pro/profile')
+      const { router } = renderApp('/settings/profile')
 
       expect(await screen.findByRole('heading', { name: 'Photo' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Add photo' })).toBeInTheDocument()
+
+      await router.navigate('/settings/details')
+      await screen.findByLabelText('Phone')
+      expect(screen.queryByRole('button', { name: 'Add photo' })).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Name')).not.toBeInTheDocument()
     })
   })
 
@@ -276,7 +266,7 @@ describe('account page', () => {
         })
       )
       signedIn()
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/password')
 
       await fill(user, ['old password 1', 'a brand new passphrase', 'a brand new passphrase'])
       await user.click(screen.getByRole('button', { name: 'Change password' }))
@@ -303,7 +293,7 @@ describe('account page', () => {
         })
       )
       signedIn()
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/password')
 
       await fill(user, ['old password 1', 'short', 'different'])
       await user.click(screen.getByRole('button', { name: 'Change password' }))
@@ -312,7 +302,7 @@ describe('account page', () => {
         /Use at least 10 characters/
       )
       expect(screen.getByLabelText('Confirm new password')).toHaveAccessibleDescription(
-        'The two passwords don’t match'
+        /^The two passwords don’t match/
       )
       expect(calls).toBe(0)
       // The "at least 10 characters" hint steps aside while the error says the same thing.
@@ -330,7 +320,7 @@ describe('account page', () => {
         )
       )
       signedIn()
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/password')
 
       await fill(user, ['not it at all', 'a brand new passphrase', 'a brand new passphrase'])
       await user.click(screen.getByRole('button', { name: 'Change password' }))
@@ -356,7 +346,7 @@ describe('account page', () => {
         )
       )
       signedIn()
-      const { user } = renderApp('/account')
+      const { user } = renderApp('/settings/password')
 
       await fill(user, ['not it at all', 'a brand new passphrase', 'a brand new passphrase'])
       await user.click(screen.getByRole('button', { name: 'Change password' }))

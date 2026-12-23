@@ -1,7 +1,6 @@
-import { House, LogOut, Settings } from 'lucide-react'
+import { LogOut, Settings } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -14,13 +13,6 @@ import {
 import { UserAvatar } from '@/components/user-avatar'
 import { logout } from '@/shared/api/client'
 import type { Account } from '@/shared/api/session'
-import { homeFor, ROLE_LABEL } from './homes'
-
-const HOME_LABEL: Record<Account['role'], string> = {
-  CUSTOMER: 'Your bookings',
-  PROVIDER: 'Dashboard',
-  ADMIN: 'Admin overview',
-}
 
 /**
  * Logs out of this device. Guarded pages then send the person home (see RequireRole). If the API
@@ -42,7 +34,7 @@ function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name
 }
 
-/** Avatar button in the header with who is signed in, their home and log out. */
+/** Avatar button in the header with who is signed in, settings and log out. */
 export function AccountMenu({ account }: { account: Account }) {
   const onLogout = useLogout()
 
@@ -63,22 +55,13 @@ export function AccountMenu({ account }: { account: Account }) {
           <span className="grid min-w-0 gap-0.5">
             <span className="truncate font-semibold text-foreground">{account.displayName}</span>
             <span className="truncate text-muted-foreground text-xs">{account.email}</span>
-            <Badge variant="outline" className="mt-1">
-              {ROLE_LABEL[account.role]}
-            </Badge>
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to={homeFor(account.role)}>
-            <House />
-            {HOME_LABEL[account.role]}
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link to="/account">
+          <Link to="/settings">
             <Settings />
-            Account settings
+            Settings
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

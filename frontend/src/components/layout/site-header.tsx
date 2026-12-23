@@ -18,7 +18,6 @@ import { NotificationBell } from '@/features/notifications/notification-bell'
 import { useProSetupState } from '@/features/pro/api'
 import { cn } from '@/lib/utils'
 import { useSession } from '@/shared/api/session'
-import { ThemeToggle } from './theme-toggle'
 import { Wordmark } from './wordmark'
 
 export function SiteHeader() {
@@ -60,7 +59,6 @@ export function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex items-center sm:gap-2 min-[360px]:gap-1">
-          <ThemeToggle />
           <NotificationBell />
           {account ? <AccountMenu account={account} /> : null}
           {/* Held, unseen, while checking, so a guest's header doesn't shift when they appear. */}
@@ -117,9 +115,9 @@ export function SiteHeader() {
                     </div>
                   </div>
                   <Button asChild size="lg" variant="outline">
-                    <Link to="/account" onClick={() => setMenuOpen(false)}>
+                    <Link to="/settings" onClick={() => setMenuOpen(false)}>
                       <Settings aria-hidden="true" />
-                      Account settings
+                      Settings
                     </Link>
                   </Button>
                   <Button

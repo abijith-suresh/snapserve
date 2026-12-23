@@ -11,10 +11,12 @@ interface BasicsFieldsProps {
   idPrefix: string
   field: (name: keyof BasicsValues) => UseFormRegisterReturn
   errors: Partial<Record<keyof BasicsValues, string | undefined>>
+  /** Onboarding asks for the phone here; settings keep it with the account's details. */
+  withPhone?: boolean
 }
 
-/** Name, headline, bio, phone and experience: what customers read first on a pro's page. */
-export function BasicsFields({ idPrefix, field, errors }: BasicsFieldsProps) {
+/** Name, headline, bio, experience and, in onboarding, the phone. */
+export function BasicsFields({ idPrefix, field, errors, withPhone = false }: BasicsFieldsProps) {
   return (
     <>
       <TextField
@@ -28,7 +30,7 @@ export function BasicsFields({ idPrefix, field, errors }: BasicsFieldsProps) {
       <TextField
         id={`${idPrefix}-headline`}
         label="Headline"
-        hint="One line on what you do. It shows under your name in search."
+        hint="Shows under your name in search."
         error={errors.headline}
         {...field('headline')}
       />
@@ -41,16 +43,18 @@ export function BasicsFields({ idPrefix, field, errors }: BasicsFieldsProps) {
         {...field('bio')}
       />
       <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_10rem]">
-        <TextField
-          id={`${idPrefix}-phone`}
-          label="Phone"
-          type="tel"
-          autoComplete="tel"
-          inputMode="tel"
-          hint="Shared with customers once you accept their booking."
-          error={errors.phone}
-          {...field('phone')}
-        />
+        {withPhone ? (
+          <TextField
+            id={`${idPrefix}-phone`}
+            label="Phone"
+            type="tel"
+            autoComplete="tel"
+            inputMode="tel"
+            hint="Shared with customers once you accept their booking."
+            error={errors.phone}
+            {...field('phone')}
+          />
+        ) : null}
         <TextField
           id={`${idPrefix}-years`}
           label="Years of experience"

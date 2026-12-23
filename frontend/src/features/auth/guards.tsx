@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react'
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router'
 import { ErrorState, PageLoading } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { restoreSession } from '@/shared/api/client'
-import { type AccountRole, useSession } from '@/shared/api/session'
+import { type AccountRole, useSession, wasSignedIn } from '@/shared/api/session'
 import { homeFor, loginPathFor, safeReturnTo } from './homes'
 
 /**
@@ -24,6 +25,27 @@ export function RequireRole({ roles }: { roles: AccountRole[] }) {
     return <Navigate to={homeFor(session.account.role)} replace />
   }
   return <Outlet />
+}
+
+/**
+ * The root address: the marketing page is for visitors, everyone signed in goes to their home. A
+ * pro still in set-up is sent on to it from there. While the session is being checked, a browser
+ * that wasn't signed in shows the page at once and one that was waits, so neither sees a flash.
+ */
+export function VisitorOnly({ children }: { children: ReactNode }) {
+  const session = useSession()
+
+  if (session.status === 'authenticated') {
+    return <Navigate to={homeFor(session.account.role)} replace />
+  }
+  if (session.status !== 'anonymous' && wasSignedIn()) {
+    return session.status === 'loading' ? (
+      <PageLoading label="Checking your session" />
+    ) : (
+      <SessionUnreachable />
+    )
+  }
+  return children
 }
 
 /**

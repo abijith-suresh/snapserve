@@ -48,7 +48,7 @@ export function StyleGuidePage() {
       <h1 className="font-bold text-headline">Style guide</h1>
       <p className="mt-3 max-w-2xl text-lead text-muted-foreground">
         Tokens and components, rendered side by side in the light and dark themes. Overlays (menus,
-        sheets, toasts) follow the theme chosen in the header.
+        sheets, toasts) follow the theme chosen in Preferences.
       </p>
       <div className="mt-10 grid gap-8 xl:grid-cols-2">
         <ThemePanel theme="light" />
