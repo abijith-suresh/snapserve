@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest'
 import { resetSession } from '@/shared/api/session'
 import { server } from './server'
@@ -32,6 +33,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  // Toasts outlive the page, and the next test's toaster would show the ones still open.
+  toast.dismiss()
   server.resetHandlers()
 })
 afterAll(() => server.close())
