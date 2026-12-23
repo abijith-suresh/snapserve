@@ -28,13 +28,13 @@ import java.util.UUID;
 final class BookingNotices {
 
   static final DateTimeFormatter WHEN =
-      DateTimeFormatter.ofPattern("EEEE d MMMM yyyy 'at' h:mm a z", Locale.ENGLISH);
+      DateTimeFormatter.ofPattern("EEEE d MMMM yyyy 'at' h:mm a", Locale.ENGLISH);
 
   private final BookingEvent event;
   private final String pro;
   private final String customer;
 
-  /** The service and time, such as "“Fix a tap” on Monday 4 May 2026 at 10:00 AM IST". */
+  /** The service and time, such as "“Fix a tap” on Monday 4 May 2026 at 10:00 AM". */
   private final String job;
 
   private BookingNotices(BookingEvent event, BookingView view, ZoneId zone) {
@@ -60,30 +60,21 @@ final class BookingNotices {
                   NotificationType.BOOKING_REQUESTED,
                   "New booking request",
                   "New request from " + customer,
-                  customer
-                      + " asked for "
-                      + job
-                      + ". Accept or decline it before it starts, or it expires."));
+                  job + ". Accept or decline before it starts, or it expires."));
       case BookingConfirmed e ->
           List.of(
               toCustomer(
                   NotificationType.BOOKING_CONFIRMED,
                   "Your booking is confirmed",
                   pro + " accepted your request",
-                  "You’re booked for "
-                      + job
-                      + ". If your plans change, you can cancel any time before it starts."));
+                  job + "."));
       case BookingDeclined e ->
           List.of(
               toCustomer(
                   NotificationType.BOOKING_DECLINED,
                   "Your booking request was declined",
-                  pro + " can’t take this one",
-                  "Your request for "
-                      + job
-                      + " was declined."
-                      + quoted(" Their note: ", e.note())
-                      + " You can choose another time or find another pro."));
+                  pro + " declined your request",
+                  job + "." + quoted(" Their note: ", e.note())));
       case BookingCancelled e ->
           List.of(
               e.cancelledBy() == BookingParty.CUSTOMER
@@ -91,50 +82,31 @@ final class BookingNotices {
                       NotificationType.BOOKING_CANCELLED,
                       "A booking was cancelled",
                       customer + " cancelled",
-                      customer
-                          + " cancelled "
-                          + job
-                          + "."
-                          + quoted(" Their reason: ", e.reason())
-                          + " That time is free again.")
+                      job + "." + quoted(" Their reason: ", e.reason()))
                   : toCustomer(
                       NotificationType.BOOKING_CANCELLED,
                       "Your booking was cancelled",
                       pro + " cancelled your booking",
-                      pro
-                          + " cancelled "
-                          + job
-                          + "."
-                          + quoted(" Their reason: ", e.reason())
-                          + " You can choose another time or find another pro."));
+                      job + "." + quoted(" Their reason: ", e.reason())));
       case BookingExpired e ->
           List.of(
               toCustomer(
                   NotificationType.BOOKING_EXPIRED,
                   "Your booking request expired",
                   "Your request to " + pro + " expired",
-                  "Nobody answered your request for "
-                      + job
-                      + " before its start time. You can choose another time or find another"
-                      + " pro."),
+                  job + ". Nobody answered before it started."),
               toPro(
                   NotificationType.BOOKING_EXPIRED,
                   "A booking request expired",
                   "A request from " + customer + " expired",
-                  customer
-                      + " asked for "
-                      + job
-                      + " and it started before you answered. Answer new requests early so you"
-                      + " don’t miss the work."));
+                  job + ". It started before you answered."));
       case BookingCompleted e ->
           List.of(
               toCustomer(
                   NotificationType.BOOKING_COMPLETED,
                   "Your job is complete",
                   pro + " marked your job complete",
-                  job
-                      + " is done. Thanks for booking with SnapServe; the details stay on your"
-                      + " booking."));
+                  job + ". You can now review it."));
     };
   }
 

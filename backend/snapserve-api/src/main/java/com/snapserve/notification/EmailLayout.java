@@ -9,7 +9,8 @@ import org.springframework.web.util.HtmlUtils;
  */
 final class EmailLayout {
 
-  private static final String SIGN_OFF = "SnapServe · Trusted help for your home";
+  /** Plain text only: the HTML part already carries the name at the top. */
+  private static final String SIGN_OFF = "SnapServe";
 
   private EmailLayout() {}
 
@@ -63,13 +64,12 @@ final class EmailLayout {
     <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">%s</h1>
     %s
     </td></tr>
-    <tr><td style="padding:16px 4px 0;color:#6a6358;font-size:12px">%s</td></tr>
     </table>
     </td></tr></table>
     </body>
     </html>
     """
-        .formatted(escape(email.subject()), escape(email.heading()), body, SIGN_OFF);
+        .formatted(escape(email.subject()), escape(email.heading()), body);
   }
 
   private static String escape(String value) {

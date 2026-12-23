@@ -48,10 +48,8 @@ class ReviewNotifications {
             NotificationType.REVIEW_POSTED,
             event.bookingId(),
             "New review from " + customer,
-            customer
-                + " gave "
-                + job
-                + " "
+            job
+                + ". "
                 + review.rating()
                 + " out of 5."
                 + BookingNotices.quoted(" They wrote: ", review.comment())

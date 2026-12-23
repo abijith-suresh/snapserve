@@ -91,8 +91,9 @@ class BookingNotificationIntegrationTest {
             "SELECT id FROM bookings WHERE customer_id = ?", UUID.class, customer.id());
     var news = assertTold(pro, "BOOKING_REQUESTED", "New request from Asha Rao", booking, "/pro");
     assertThat(news.body())
-        .contains("Asha Rao asked for “Fix a leaking tap” on ")
-        .contains("at 10:00 AM IST")
+        .contains("“Fix a leaking tap” on ")
+        .contains("at 10:00 AM.")
+        .doesNotContain("IST")
         .contains("Accept or decline");
     assertThat(news.subject()).isEqualTo("New booking request · SnapServe");
     assertNotTold(customer);
@@ -106,7 +107,7 @@ class BookingNotificationIntegrationTest {
 
     var news =
         assertTold(customer, "BOOKING_CONFIRMED", "Ravi Kumar accepted your request", booking, "");
-    assertThat(news.body()).contains("booked for “Job” on ");
+    assertThat(news.body()).startsWith("“Job” on ");
     assertNotTold(pro);
   }
 
@@ -117,7 +118,7 @@ class BookingNotificationIntegrationTest {
     act(pro, booking, "decline", "{\"note\": \"Away <b>that</b> week\"}");
 
     var news =
-        assertTold(customer, "BOOKING_DECLINED", "Ravi Kumar can’t take this one", booking, "");
+        assertTold(customer, "BOOKING_DECLINED", "Ravi Kumar declined your request", booking, "");
     assertThat(news.body()).contains("Their note: “Away <b>that</b> week”");
     assertThat(news.html())
         .contains("Away &lt;b&gt;that&lt;/b&gt; week")
@@ -136,7 +137,7 @@ class BookingNotificationIntegrationTest {
         "{\"reason\": \"Plans changed\", \"expectedStatus\": \"CONFIRMED\"}");
 
     var news = assertTold(pro, "BOOKING_CANCELLED", "Asha Rao cancelled", booking, "/pro");
-    assertThat(news.body()).contains("Their reason: “Plans changed”").contains("free again");
+    assertThat(news.body()).contains("Their reason: “Plans changed”");
     assertNotTold(customer);
   }
 
@@ -175,7 +176,7 @@ class BookingNotificationIntegrationTest {
 
     var theirs =
         assertTold(customer, "BOOKING_EXPIRED", "Your request to Ravi Kumar expired", booking, "");
-    assertThat(theirs.body()).contains("find another pro");
+    assertThat(theirs.body()).contains("Nobody answered before it started.");
     var pros =
         assertTold(pro, "BOOKING_EXPIRED", "A request from Asha Rao expired", booking, "/pro");
     assertThat(pros.body()).contains("before you answered");
