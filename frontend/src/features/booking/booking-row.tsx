@@ -1,207 +1,104 @@
-import { type ReactNode, type RefObject, useId } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { type RefObject, useId } from 'react'
 import { Link } from 'react-router'
+import { Status } from '@/components/ui/status'
 import { slotTime } from '@/features/discovery/format'
 import { formatInr } from '@/features/pro/format'
 import { cn } from '@/lib/utils'
 import type { Booking, BookingViewer } from './api'
 import { BookingActions, type BookingControls } from './booking-actions'
-import { awaitingCompletion, rowTime, statusLabel } from './format'
+import { rowStatus } from './booking-copy'
+import { dateBlock, longDay } from './format'
 
 /*
- * One row design for every list of bookings. The title is the only link and is stretched over the
- * row, so the whole row opens the booking while buttons and links beside it stay their own
- * controls instead of being nested inside one.
+ * The one row for every list of bookings. The title is the only link and is stretched over the top
+ * part, so that whole area opens the booking. The pro's buttons sit under it, outside the link.
  */
-
-const ROW =
-  'relative -mx-3 grid items-center gap-x-4 rounded-lg px-3 py-3 transition-colors hover:bg-muted/60'
-
-/** Lifted above the stretched title link. */
-const ABOVE = 'relative z-10'
 
 interface RowProps {
   booking: Booking
   viewer: BookingViewer
-}
-
-function path({ booking, viewer }: RowProps): string {
-  return viewer === 'PROVIDER' ? `/pro/bookings/${booking.id}` : `/bookings/${booking.id}`
-}
-
-/** The other person, who a row names. */
-function otherName({ booking, viewer }: RowProps): string {
-  return viewer === 'PROVIDER' ? booking.customer.displayName : booking.pro.displayName
-}
-
-function Title({
-  id,
-  to,
-  as: Heading,
-  describedBy,
-  children,
-}: {
-  id: string
-  to: string
-  as: 'h3' | 'h4'
-  describedBy?: string
-  children: ReactNode
-}) {
-  return (
-    <Heading className="break-words font-semibold leading-snug">
-      <Link
-        id={id}
-        to={to}
-        aria-describedby={describedBy}
-        className="outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
-      >
-        {children}
-      </Link>
-    </Heading>
-  )
-}
-
-/**
- * A booking that is waiting on someone: a request, or a job whose time has passed. The pro gets the
- * buttons to deal with it there and then.
- */
-export function WaitingRow({
-  booking,
-  viewer,
-  actions,
-}: RowProps & {
+  /** The heading level the list's place on the page calls for. */
+  as?: 'h2' | 'h3'
+  /** Given to a pro, whose rows can deal with a booking there and then. */
   actions?: { controls: BookingControls; focusAfter: RefObject<HTMLElement | null> }
-}) {
-  const titleId = useId()
-  const whenId = useId()
-  const passed = awaitingCompletion(booking)
-  return (
-    <article
-      aria-labelledby={titleId}
-      className={cn(
-        ROW,
-        'grid-cols-[minmax(0,1fr)_auto]',
-        actions
-          ? 'md:grid-cols-[minmax(0,1fr)_13rem_5rem_13rem]'
-          : 'md:grid-cols-[minmax(0,1fr)_13rem_5rem]'
-      )}
-    >
-      <div className="col-start-1 row-start-1 min-w-0">
-        <Title id={titleId} to={path({ booking, viewer })} as="h3" describedBy={whenId}>
-          {booking.service.title}
-        </Title>
-        {viewer === 'CUSTOMER' ? (
-          <p className="text-muted-foreground text-sm">with {booking.pro.displayName}</p>
-        ) : null}
-      </div>
-      <p
-        id={whenId}
-        className="col-span-2 row-start-2 text-muted-foreground tabular-nums md:col-span-1 md:col-start-2 md:row-start-1"
-      >
-        {passed ? 'Was ' : null}
-        {rowTime(booking.scheduledStart, booking.timeZone)}
-      </p>
-      {passed ? null : (
-        <p className="col-start-2 row-start-1 text-right font-semibold tabular-nums md:col-start-3">
-          {formatInr(booking.price.amount)}
-        </p>
-      )}
-      {actions ? (
-        <BookingActions
-          inRow
-          booking={booking}
-          viewer={viewer}
-          controls={actions.controls}
-          focusAfter={actions.focusAfter}
-          describedBy={`${titleId} ${whenId}`}
-          className={cn(
-            ABOVE,
-            'col-span-2 row-start-3 mt-2 justify-self-start md:col-span-1 md:col-start-4 md:row-start-1 md:mt-0'
-          )}
-        />
-      ) : null}
-    </article>
-  )
 }
 
-/** A job on a day that already heads the list, so the row only needs its time. */
-export function ComingRow({ booking, viewer }: RowProps) {
-  const titleId = useId()
-  const timeId = useId()
-  return (
-    <article
-      aria-labelledby={titleId}
-      className={cn(
-        ROW,
-        'grid-cols-[5rem_minmax(0,1fr)] items-baseline md:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)]'
-      )}
-    >
-      <p id={timeId} className="row-span-2 self-start tabular-nums md:row-span-1 md:self-baseline">
-        {slotTime(booking.scheduledStart, booking.timeZone)}
-      </p>
-      <Title id={titleId} to={path({ booking, viewer })} as="h4" describedBy={timeId}>
-        {booking.service.title}
-      </Title>
-      <p className="col-start-2 break-words text-muted-foreground text-sm md:col-start-3">
-        {viewer === 'PROVIDER'
-          ? `${booking.customer.displayName}, ${booking.address.city}`
-          : `with ${booking.pro.displayName}`}
-      </p>
-    </article>
-  )
-}
-
-/** A booking that is over, where how it ended is what matters. */
-export function PastRow({ booking, viewer }: RowProps) {
+export function BookingRow({ booking, viewer, as: Heading = 'h3', actions }: RowProps) {
   const titleId = useId()
   const whenId = useId()
   const statusId = useId()
+  const priceId = useId()
+  const isPro = viewer === 'PROVIDER'
+  const zone = booking.timeZone
+  const date = dateBlock(booking.scheduledStart, zone)
+  const status = rowStatus(booking, viewer)
+  const person = isPro ? booking.customer.displayName : booking.pro.displayName
+  const path = isPro ? `/pro/bookings/${booking.id}` : `/bookings/${booking.id}`
+  // Cancelling is left to the booking's page.
+  const inRow = actions && booking.actions.some((action) => action !== 'CANCEL')
+
   return (
     <article
       aria-labelledby={titleId}
-      className={cn(
-        ROW,
-        'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_13rem_5rem_11rem]'
-      )}
+      className="@container overflow-hidden rounded-2xl border bg-card shadow-xs transition-colors has-[a:hover]:border-primary/50"
     >
-      <div className="col-start-1 row-start-1 min-w-0">
-        <Title
-          id={titleId}
-          to={path({ booking, viewer })}
-          as="h3"
-          describedBy={`${whenId} ${statusId}`}
+      <div className="relative grid @2xl:grid-cols-[3.5rem_minmax(0,1fr)_11rem_6rem_auto] grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center @2xl:gap-x-5 gap-x-3 gap-y-1 @2xl:p-4 p-3 transition-colors has-[a:active]:bg-muted has-[a:hover]:bg-muted/50">
+        <div
+          aria-hidden="true"
+          className={cn(
+            '@2xl:row-span-1 row-span-2 flex min-h-16 flex-col items-center justify-center self-start @2xl:self-center rounded-xl py-1.5 leading-tight',
+            date.today ? 'bg-accent text-accent-foreground' : 'bg-muted'
+          )}
         >
-          {booking.service.title}
-        </Title>
-        <p className="break-words text-muted-foreground text-sm">
-          {viewer === 'PROVIDER' ? 'for' : 'with'} {otherName({ booking, viewer })}
-        </p>
-      </div>
-      <p
-        id={whenId}
-        className="col-span-2 row-start-2 text-muted-foreground text-sm tabular-nums md:col-span-1 md:col-start-2 md:row-start-1 md:text-base"
-      >
-        {rowTime(booking.scheduledStart, booking.timeZone)}
-      </p>
-      <p className="col-start-2 row-start-1 text-right tabular-nums md:col-start-3">
-        {formatInr(booking.price.amount)}
-      </p>
-      <div className="col-span-2 row-start-3 flex flex-wrap items-center justify-between gap-x-4 md:col-span-1 md:col-start-4 md:row-start-1 md:block">
-        <p id={statusId} className="text-muted-foreground text-sm">
-          {statusLabel(booking, viewer)}
-        </p>
-        {booking.canReview ? (
-          <Link
-            to={path({ booking, viewer })}
-            aria-describedby={titleId}
-            className={cn(
-              ABOVE,
-              'inline-flex min-h-11 items-center rounded-sm font-semibold text-primary text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50'
-            )}
+          <span className="font-semibold text-xs">{date.weekday}</span>
+          <span className="font-bold text-2xl tabular-nums leading-none">{date.day}</span>
+          {date.month ? <span className="mt-0.5 text-xs">{date.month}</span> : null}
+        </div>
+        <div className="min-w-0">
+          <Heading className="break-words font-semibold leading-snug">
+            <Link
+              id={titleId}
+              to={path}
+              aria-describedby={`${whenId} ${statusId} ${priceId}`}
+              className="outline-none after:absolute after:inset-0 after:rounded-t-2xl after:ring-inset focus-visible:after:ring-[3px] focus-visible:after:ring-ring"
+            >
+              {booking.service.title}
+            </Link>
+          </Heading>
+          <p id={whenId} className="break-words text-muted-foreground text-sm">
+            <span className="sr-only">{longDay(booking.scheduledStart, zone)},</span> {person},{' '}
+            <span className="tabular-nums">{slotTime(booking.scheduledStart, zone)}</span>
+          </p>
+        </div>
+        <div className="col-start-2 row-start-2 flex @2xl:contents flex-wrap items-baseline justify-between gap-x-3">
+          <p id={statusId} className="@2xl:col-start-3 @2xl:row-start-1">
+            <Status tone={status.tone}>{status.label}</Status>
+          </p>
+          <p
+            id={priceId}
+            className="@2xl:col-start-4 @2xl:row-start-1 @2xl:text-right font-semibold tabular-nums"
           >
-            Leave a review
-          </Link>
-        ) : null}
+            {formatInr(booking.price.amount)}
+          </p>
+        </div>
+        <ChevronRight
+          aria-hidden="true"
+          className="@2xl:col-start-5 col-start-3 @2xl:row-span-1 row-span-2 row-start-1 size-5 shrink-0 text-muted-foreground"
+        />
       </div>
+      {actions && inRow ? (
+        <div className="border-t px-3 py-2.5 @2xl:pr-4 @2xl:pl-[5.75rem]">
+          <BookingActions
+            inRow
+            booking={booking}
+            viewer={viewer}
+            controls={actions.controls}
+            focusAfter={actions.focusAfter}
+            describedBy={`${titleId} ${whenId}`}
+          />
+        </div>
+      ) : null}
     </article>
   )
 }

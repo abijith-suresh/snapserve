@@ -8,7 +8,7 @@ import type { components } from '@/shared/api/generated/schema'
 export type Booking = components['schemas']['Booking']
 export type BookingStatus = Booking['status']
 export type BookingAction = Booking['actions'][number]
-export type BookingGroup = 'REQUESTED' | 'UPCOMING' | 'TO_COMPLETE' | 'PAST'
+export type BookingGroup = 'OPEN' | 'REQUESTED' | 'UPCOMING' | 'TO_COMPLETE' | 'PAST'
 /** Which side of the booking is looking at it. */
 export type BookingViewer = 'CUSTOMER' | 'PROVIDER'
 export type CreateBookingRequest = components['schemas']['CreateBookingRequest']
@@ -67,15 +67,15 @@ export function useBooking(id: string) {
   })
 }
 
-/** One group of the signed-in account's bookings, a page at a time. */
-export function useBookingGroup(group: BookingGroup) {
+/** One group of the signed-in account's bookings, a page of `size` at a time. */
+export function useBookingGroup(group: BookingGroup, size: number = BOOKINGS_PAGE_SIZE) {
   const account = useSignedInAccount()
   return useInfiniteQuery({
-    queryKey: [...bookingKeys.list(account.id), group],
+    queryKey: [...bookingKeys.list(account.id), group, size],
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET('/api/v1/bookings', {
-          params: { query: { group, page: pageParam, size: BOOKINGS_PAGE_SIZE } },
+          params: { query: { group, page: pageParam, size } },
         })
       ),
     initialPageParam: 0,

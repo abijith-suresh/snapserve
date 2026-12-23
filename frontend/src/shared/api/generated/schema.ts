@@ -384,7 +384,7 @@ export interface paths {
         };
         /**
          * The signed-in account's bookings
-         * @description A customer's own requests, or a pro's bookings. Without a group, all of them, latest start first. PAST lists latest first and includes confirmed jobs that have ended but aren't marked completed yet; TO_COMPLETE lists only those. The other groups list soonest first.
+         * @description A customer's own requests, or a pro's bookings. Without a group, all of them, latest start first. OPEN lists everything not over: requests and confirmed jobs, including ended ones not yet marked completed (TO_COMPLETE lists only those). PAST lists declined, cancelled, expired and completed bookings, latest first. The other groups list soonest first. No list carries a phone number.
          */
         get: operations["listMyBookings"];
         put?: never;
@@ -1231,6 +1231,11 @@ export interface components {
             displayName: string;
             /** Format: uuid */
             id: string;
+            /**
+             * @description Only for the pro, on a single CONFIRMED booking, and only if the customer gave one; absent otherwise and from every list
+             * @example +91 98765 43210
+             */
+            phone?: string;
         };
         BookingPrice: {
             /**
@@ -1247,6 +1252,11 @@ export interface components {
             displayName: string;
             /** Format: uuid */
             id: string;
+            /**
+             * @description Only for the customer, on a single CONFIRMED booking; absent otherwise and from every list
+             * @example +91 98765 43210
+             */
+            phone?: string;
             /** @description Where the photo loads from; unset means show initials */
             photoUrl?: string;
         };
@@ -3554,7 +3564,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only this group of bookings */
-                group?: "REQUESTED" | "UPCOMING" | "TO_COMPLETE" | "PAST";
+                group?: "OPEN" | "REQUESTED" | "UPCOMING" | "TO_COMPLETE" | "PAST";
                 /** @description Page number, from 0 */
                 page?: number;
                 /** @description Page size, 1 to 50; default 10 */

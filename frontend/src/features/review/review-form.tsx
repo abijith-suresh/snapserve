@@ -49,10 +49,10 @@ export function ReviewForm({
   }
 
   return (
-    <section aria-labelledby={headingId} className="border-t pt-6">
-      <h2 id={headingId} className="font-bold text-title">
+    <section aria-labelledby={headingId}>
+      <h3 id={headingId} className="font-semibold">
         How did {name} do?
-      </h2>
+      </h3>
       <p className="mt-1 max-w-prose text-muted-foreground text-sm">
         It’s public, with your first name and initial. You can’t change it later.
       </p>

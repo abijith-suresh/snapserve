@@ -167,10 +167,8 @@ describe('reviewing a completed job', () => {
     renderApp('/bookings?tab=past')
 
     const row = await screen.findByRole('article', { name: 'Fix a leaking tap' })
-    expect(within(row).getByRole('link', { name: 'Leave a review' })).toHaveAttribute(
-      'href',
-      `/bookings/${ID}`
-    )
+    expect(within(row).getByText('Leave a review')).toBeInTheDocument()
+    expect(within(row).getByRole('link')).toHaveAttribute('href', `/bookings/${ID}`)
   })
 
   it('shows a hidden review as hidden', async () => {

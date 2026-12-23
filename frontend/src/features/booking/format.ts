@@ -1,6 +1,6 @@
 import type { StatusTone } from '@/components/ui/status'
 import { dayLabel, localDate, slotTime } from '@/features/discovery/format'
-import type { Booking, BookingStatus, BookingViewer } from './api'
+import type { BookingStatus } from './api'
 
 /** "Monday 15 December" (or "Tomorrow, Monday 15 December") for the day an instant falls on. */
 export function bookingDay(instant: string, timeZone: string, now: Date = new Date()): string {
@@ -25,45 +25,56 @@ export function describeStatus(status: BookingStatus): { label: string; tone: St
   return STATUS[status]
 }
 
-/** Accepted, and its time has gone by: it stays so until the pro marks it completed. */
-export function awaitingCompletion(booking: Booking, now: number = Date.now()): boolean {
-  return booking.status === 'CONFIRMED' && Date.parse(booking.scheduledEnd) <= now
+/** Whether an instant falls in another calendar year than now, so a date must say which. */
+function otherYear(instant: string, timeZone: string, now: Date): boolean {
+  return localDate(new Date(instant), timeZone).slice(0, 4) !== localDate(now, timeZone).slice(0, 4)
 }
 
-/** The status in the viewer's words: who cancelled, and a passed job that isn't wrapped up. */
-export function statusLabel(booking: Booking, viewer: BookingViewer): string {
-  if (awaitingCompletion(booking)) return 'Awaiting completion'
-  const by = booking.cancellation?.by
-  if (booking.status !== 'CANCELLED' || !by) return describeStatus(booking.status).label
-  if (by === viewer) return 'Cancelled by you'
-  return `Cancelled by ${(by === 'PROVIDER' ? booking.pro : booking.customer).displayName}`
+function format(instant: string, timeZone: string, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat('en-GB', { ...options, timeZone }).format(new Date(instant))
 }
 
-/** "Today" or "Tomorrow", else "Monday 28 December", to head a day's jobs. */
-export function dayHeading(instant: string, timeZone: string, now: Date = new Date()): string {
-  const day = dayLabel(localDate(new Date(instant), timeZone), timeZone, now).short
-  if (day === 'Today' || day === 'Tomorrow') return day
-  return new Intl.DateTimeFormat('en-GB', {
+/** "20 Dec", or "20 Dec 2025" in another year. */
+export function shortDay(instant: string, timeZone: string, now: Date = new Date()): string {
+  return format(instant, timeZone, {
+    day: 'numeric',
+    month: 'short',
+    year: otherYear(instant, timeZone, now) ? 'numeric' : undefined,
+  })
+}
+
+/** "Tuesday 22 December", with the year when it isn't this one. */
+export function longDay(instant: string, timeZone: string, now: Date = new Date()): string {
+  return format(instant, timeZone, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
-    timeZone,
-  }).format(new Date(instant))
+    year: otherYear(instant, timeZone, now) ? 'numeric' : undefined,
+  }).replace(',', '')
 }
 
-/** "Sat 26 Dec, 10:00 am" for a row, with "Today" or "Tomorrow", and the year if it isn't this one. */
-export function rowTime(instant: string, timeZone: string, now: Date = new Date()): string {
+/**
+ * The parts of a row's date block. The weekday reads "Today" on the day itself; the month shows
+ * only when it isn't this month, with the year when it isn't this year.
+ */
+export function dateBlock(
+  instant: string,
+  timeZone: string,
+  now: Date = new Date()
+): { weekday: string; day: string; month: string | null; today: boolean } {
   const date = localDate(new Date(instant), timeZone)
-  const relative = dayLabel(date, timeZone, now).short
-  const day =
-    relative === 'Today' || relative === 'Tomorrow'
-      ? relative
-      : new Intl.DateTimeFormat('en-GB', {
-          weekday: 'short',
-          day: 'numeric',
-          month: 'short',
-          year: date.slice(0, 4) === localDate(now, timeZone).slice(0, 4) ? undefined : 'numeric',
-          timeZone,
-        }).format(new Date(instant))
-  return `${day}, ${slotTime(instant, timeZone)}`
+  const nowDate = localDate(now, timeZone)
+  const today = date === nowDate
+  return {
+    weekday: today ? 'Today' : format(instant, timeZone, { weekday: 'short' }),
+    day: format(instant, timeZone, { day: 'numeric' }),
+    month:
+      date.slice(0, 7) === nowDate.slice(0, 7)
+        ? null
+        : format(instant, timeZone, {
+            month: 'short',
+            year: otherYear(instant, timeZone, now) ? 'numeric' : undefined,
+          }),
+    today,
+  }
 }

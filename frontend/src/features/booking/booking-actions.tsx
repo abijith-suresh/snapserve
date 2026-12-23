@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import { type FormEvent, type RefObject, useId, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -47,6 +47,8 @@ interface ActionsProps {
   describedBy?: string
   /** In a list row: compact, and without cancelling, which is left to the booking's page. */
   inRow?: boolean
+  /** One more thing to do about it, shown with the buttons. */
+  extra?: ReactNode
   className?: string
 }
 
@@ -68,6 +70,7 @@ export function BookingActions({
   focusAfter,
   describedBy,
   inRow = false,
+  extra,
   className,
 }: ActionsProps) {
   const change = useChangeBooking(booking.id)
@@ -78,7 +81,7 @@ export function BookingActions({
     (change.isSuccess && sentOn === booking.status) ||
     controls.blockedId === booking.id
   const actions = inRow ? booking.actions.filter((action) => action !== 'CANCEL') : booking.actions
-  if (actions.length === 0) return null
+  if (actions.length === 0 && !extra) return null
 
   const ask = (kind: Ask['kind']) => controls.onAsk({ kind, booking, viewer, focusAfter })
 
@@ -140,6 +143,7 @@ export function BookingActions({
           {running === 'COMPLETE' ? 'Saving…' : 'Mark completed'}
         </Button>
       ) : null}
+      {extra}
       {actions.includes('CANCEL') ? (
         // Quiet, and lined up with the text above it.
         <Button

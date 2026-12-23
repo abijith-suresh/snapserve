@@ -1,14 +1,17 @@
 import type { UseInfiniteQueryResult } from '@tanstack/react-query'
-import { type ReactNode, useId, useRef } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { type ReactNode, type RefObject, useId, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { localDate } from '@/features/discovery/format'
 import { cn } from '@/lib/utils'
-import { type Booking, type BookingViewer, useBookingGroup } from './api'
-import { ComingRow, PastRow, WaitingRow } from './booking-row'
-import { dayHeading } from './format'
+import { type Booking, type BookingGroup, type BookingViewer, useBookingGroup } from './api'
+import type { BookingControls } from './booking-actions'
+import { BookingRow } from './booking-row'
 import { useBookingControls } from './use-booking-controls'
+
+/** How many confirmed jobs the pro's dashboard looks ahead to. */
+export const NEXT_JOBS = 3
 
 /** What this module needs of one group's paged query. */
 type Group = Pick<
@@ -20,15 +23,11 @@ type Group = Pick<
   | 'hasNextPage'
   | 'fetchNextPage'
   | 'refetch'
-> & { items: Booking[]; total: number }
+> & { items: Booking[] }
 
-function useGroup(group: Parameters<typeof useBookingGroup>[0]): Group {
-  const query = useBookingGroup(group)
-  return {
-    ...query,
-    items: query.data?.pages.flatMap((page) => page.items) ?? [],
-    total: query.data?.pages.at(-1)?.totalItems ?? 0,
-  }
+function useGroup(group: BookingGroup, size?: number): Group {
+  const query = useBookingGroup(group, size)
+  return { ...query, items: query.data?.pages.flatMap((page) => page.items) ?? [] }
 }
 
 /** Loaded and nothing in it, as opposed to not loaded or failed. */
@@ -38,15 +37,14 @@ function isEmpty(group: Group): boolean {
 
 const HEADING =
   'rounded-sm font-semibold text-title outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
-const LIST = 'mt-2 divide-y'
 
-export function ListsLoading() {
+function ListsLoading() {
   return (
-    <div role="status" className="mt-8 grid gap-3">
+    <div role="status" className="mt-6 grid gap-3">
       <span className="sr-only">Loading your bookings</span>
-      <Skeleton className="h-7 w-40" />
-      <Skeleton className="h-14" />
-      <Skeleton className="h-14" />
+      <Skeleton className="h-24 rounded-2xl" />
+      <Skeleton className="h-24 rounded-2xl" />
+      <Skeleton className="h-24 rounded-2xl" />
     </div>
   )
 }
@@ -84,157 +82,72 @@ function ShowMore({ group, what }: { group: Group; what: string }) {
   )
 }
 
-/** Confirmed jobs still to come, under the day each falls on. */
-function ComingUp({ group, viewer }: { group: Group; viewer: BookingViewer }) {
-  const days: { date: string; heading: string; jobs: Booking[] }[] = []
-  for (const booking of group.items) {
-    const date = localDate(new Date(booking.scheduledStart), booking.timeZone)
-    const last = days.at(-1)
-    if (last?.date === date) last.jobs.push(booking)
-    else {
-      const heading = dayHeading(booking.scheduledStart, booking.timeZone)
-      days.push({ date, heading, jobs: [booking] })
-    }
-  }
-  return (
-    <>
-      {days.map((day) => (
-        <div key={day.date} className="mt-4">
-          <h3 className="text-muted-foreground text-sm">{day.heading}</h3>
-          <ul className="divide-y">
-            {day.jobs.map((booking) => (
-              <li key={booking.id}>
-                <ComingRow booking={booking} viewer={viewer} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      <LoadError groups={[group]} />
-      <ShowMore group={group} what="jobs" />
-    </>
-  )
-}
-
-function Section({
-  title,
-  heading,
+function Rows({
+  bookings,
+  viewer,
+  as,
+  actions,
   children,
 }: {
-  title: string
-  heading?: React.Ref<HTMLHeadingElement>
-  children: ReactNode
+  bookings: Booking[]
+  viewer: BookingViewer
+  as?: 'h2' | 'h3'
+  actions?: { controls: BookingControls; focusAfter: RefObject<HTMLElement | null> }
+  /** Rows of another kind, after the bookings. */
+  children?: ReactNode
 }) {
-  const id = useId()
   return (
-    <section aria-labelledby={id}>
-      <h2 ref={heading} id={id} tabIndex={-1} className={HEADING}>
-        {title}
-      </h2>
+    <ul className="mt-3 grid gap-3">
+      {bookings.map((booking) => (
+        <li key={booking.id}>
+          <BookingRow booking={booking} viewer={viewer} as={as} actions={actions} />
+        </li>
+      ))}
       {children}
-    </section>
+    </ul>
   )
 }
 
-/**
- * The pro's open work: what needs them (requests by start time, then passed jobs to mark
- * completed), then what's coming. `extra` is one more thing that needs them, and `loading` holds
- * the lists back until the page has all it shows, so nothing is pushed down as answers arrive.
- */
-export function ProOpenJobs({ extra, loading }: { extra?: ReactNode; loading?: boolean }) {
-  const requested = useGroup('REQUESTED')
-  const toComplete = useGroup('TO_COMPLETE')
-  const upcoming = useGroup('UPCOMING')
+/** Everything not over yet, in one list by date. The pro can answer and complete from it. */
+function UpcomingBookings({ viewer }: { viewer: BookingViewer }) {
+  const open = useGroup('OPEN')
   const { controls, notice, dialog } = useBookingControls()
-  // Stays on the page whatever leaves the list, so it can take the focus of a row that went.
-  const heading = useRef<HTMLHeadingElement>(null)
-  const actions = { controls, focusAfter: heading }
+  // Stays on the page whatever leaves the list, so it can take the focus of a button that went.
+  const region = useRef<HTMLElement>(null)
+  if (open.isPending) return <ListsLoading />
+  const isPro = viewer === 'PROVIDER'
 
-  if (loading || requested.isPending || toComplete.isPending || upcoming.isPending) {
-    return <ListsLoading />
-  }
-
-  const waiting = [...requested.items, ...toComplete.items]
-  const nothingNeeded = isEmpty(requested) && isEmpty(toComplete) && !extra
   return (
-    <div className="mt-8">
+    <section
+      ref={region}
+      tabIndex={-1}
+      aria-label="Upcoming bookings"
+      className="mt-6 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
       {notice}
       {dialog}
-      <div className="grid gap-10">
-        <Section title="Needs you" heading={heading}>
-          <LoadError groups={[requested, toComplete]} />
-          {nothingNeeded ? (
-            <p className="mt-3 text-muted-foreground">
-              {isEmpty(upcoming)
-                ? 'No requests or jobs right now.'
-                : 'Nothing needs you right now.'}
-            </p>
-          ) : (
-            <ul className={LIST}>
-              {waiting.map((booking) => (
-                <li key={booking.id}>
-                  <WaitingRow booking={booking} viewer="PROVIDER" actions={actions} />
-                </li>
-              ))}
-              {extra ? <li>{extra}</li> : null}
-            </ul>
-          )}
-          <ShowMore group={requested} what="requests" />
-          <ShowMore group={toComplete} what="jobs to complete" />
-        </Section>
-        {isEmpty(upcoming) && nothingNeeded ? null : (
-          <Section title="Coming up">
-            {isEmpty(upcoming) ? (
-              <p className="mt-3 text-muted-foreground">No jobs coming up.</p>
-            ) : (
-              <ComingUp group={upcoming} viewer="PROVIDER" />
-            )}
-          </Section>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** The customer's open bookings: the jobs that are on, then the requests still unanswered. */
-export function CustomerOpenBookings() {
-  const upcoming = useGroup('UPCOMING')
-  const requested = useGroup('REQUESTED')
-
-  if (upcoming.isPending || requested.isPending) return <ListsLoading />
-
-  if (isEmpty(upcoming) && isEmpty(requested)) {
-    return (
-      <div className="mt-8 flex flex-col items-start gap-4">
-        <p className="text-muted-foreground">Nothing coming up.</p>
-        <Button asChild size="lg">
-          <Link to="/pros">Find a pro</Link>
-        </Button>
-      </div>
-    )
-  }
-
-  return (
-    <div className="mt-8 grid gap-10">
-      <LoadError groups={[upcoming, requested]} />
-      {upcoming.items.length > 0 ? (
-        <Section title="Coming up">
-          <ComingUp group={upcoming} viewer="CUSTOMER" />
-        </Section>
-      ) : null}
-      {requested.items.length > 0 ? (
-        <Section title="Waiting for an answer">
-          <ul className={LIST}>
-            {requested.items.map((booking) => (
-              <li key={booking.id}>
-                <WaitingRow booking={booking} viewer="CUSTOMER" />
-              </li>
-            ))}
-          </ul>
-          <ShowMore group={requested} what="requests" />
-        </Section>
-      ) : null}
-    </div>
+      <LoadError groups={[open]} />
+      {isEmpty(open) ? (
+        isPro ? (
+          <p className="text-muted-foreground">No requests or jobs right now.</p>
+        ) : (
+          <div className="flex flex-col items-start gap-4">
+            <p className="text-muted-foreground">Nothing coming up.</p>
+            <Button asChild size="lg">
+              <Link to="/pros">Find a pro</Link>
+            </Button>
+          </div>
+        )
+      ) : (
+        <Rows
+          bookings={open.items}
+          viewer={viewer}
+          as="h2"
+          actions={isPro ? { controls, focusAfter: region } : undefined}
+        />
+      )}
+      <ShowMore group={open} what="bookings" />
+    </section>
   )
 }
 
@@ -245,15 +158,9 @@ function PastBookings({ viewer }: { viewer: BookingViewer }) {
     <section aria-label="Past bookings" className="mt-6">
       <LoadError groups={[past]} />
       {isEmpty(past) ? (
-        <p className="mt-2 text-muted-foreground">No past bookings.</p>
+        <p className="text-muted-foreground">No past bookings.</p>
       ) : (
-        <ul className="divide-y">
-          {past.items.map((booking) => (
-            <li key={booking.id}>
-              <PastRow booking={booking} viewer={viewer} />
-            </li>
-          ))}
-        </ul>
+        <Rows bookings={past.items} viewer={viewer} as="h2" />
       )}
       <ShowMore group={past} what="past bookings" />
     </section>
@@ -266,7 +173,7 @@ const TABS = [
 ]
 
 /** A bookings page's two views, with the chosen one in the address. */
-export function BookingTabs({ viewer, open }: { viewer: BookingViewer; open: ReactNode }) {
+export function BookingTabs({ viewer }: { viewer: BookingViewer }) {
   const past = useSearchParams()[0].get('tab') === 'past'
   return (
     <>
@@ -287,7 +194,77 @@ export function BookingTabs({ viewer, open }: { viewer: BookingViewer; open: Rea
           </Link>
         ))}
       </nav>
-      {past ? <PastBookings viewer={viewer} /> : open}
+      {past ? <PastBookings viewer={viewer} /> : <UpcomingBookings viewer={viewer} />}
     </>
+  )
+}
+
+/**
+ * The pro's dashboard lists: what needs them (requests by start time, then passed jobs to mark
+ * completed), then the next few confirmed jobs. `extra` is one more thing that needs them, and
+ * `loading` holds the lists back until the page has all it shows, so nothing is pushed down as
+ * answers arrive.
+ */
+export function ProWork({ extra, loading }: { extra?: ReactNode; loading?: boolean }) {
+  const requested = useGroup('REQUESTED')
+  const toComplete = useGroup('TO_COMPLETE')
+  const next = useGroup('UPCOMING', NEXT_JOBS)
+  const { controls, notice, dialog } = useBookingControls()
+  // Stays on the page whatever leaves the list, so it can take the focus of a row that went.
+  const heading = useRef<HTMLHeadingElement>(null)
+  const needsId = useId()
+  const nextId = useId()
+  const actions = { controls, focusAfter: heading }
+
+  if (loading || requested.isPending || toComplete.isPending || next.isPending) {
+    return <ListsLoading />
+  }
+
+  const waiting = [...requested.items, ...toComplete.items]
+  const nothingNeeded = isEmpty(requested) && isEmpty(toComplete) && !extra
+  return (
+    <div className="mt-6 grid gap-10">
+      {notice}
+      {dialog}
+      <section aria-labelledby={needsId}>
+        <h2 ref={heading} id={needsId} tabIndex={-1} className={HEADING}>
+          Needs you
+        </h2>
+        <LoadError groups={[requested, toComplete]} />
+        {nothingNeeded ? (
+          <p className="mt-3 text-muted-foreground">
+            {isEmpty(next) ? 'No requests or jobs right now.' : 'Nothing needs you right now.'}
+          </p>
+        ) : (
+          <Rows bookings={waiting} viewer="PROVIDER" actions={actions}>
+            {extra ? <li>{extra}</li> : null}
+          </Rows>
+        )}
+        <ShowMore group={requested} what="requests" />
+        <ShowMore group={toComplete} what="jobs to complete" />
+      </section>
+      {isEmpty(next) && nothingNeeded ? null : (
+        <section aria-labelledby={nextId}>
+          <div className="flex items-center justify-between gap-4">
+            <h2 id={nextId} className={HEADING}>
+              Next jobs
+            </h2>
+            <Link
+              to="/pro/bookings"
+              className="inline-flex min-h-11 items-center gap-1 rounded-sm font-semibold text-primary text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              All bookings
+              <ChevronRight aria-hidden="true" className="size-4" />
+            </Link>
+          </div>
+          <LoadError groups={[next]} />
+          {isEmpty(next) ? (
+            <p className="mt-3 text-muted-foreground">No jobs coming up.</p>
+          ) : (
+            <Rows bookings={next.items} viewer="PROVIDER" />
+          )}
+        </section>
+      )}
+    </div>
   )
 }

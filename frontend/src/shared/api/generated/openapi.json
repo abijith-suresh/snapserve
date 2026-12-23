@@ -1650,7 +1650,7 @@
     },
     "/api/v1/bookings" : {
       "get" : {
-        "description" : "A customer's own requests, or a pro's bookings. Without a group, all of them, latest start first. PAST lists latest first and includes confirmed jobs that have ended but aren't marked completed yet; TO_COMPLETE lists only those. The other groups list soonest first.",
+        "description" : "A customer's own requests, or a pro's bookings. Without a group, all of them, latest start first. OPEN lists everything not over: requests and confirmed jobs, including ended ones not yet marked completed (TO_COMPLETE lists only those). PAST lists declined, cancelled, expired and completed bookings, latest first. The other groups list soonest first. No list carries a phone number.",
         "operationId" : "listMyBookings",
         "parameters" : [ {
           "description" : "Only this group of bookings",
@@ -1659,7 +1659,7 @@
           "required" : false,
           "schema" : {
             "type" : "string",
-            "enum" : [ "REQUESTED", "UPCOMING", "TO_COMPLETE", "PAST" ]
+            "enum" : [ "OPEN", "REQUESTED", "UPCOMING", "TO_COMPLETE", "PAST" ]
           }
         }, {
           "description" : "Page number, from 0",
@@ -4537,6 +4537,11 @@
           "id" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "phone" : {
+            "type" : "string",
+            "description" : "Only for the pro, on a single CONFIRMED booking, and only if the customer gave one; absent otherwise and from every list",
+            "example" : "+91 98765 43210"
           }
         },
         "required" : [ "displayName", "id" ]
@@ -4569,6 +4574,11 @@
           "id" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "phone" : {
+            "type" : "string",
+            "description" : "Only for the customer, on a single CONFIRMED booking; absent otherwise and from every list",
+            "example" : "+91 98765 43210"
           },
           "photoUrl" : {
             "type" : "string",

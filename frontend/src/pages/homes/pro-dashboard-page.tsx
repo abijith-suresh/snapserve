@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Page } from '@/components/layout/page'
-import { ProOpenJobs } from '@/features/booking/booking-group'
+import { ProWork } from '@/features/booking/booking-group'
 import {
   type ProviderProfile,
   useMyOfferings,
@@ -15,7 +15,7 @@ import { useMyReviews } from '@/features/review/api'
 
 /**
  * The pro's home, behind the onboarding gate and built to decide from on a phone: anything that
- * stops bookings, then what needs them, then what's coming.
+ * stops bookings, then what needs them, then the next few jobs.
  */
 export function ProDashboardPage() {
   const profile = useMyProfile()
@@ -49,13 +49,13 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
           All your services are paused, so customers can’t find you.
         </Blocker>
       ) : null}
-      <ProOpenJobs
+      <ProWork
         loading={loading}
         extra={
           waiting ? (
             <Link
               to="/pro/reviews"
-              className="-mx-3 flex min-h-14 items-center justify-between gap-3 rounded-lg px-3 py-3 font-semibold outline-none transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border bg-card p-4 font-semibold shadow-xs outline-none transition-colors hover:border-primary/50 hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-muted"
             >
               {waiting === 1
                 ? '1 review is waiting for your reply'
