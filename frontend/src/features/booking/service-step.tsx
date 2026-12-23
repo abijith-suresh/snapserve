@@ -148,7 +148,14 @@ function ServiceChoice({
       className="min-w-0"
     >
       <legend className="mb-2 font-medium text-sm">Service</legend>
-      <div ref={list} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Two or four go in twos, so none is left on a row of its own. */}
+      <div
+        ref={list}
+        className={cn(
+          'grid gap-2 sm:grid-cols-2',
+          offerings.length !== 2 && offerings.length !== 4 && 'lg:grid-cols-3'
+        )}
+      >
         {offerings.map((item) => (
           <label
             key={item.id}
