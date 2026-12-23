@@ -35,10 +35,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), preloadFonts()],
   server: {
     // The browser only talks to the dev server; /api is forwarded to the API, so no CORS is involved.
+    // The Host header stays the dev server's (no changeOrigin): the API then sees the browser's Origin
+    // as same-origin, as it does behind nginx, instead of checking it against its CORS list.
     proxy: {
       '/api': {
         target: process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080',
-        changeOrigin: true,
       },
     },
   },
