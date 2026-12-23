@@ -81,7 +81,7 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
     await expect(customer.getByRole('heading', { name: /Service and time/ })).toBeVisible()
     // Their only service is already chosen.
     await expect(customer.getByText('Switchboard repair', { exact: true })).toBeVisible()
-    // The latest free day of the month the calendar opens on.
+    // The last bookable day.
     const day = customer
       .getByRole('grid')
       .getByRole('button', { name: /, \d+ free times?$/ })

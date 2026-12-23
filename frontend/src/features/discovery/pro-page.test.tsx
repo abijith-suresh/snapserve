@@ -1,5 +1,4 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
-import type { UserEvent } from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { renderApp } from '@/test/render'
 import { HttpResponse, http, page, problem, proCard, publicProvider, server } from '@/test/server'
@@ -37,17 +36,6 @@ const dayButton = (card: HTMLElement, days: number) =>
   })
 
 const dayCell = (card: HTMLElement, days: number) => dayButton(card, days).closest('td')
-
-/** Turns the calendar on to the month of that day, if today's month ends before it. */
-async function showMonthOf(user: UserEvent, card: HTMLElement, days: number) {
-  const month = (offset: number) => daysFromNow(offset).slice(0, 7)
-  // It opens on tomorrow's month.
-  for (let turns = 1; turns <= days; turns++) {
-    if (month(turns) !== month(turns - 1) && turns > 1) {
-      await user.click(within(card).getByRole('button', { name: 'Next month' }))
-    }
-  }
-}
 
 function stubPro(overrides: Parameters<typeof publicProvider>[0] = {}) {
   const durations: number[] = []
@@ -140,7 +128,6 @@ describe('a pro’s public page', () => {
     const card = await screen.findByRole('region', { name: 'Next available' })
     await within(card).findByRole('grid')
 
-    await showMonthOf(user, card, 2)
     await user.click(dayButton(card, 2))
     expect(within(card).getByRole('heading', { name: heading(2) })).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: 'Book Ravi' }).getAttribute('href')).toContain(
@@ -195,7 +182,6 @@ describe('a pro’s public page', () => {
       `2 free times, ${longDate(daysFromNow(1))}`
     )
 
-    await showMonthOf(user, card, 2)
     await user.click(dayButton(card, 2))
     expect(within(card).getByRole('status')).toHaveTextContent(
       `2 free times, ${longDate(daysFromNow(2))}`
@@ -248,7 +234,6 @@ describe('a pro’s public page', () => {
     const card = await screen.findByRole('region', { name: 'Next available' })
     await within(card).findByRole('grid')
 
-    await showMonthOf(user, card, 30)
     await user.click(dayButton(card, 30))
     expect(within(card).getByRole('heading', { name: heading(30) })).toBeInTheDocument()
   })

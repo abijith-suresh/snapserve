@@ -11,7 +11,7 @@ const day = (date: string, times = 2) => ({
   starts: Array.from({ length: times }, (_, index) => `${date}T0${index + 3}:30:00Z`),
 })
 
-/** 24 December is a Thursday; 2027 starts on a Friday. */
+/** Today is Wednesday 23 December 2026, and the window runs to Friday 22 January. */
 const DAYS = [
   day('2026-12-24', 8),
   day('2026-12-26'),
@@ -39,12 +39,18 @@ function Calendar({ days = DAYS, timeZone = ZONE }) {
   )
 }
 
-const month = () => screen.getByRole('grid').getAttribute('aria-labelledby') as string
-const title = () => document.getElementById(month())
-/** A day of the month on screen, by the start of its name: "Thursday, 24 December". */
+const title = () =>
+  document.getElementById(screen.getByRole('grid').getAttribute('aria-labelledby') as string)
+/** A day, by the start of its name: "Thursday, 24 December 2026". */
 const dayButton = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, `) })
-const button = (name: string) => screen.getByRole('button', { name })
 const chosenCells = () => screen.getByRole('grid').querySelectorAll('td[aria-selected="true"]')
+
+/** Each week's cells: what a day reads, or '' where the grid has no day. */
+const weeks = () =>
+  screen
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent))
 
 /** The one day Tab reaches. */
 function tabStop(): string | null | undefined {
@@ -65,10 +71,10 @@ afterEach(() => {
 })
 
 describe('the day calendar', () => {
-  it('opens on the first free day, in a week that starts on Monday', () => {
+  it('shows every bookable day at once, from this week, Monday first', () => {
     render(<Calendar />)
 
-    expect(title()).toHaveTextContent('December 2026')
+    expect(title()).toHaveTextContent('December 2026 to January 2027')
     expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       'Mo',
       'Tu',
@@ -78,11 +84,15 @@ describe('the day calendar', () => {
       'Sa',
       'Su',
     ])
-    // 1 December 2026 is a Tuesday, so it sits in the second column.
-    const [, firstWeek] = screen.getAllByRole('row')
-    const cells = (firstWeek as HTMLElement).querySelectorAll('td')
-    expect(cells[0]).toBeEmptyDOMElement()
-    expect(cells[1]).toHaveTextContent('1')
+    // Nothing before today or after the 30 days, and the new month is named on its 1st.
+    expect(weeks()).toEqual([
+      ['', '', '23', '24', '25', '26', '27'],
+      ['28', '29', '30', '31', '1 Jan', '2', '3'],
+      ['4', '5', '6', '7', '8', '9', '10'],
+      ['11', '12', '13', '14', '15', '16', '17'],
+      ['18', '19', '20', '21', '22', '', ''],
+    ])
+    expect(screen.queryByRole('button', { name: /month/i })).toBeNull()
 
     const first = dayButton('Thursday, 24 December 2026')
     expect(first).toHaveAccessibleName(/, 8 free times$/)
@@ -91,14 +101,47 @@ describe('the day calendar', () => {
     expect(tabStop()).toBe('2026-12-24')
   })
 
-  it('has six rows of days whatever the month needs, so its height never changes', async () => {
-    const user = userEvent.setup()
-    // August 2027 starts on a Sunday and needs all six; December 2026 needs five.
-    render(<Calendar days={[day('2026-12-24'), day('2027-08-31')]} />)
-    expect(screen.getAllByRole('row')).toHaveLength(7)
-    await user.click(button('Next month'))
-    expect(screen.getAllByRole('row')).toHaveLength(7)
-    expect(dayButton('Tuesday, 31 August 2027')).toBeInTheDocument()
+  it('draws a stepped rule where the month changes', () => {
+    render(<Calendar />)
+    const cell = (name: string) => dayButton(name).closest('td')
+
+    expect(cell('Friday, 1 January 2027')).toHaveClass('border-t', 'border-l')
+    expect(cell('Saturday, 2 January 2027')).toHaveClass('border-t')
+    expect(cell('Saturday, 2 January 2027')).not.toHaveClass('border-l')
+    expect(cell('Thursday, 7 January 2027')).toHaveClass('border-t')
+    expect(cell('Friday, 8 January 2027')).not.toHaveClass('border-t')
+    expect(cell('Thursday, 31 December 2026')).not.toHaveClass('border-t')
+  })
+
+  it.each([
+    // Today, the range, the weeks it takes, and the first and last days.
+    ['2027-02-01', 'February to March 2027', 5, 'Monday, 1 February', 'Wednesday, 3 March'],
+    [
+      '2026-12-27',
+      'December 2026 to January 2027',
+      6,
+      'Sunday, 27 December',
+      'Tuesday, 26 January',
+    ],
+    ['2027-03-01', 'March 2027', 5, 'Monday, 1 March', 'Wednesday, 31 March'],
+  ])('has the same rows for a month from %s, whatever is free', (today, range, rows, from, to) => {
+    vi.setSystemTime(new Date(`${today}T06:00:00Z`))
+    render(<Calendar days={[day(today)]} />)
+
+    expect(title()).toHaveTextContent(range)
+    expect(weeks()).toHaveLength(rows)
+    const days = screen.getByRole('grid').querySelectorAll('[data-date]')
+    expect(days).toHaveLength(31)
+    expect(days[0]).toHaveAccessibleName(new RegExp(`^${from} `))
+    expect(days[30]).toHaveAccessibleName(new RegExp(`^${to} `))
+  })
+
+  it('never leaves out a free day, even one past the window it expects', () => {
+    // A page left open past midnight, or a browser clock a day behind.
+    render(<Calendar days={[day('2026-12-24'), day('2027-01-25')]} />)
+
+    expect(dayButton('Monday, 25 January 2027')).toHaveAccessibleName(/, 2 free times$/)
+    expect(weeks()).toHaveLength(6)
   })
 
   it('picks free days only, and says how many times each has', async () => {
@@ -110,6 +153,7 @@ describe('the day calendar', () => {
     expect(full).toHaveAttribute('aria-disabled', 'true')
     await user.click(full)
     expect(picked).not.toHaveBeenCalled()
+    expect(dayButton('Friday, 1 January 2027')).toHaveAccessibleName(/, 1 free time$/)
 
     await user.click(dayButton('Saturday, 26 December 2026'))
     expect(picked).toHaveBeenCalledExactlyOnceWith('2026-12-26')
@@ -122,68 +166,25 @@ describe('the day calendar', () => {
     expect(picked).toHaveBeenCalledTimes(1)
   })
 
-  it('turns between the months that have free days, into the new year', async () => {
-    const user = userEvent.setup()
-    render(<Calendar />)
-
-    const previous = button('Previous month')
-    const next = button('Next month')
-    expect(previous).toHaveAttribute('aria-disabled', 'true')
-    await user.click(previous)
-    expect(title()).toHaveTextContent('December 2026')
-
-    await user.click(next)
-    expect(title()).toHaveTextContent('January 2027')
-    expect(dayButton('Friday, 1 January 2027')).toHaveAccessibleName(/, 1 free time$/)
-    // Turning the page chooses nothing, and leaves focus on the arrow, even at the last month.
-    expect(picked).not.toHaveBeenCalled()
-    expect(next).toHaveAttribute('aria-disabled', 'true')
-    expect(next).toHaveFocus()
-    expect(tabStop()).toBe('2027-01-01')
-
-    await user.click(previous)
-    expect(title()).toHaveTextContent('December 2026')
-    expect(tabStop()).toBe('2026-12-24')
-  })
-
-  it('skips a month with nothing free', async () => {
-    const user = userEvent.setup()
-    render(<Calendar days={[day('2027-01-31'), day('2027-03-02')]} />)
-
-    await user.click(button('Next month'))
-    expect(title()).toHaveTextContent('March 2027')
-
-    await user.click(button('Previous month'))
-    dayButton('Sunday, 31 January 2027').focus()
-    await user.keyboard('{ArrowRight}')
-    expect(dayButton('Monday, 1 March 2027')).toHaveFocus()
-    await user.keyboard('{ArrowLeft}')
-    expect(dayButton('Sunday, 31 January 2027')).toHaveFocus()
-  })
-
-  it('shows today’s month with nothing to pick when there are no free days', async () => {
+  it('has nothing to pick, and starts at today, when there are no free days', async () => {
     const user = userEvent.setup()
     render(<Calendar days={[]} />)
 
-    expect(title()).toHaveTextContent('December 2026')
-    expect(button('Previous month')).toHaveAttribute('aria-disabled', 'true')
-    expect(button('Next month')).toHaveAttribute('aria-disabled', 'true')
+    expect(weeks()).toHaveLength(5)
     expect(screen.queryByRole('button', { name: /, \d+ free times?$/ })).toBeNull()
     expect(chosenCells()).toHaveLength(0)
     expect(tabStop()).toBe('2026-12-23')
 
-    dayButton('Wednesday, 23 December 2026').focus()
+    await user.tab()
     await user.keyboard('{ArrowRight}{Enter}')
     expect(dayButton('Thursday, 24 December 2026')).toHaveFocus()
     expect(picked).not.toHaveBeenCalled()
   })
 
-  it('moves by day, week, week end and month with the keyboard, then picks', async () => {
+  it('moves by day, week, week end and four weeks with the keyboard, then picks', async () => {
     const user = userEvent.setup()
     render(<Calendar />)
 
-    await user.tab()
-    await user.tab()
     await user.tab()
     expect(dayButton('Thursday, 24 December 2026')).toHaveFocus()
 
@@ -193,23 +194,20 @@ describe('the day calendar', () => {
     }
     await press('{ArrowRight}', 'Friday, 25 December 2026')
     await press('{ArrowLeft}', 'Thursday, 24 December 2026')
-    await press('{ArrowUp}', 'Thursday, 17 December 2026')
-    await press('{ArrowDown}', 'Thursday, 24 December 2026')
-    await press('{Home}', 'Monday, 21 December 2026')
-    await press('{End}', 'Sunday, 27 December 2026')
-    // Nothing earlier has free days, so it stays.
+    // The week above is over: it stays.
+    await press('{ArrowUp}', 'Thursday, 24 December 2026')
+    await press('{ArrowDown}', 'Thursday, 31 December 2026')
+    await press('{ArrowDown}', 'Thursday, 7 January 2027')
+    await press('{Home}', 'Monday, 4 January 2027')
+    await press('{End}', 'Sunday, 10 January 2027')
+    // As many of the four weeks as there are, on the same weekday.
+    await press('{PageDown}', 'Sunday, 17 January 2027')
     await press('{PageUp}', 'Sunday, 27 December 2026')
-    await press('{PageDown}', 'Wednesday, 27 January 2027')
-    expect(title()).toHaveTextContent('January 2027')
-    await press('{ArrowDown}', 'Wednesday, 27 January 2027')
-    await press('{PageUp}', 'Sunday, 27 December 2026')
-    // Into the next month a day at a time.
-    await press('{End}', 'Sunday, 27 December 2026')
-    await press('{ArrowDown}', 'Sunday, 3 January 2027')
-    expect(tabStop()).toBe('2027-01-03')
+    await press('{PageDown}', 'Sunday, 17 January 2027')
+    expect(tabStop()).toBe('2027-01-17')
     expect(picked).not.toHaveBeenCalled()
 
-    await press('{ArrowUp}', 'Sunday, 27 December 2026')
+    await press('{PageUp}', 'Sunday, 27 December 2026')
     await press('{ArrowLeft}', 'Saturday, 26 December 2026')
     await user.keyboard('{Enter}')
     expect(picked).toHaveBeenLastCalledWith('2026-12-26')
@@ -219,16 +217,24 @@ describe('the day calendar', () => {
     expect(picked).toHaveBeenLastCalledWith('2026-12-24')
   })
 
-  it('stops the week end where the month beyond has nothing free', async () => {
+  it('keeps the keys inside the grid at both ends', async () => {
     const user = userEvent.setup()
-    // 1 December 2026 is a Tuesday: its week starts in November.
-    render(<Calendar days={[day('2026-12-01')]} />)
+    render(<Calendar days={[day('2026-12-23'), day('2027-01-22')]} />)
+    const press = async (key: string, name: string) => {
+      await user.keyboard(key)
+      expect(dayButton(name)).toHaveFocus()
+    }
 
-    dayButton('Tuesday, 1 December 2026').focus()
-    await user.keyboard('{Home}')
-    expect(dayButton('Tuesday, 1 December 2026')).toHaveFocus()
-    await user.keyboard('{ArrowLeft}')
-    expect(dayButton('Tuesday, 1 December 2026')).toHaveFocus()
+    await user.tab()
+    for (const key of ['{ArrowLeft}', '{ArrowUp}', '{PageUp}', '{Home}']) {
+      await press(key, 'Wednesday, 23 December 2026')
+    }
+    // All four weeks fit from the first day.
+    await press('{PageDown}', 'Wednesday, 20 January 2027')
+    await press('{End}', 'Friday, 22 January 2027')
+    for (const key of ['{ArrowRight}', '{ArrowDown}', '{PageDown}', '{End}']) {
+      await press(key, 'Friday, 22 January 2027')
+    }
   })
 
   it('goes by the pro’s time zone, not the browser’s', () => {
@@ -238,10 +244,10 @@ describe('the day calendar', () => {
     expect(new Date().getDate()).toBe(31)
     render(<Calendar days={[day('2027-01-02')]} />)
 
-    const today = dayButton('Friday, 1 January 2027')
-    expect(today).toHaveAttribute('aria-current', 'date')
+    expect(title()).toHaveTextContent('January 2027')
+    expect(dayButton('Friday, 1 January 2027')).toHaveAttribute('aria-current', 'date')
     expect(screen.getByRole('grid').querySelectorAll('[aria-current="date"]')).toHaveLength(1)
-    // The dates stay where the API put them: 2 January is a Saturday, the sixth column.
+    expect(weeks()[0]).toEqual(['', '', '', '', '1 Jan', '2', '3'])
     const cell = dayButton('Saturday, 2 January 2027').closest('td') as HTMLTableCellElement
     expect(cell.cellIndex).toBe(5)
     expect(cell).toHaveAttribute('aria-selected', 'true')

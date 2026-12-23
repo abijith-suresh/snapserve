@@ -57,8 +57,8 @@ export function TimePicker({
     return (
       <div role="status" className={LAYOUT}>
         <span className="sr-only">Loading free times</span>
-        <DayCalendarSkeleton className="max-w-sm md:max-w-none" />
-        <div className={cn(TIMES, 'md:pt-11')}>
+        <DayCalendarSkeleton timeZone={timeZone} className="max-w-sm md:max-w-none" />
+        <div className={cn(TIMES, 'md:pt-7')}>
           {['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((key) => (
             <Skeleton key={key} className="h-11 rounded-lg" />
           ))}
@@ -104,10 +104,10 @@ export function TimePicker({
         aria-describedby={error ? `${ids}-error` : undefined}
       >
         {/* The height of the calendar's title, so the two line up side by side. */}
-        <legend className="font-semibold leading-11">
+        <legend className="font-semibold leading-7">
           <span className="sr-only">Start time on</span> {longDate(day.date)}
         </legend>
-        <div className={TIMES}>
+        <div className={cn(TIMES, 'mt-1')}>
           {day.starts.map((item) => {
             const checked = sameInstant(item, start)
             return (

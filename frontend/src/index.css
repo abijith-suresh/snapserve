@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* A wide screen tall enough to keep a pro's whole booking card in view. */
+@custom-variant pinned (@media (width >= 64rem) and (height >= 56rem));
 
 /*
  * Stand-in while the typeface downloads: Arial resized to Bricolage Grotesque's widths and line

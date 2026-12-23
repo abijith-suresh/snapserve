@@ -1,6 +1,4 @@
-import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react'
-import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { type KeyboardEvent, useId, useRef, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { addDays, localDate, longDate } from '@/features/discovery/format'
 import { cn } from '@/lib/utils'
@@ -10,8 +8,8 @@ export const FREE_TILE = 'border-success/30 bg-success-soft text-success hover:b
 export const CHOSEN_TILE = 'border-primary bg-primary text-primary-foreground shadow-sm'
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-/** Six weeks hold any month, so the grid is the same height whichever one shows. */
-const WEEKS = [0, 1, 2, 3, 4, 5]
+/** How far past today, in the pro's zone, the API offers start times. */
+const HORIZON_DAYS = 30
 
 interface DayCalendarProps {
   /** The days with free start times, in order, dated in the pro's zone. */
@@ -25,72 +23,38 @@ interface DayCalendarProps {
 }
 
 /**
- * A month of days, Monday first, with the free ones to pick from: the ARIA date grid pattern, with
- * one tab stop, arrows, Home, End, Page Up and Page Down. It only moves between months that have
- * free days. Dates stay YYYY-MM-DD strings throughout, so the browser's time zone never shifts one.
+ * Every bookable day at once: whole weeks, Monday first, from this week to the last the API offers,
+ * with the free days to pick from. The ARIA date grid pattern, with one tab stop, arrows, Home,
+ * End, Page Up and Page Down. Dates stay YYYY-MM-DD strings throughout, so the browser's time zone
+ * never shifts one.
  */
 export function DayCalendar({ days, selected, onSelect, timeZone, className }: DayCalendarProps) {
   const titleId = useId()
   const grid = useRef<HTMLTableElement>(null)
   const counts = new Map(days.map((day) => [day.date, day.starts.length]))
-  const today = localDate(new Date(), timeZone)
-  const home = selected ?? days[0]?.date ?? today
-  const free = [...new Set(days.map((day) => monthOf(day.date)))]
-  const months = free.length ? free : [monthOf(home)]
+  // Held while the calendar shows, so its rows never change under someone's finger.
+  const [today] = useState(() => localDate(new Date(), timeZone))
+  const { first, last, weeks } = calendarWindow(today, days)
 
-  // Where the person has looked since choosing a day. Another choice brings its own month up.
+  // Where the keys or a press have taken the tab stop since a day was last chosen.
   const [browsed, setBrowsed] = useState<{ from: string | undefined; date: string } | null>(null)
   if (browsed && browsed.from !== selected) setBrowsed(null)
-  // The day holding the grid's one tab stop; its month is the one shown.
   const cursor =
-    browsed && browsed.from === selected && months.includes(monthOf(browsed.date))
-      ? browsed.date
-      : home
-  const month = monthOf(cursor)
-  const previous = months.filter((item) => item < month).at(-1)
-  const next = months.find((item) => item > month)
-  const browse = (date: string) => setBrowsed({ from: selected, date })
+    browsed && browsed.from === selected ? browsed.date : (selected ?? days[0]?.date ?? today)
 
-  /** Turns to a month, with the tab stop on the chosen day if it's there, else its first free one. */
-  const show = (target: string) => {
-    const date =
-      selected && monthOf(selected) === target
-        ? selected
-        : days.find((day) => monthOf(day.date) === target)?.date
-    if (date) browse(date)
-  }
-
-  // Focus follows the keys, once the day they lead to is on screen.
-  const wantsFocus = useRef(false)
-  useLayoutEffect(() => {
-    if (!wantsFocus.current) return
-    wantsFocus.current = false
-    grid.current?.querySelector<HTMLButtonElement>(`[data-date="${cursor}"]`)?.focus()
-  })
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
-    const target = keyTarget(event.key, cursor, months)
+    const target = keyTarget(event.key, cursor, first, last)
     if (!target) return
     event.preventDefault()
-    if (target === cursor) return
-    wantsFocus.current = true
-    browse(target)
+    grid.current?.querySelector<HTMLButtonElement>(`[data-date="${target}"]`)?.focus()
   }
-
-  const lead = weekdayOf(`${month}-01`)
-  const length = daysIn(month)
 
   return (
     <div className={className}>
-      <div className="flex h-11 items-center justify-between gap-2">
-        <p id={titleId} aria-live="polite" className="font-semibold">
-          {monthTitle(month)}
-        </p>
-        <div className="flex">
-          <MonthButton label="Previous month" icon={ChevronLeft} month={previous} onShow={show} />
-          <MonthButton label="Next month" icon={ChevronRight} month={next} onShow={show} />
-        </div>
-      </div>
+      <p id={titleId} className="font-semibold leading-7">
+        {rangeTitle(first, last)}
+      </p>
       <table
         ref={grid}
         role="grid"
@@ -105,7 +69,7 @@ export function DayCalendar({ days, selected, onSelect, timeZone, className }: D
                 key={name}
                 scope="col"
                 abbr={name}
-                className="h-8 p-0 font-medium text-muted-foreground text-xs"
+                className="h-6 p-0 font-medium text-muted-foreground text-xs"
               >
                 {name.slice(0, 2)}
               </th>
@@ -113,39 +77,48 @@ export function DayCalendar({ days, selected, onSelect, timeZone, className }: D
           </tr>
         </thead>
         <tbody>
-          {WEEKS.map((week) => (
-            <tr key={week}>
-              {WEEKDAYS.map((name, column) => {
-                const number = week * 7 + column - lead + 1
-                if (number < 1 || number > length) return <td key={name} className="h-11.5 p-0" />
-                const date = `${month}-${pad(number)}`
+          {weeks.map((week) => (
+            <tr key={week[0]}>
+              {week.map((date) => {
+                const number = Number(date.slice(8))
+                // A stepped rule runs between two months: over the new one's first seven days,
+                // and down the side of its 1st.
+                const newMonth = monthOf(date) !== monthOf(first)
+                const edge = cn(
+                  'h-11 p-0',
+                  newMonth && number <= 7 && 'border-input border-t',
+                  newMonth && number === 1 && date !== week[0] && 'border-input border-l'
+                )
+                if (date < first || date > last) return <td key={date} className={edge} />
                 const count = counts.get(date) ?? 0
                 const chosen = date === selected
                 return (
-                  <td key={name} aria-selected={chosen || undefined} className="h-11.5 p-0">
+                  <td key={date} aria-selected={chosen || undefined} className={edge}>
                     <button
                       type="button"
                       data-date={date}
                       tabIndex={date === cursor ? 0 : -1}
                       aria-label={`${longDate(date, 'numeric')}, ${freeTimes(count)}`}
                       aria-current={date === today ? 'date' : undefined}
-                      // Not `disabled`: the keys walk through every day of the month.
+                      // Not `disabled`: the keys walk through every day.
                       aria-disabled={count ? undefined : true}
                       onClick={() => {
                         if (!count || chosen) return
                         setBrowsed(null)
                         onSelect(date)
                       }}
-                      onFocus={() => browse(date)}
+                      onFocus={() => setBrowsed({ from: selected, date })}
                       className={cn(
                         // The button fills the cell, so the gap between tiles is still a target.
-                        'group block h-11.5 w-full p-px outline-none',
+                        'group block h-11 w-full p-0.5 outline-none',
                         count ? 'cursor-pointer' : 'cursor-default'
                       )}
                     >
                       <span
                         className={cn(
                           'relative flex size-full items-center justify-center rounded-lg border text-sm tabular-nums transition-colors group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50',
+                          // The 1st carries its month's name, and has to fit a narrow cell.
+                          number === 1 && 'whitespace-nowrap text-xs',
                           chosen
                             ? cn(CHOSEN_TILE, 'font-bold')
                             : count
@@ -156,7 +129,7 @@ export function DayCalendar({ days, selected, onSelect, timeZone, className }: D
                               : 'border-transparent text-muted-foreground/70'
                         )}
                       >
-                        {number}
+                        {number === 1 ? `1 ${shortMonth(date)}` : number}
                         {date === today ? (
                           <span
                             aria-hidden="true"
@@ -177,62 +150,50 @@ export function DayCalendar({ days, selected, onSelect, timeZone, className }: D
 }
 
 /** The calendar's shape while free times load, at its exact height. */
-export function DayCalendarSkeleton({ className }: { className?: string }) {
-  return <Skeleton className={cn('h-[22rem] rounded-xl', className)} />
-}
-
-function MonthButton({
-  label,
-  icon: Icon,
-  month,
-  onShow,
+export function DayCalendarSkeleton({
+  timeZone,
+  className,
 }: {
-  label: string
-  icon: LucideIcon
-  /** The month it leads to; none at either end. */
-  month: string | undefined
-  onShow: (month: string) => void
+  timeZone: string
+  className?: string
 }) {
+  const { weeks } = calendarWindow(localDate(new Date(), timeZone), [])
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      // Not `disabled`, which would drop focus on reaching the last month.
-      aria-disabled={month ? undefined : true}
-      aria-label={label}
-      className="size-11 aria-disabled:cursor-default aria-disabled:opacity-35 aria-disabled:hover:bg-transparent"
-      onClick={() => {
-        if (month) onShow(month)
-      }}
-    >
-      <Icon aria-hidden="true" className="size-5" />
-    </Button>
+    <Skeleton
+      className={cn('rounded-xl', className)}
+      // The title and weekday names, then 2.75rem a week.
+      style={{ height: `${3.25 + weeks.length * 2.75}rem` }}
+    />
   )
 }
 
-/** The day a key moves to from `from`, staying within `months`; undefined for other keys. */
-function keyTarget(key: string, from: string, months: string[]): string | undefined {
-  const month = monthOf(from)
-  const earlier = months.filter((item) => item < month).at(-1)
-  const later = months.find((item) => item > month)
+/**
+ * The first and last days that get a cell, and the whole weeks holding them: today and the API's
+ * horizon. A free day outside those widens them rather than being lost, as can happen once an open
+ * page passes midnight, or with a browser clock that's off.
+ */
+function calendarWindow(today: string, days: { date: string }[]) {
+  const horizon = addDays(today, HORIZON_DAYS)
+  const earliest = days[0]?.date ?? today
+  const latest = days.at(-1)?.date ?? horizon
+  const first = earliest < today ? earliest : today
+  const last = latest > horizon ? latest : horizon
+  const weeks: string[][] = []
+  for (let monday = addDays(first, -weekdayOf(first)); monday <= last; ) {
+    const start = monday
+    weeks.push(WEEKDAYS.map((_, column) => addDays(start, column)))
+    monday = addDays(monday, 7)
+  }
+  return { first, last, weeks }
+}
 
-  /** A step of days; past a month with nothing free, to the near end of the next one that has. */
-  const step = (by: number) => {
-    const to = addDays(from, by)
-    if (months.includes(monthOf(to))) return to
-    if (by > 0) return later ? `${later}-01` : from
-    return earlier ? `${earlier}-${pad(daysIn(earlier))}` : from
-  }
-  /** The same date in another month, or its last day when it has no such date. */
-  const turn = (to: string | undefined) =>
-    to ? `${to}-${pad(Math.min(Number(from.slice(8)), daysIn(to)))}` : from
-  /** The start or end of the week, cut short where the month beyond can't be shown. */
-  const weekEnd = (by: number) => {
-    const to = addDays(from, by)
-    if (months.includes(monthOf(to))) return to
-    return `${month}-${pad(by < 0 ? 1 : daysIn(month))}`
-  }
+/** The day a key moves to from `from`, never leaving the grid; undefined for other keys. */
+function keyTarget(key: string, from: string, first: string, last: string): string | undefined {
+  const inside = (date: string) => date >= first && date <= last
+  const step = (by: number) => (inside(addDays(from, by)) ? addDays(from, by) : from)
+  /** Four weeks on or back, or as many as there are, staying on the same weekday. */
+  const page = (direction: 1 | -1) =>
+    [4, 3, 2, 1].map((weeks) => addDays(from, direction * weeks * 7)).find(inside) ?? from
 
   switch (key) {
     case 'ArrowLeft':
@@ -243,14 +204,18 @@ function keyTarget(key: string, from: string, months: string[]): string | undefi
       return step(-7)
     case 'ArrowDown':
       return step(7)
-    case 'Home':
-      return weekEnd(-weekdayOf(from))
-    case 'End':
-      return weekEnd(6 - weekdayOf(from))
+    case 'Home': {
+      const monday = addDays(from, -weekdayOf(from))
+      return monday < first ? first : monday
+    }
+    case 'End': {
+      const sunday = addDays(from, 6 - weekdayOf(from))
+      return sunday > last ? last : sunday
+    }
     case 'PageUp':
-      return turn(earlier)
+      return page(-1)
     case 'PageDown':
-      return turn(later)
+      return page(1)
     default:
       return undefined
   }
@@ -263,23 +228,25 @@ function freeTimes(count: number): string {
 
 const monthOf = (date: string) => date.slice(0, 7)
 
-const pad = (value: number) => String(value).padStart(2, '0')
-
 /** 0 for Monday to 6 for Sunday. */
 function weekdayOf(date: string): number {
   return (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7
 }
 
-function daysIn(month: string): number {
-  // Day 0 of the month after is this month's last.
-  return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate()
+function formatMonth(date: string, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat('en-IN', { ...options, timeZone: 'UTC' }).format(
+    new Date(`${date}T12:00:00Z`)
+  )
 }
 
-/** "December 2026". */
-function monthTitle(month: string): string {
-  return new Intl.DateTimeFormat('en-IN', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${month}-01T12:00:00Z`))
+/** "Jan". */
+const shortMonth = (date: string) => formatMonth(date, { month: 'short' })
+
+/** "December 2026", "March to April 2027" or "December 2026 to January 2027". */
+function rangeTitle(first: string, last: string): string {
+  const to = formatMonth(last, { month: 'long', year: 'numeric' })
+  if (monthOf(first) === monthOf(last)) return to
+  const sameYear = first.slice(0, 4) === last.slice(0, 4)
+  const from = formatMonth(first, { month: 'long', year: sameYear ? undefined : 'numeric' })
+  return `${from} to ${to}`
 }

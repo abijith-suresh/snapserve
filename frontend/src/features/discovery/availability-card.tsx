@@ -12,8 +12,8 @@ import { cn } from '@/lib/utils'
 import { type PublicOffering, type PublicProvider, useProviderSlots } from './api'
 import { firstName, longDate, slotTime } from './format'
 
-/** Times shown for a day before "Show all". */
-const TIMES_SHOWN = 12
+/** Times shown for a day before "Show all": three rows, which keeps the card short. */
+const TIMES_SHOWN = 9
 const TIME_TILE = 'flex h-11 items-center justify-center rounded-lg border font-medium'
 
 /** The length a job blocks: the fixed duration, or the shortest booking for hourly work. */
@@ -73,8 +73,13 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
           : `${day.starts.length} free ${day.starts.length === 1 ? 'time' : 'times'}, ${longDate(day.date)}`
 
   return (
-    <section aria-labelledby={`${ids}-heading`} className="rounded-2xl border bg-card shadow-md">
-      <div className="p-4 sm:p-6">
+    <section
+      aria-labelledby={`${ids}-heading`}
+      // Pinned, it scrolls inside only once "Show all" makes it taller than the window. Book
+      // stays at its foot then, and focus is scrolled clear of it.
+      className="pinned:max-h-[calc(100dvh-7rem)] pinned:scroll-pb-20 pinned:overflow-y-auto rounded-2xl border bg-card shadow-md"
+    >
+      <div className="p-4 pb-3 sm:p-5 sm:pb-3">
         <h2 id={`${ids}-heading`} className="flex items-center gap-2 font-semibold text-xl">
           <CalendarClock aria-hidden="true" className="size-5 text-primary" />
           Next available
@@ -96,7 +101,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
               <SelectField
                 id={`${ids}-service`}
                 label="Service"
-                className="mt-4"
+                className="mt-3"
                 value={offering?.id}
                 onChange={(event) => {
                   // The chosen day stays, if this service has it free.
@@ -115,9 +120,9 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
             <p role="status" className="sr-only">
               {status}
             </p>
-            <div className="mt-4">
+            <div className="mt-3">
               {slots.isPending ? (
-                <SlotsSkeleton />
+                <SlotsSkeleton timeZone={pro.timeZone} />
               ) : slots.isError ? (
                 <div role="alert" className="rounded-xl bg-destructive-soft/60 p-4 text-sm">
                   <p className="font-semibold">Times couldn’t be loaded.</p>
@@ -162,46 +167,49 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                     timeZone={pro.timeZone}
                   />
 
-                  <h3 className="mt-4 font-semibold">{longDate(day.date)}</h3>
-                  <ul aria-label="Free start times" className="mt-2 grid grid-cols-3 gap-2">
-                    {times.map((start) => (
-                      <li key={start} className="text-sm tabular-nums">
-                        {/* Held-over times belong to the last service: same look, no link. */}
-                        {canBook && !slots.isPlaceholderData ? (
-                          <Link
-                            // Everything the first step asks: the flow opens at the next.
-                            to={bookPath(pro.id, {
-                              service: offering?.id ?? null,
-                              date: day.date,
-                              start,
-                            })}
-                            aria-label={`Book ${slotTime(start, pro.timeZone)}, ${longDate(day.date)}`}
-                            className={cn(
-                              TIME_TILE,
-                              FREE_TILE,
-                              'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
-                            )}
-                          >
-                            {slotTime(start, pro.timeZone)}
-                          </Link>
-                        ) : (
-                          <span className={cn(TIME_TILE, canBook ? FREE_TILE : 'bg-muted/50')}>
-                            {slotTime(start, pro.timeZone)}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                  {day.starts.length > TIMES_SHOWN ? (
-                    <Button
-                      variant="link"
-                      className="mt-1 h-11 px-0"
-                      onClick={() => setShowAll((value) => !value)}
-                      aria-expanded={showAll}
-                    >
-                      {showAll ? 'Show fewer times' : `Show all ${day.starts.length} times`}
-                    </Button>
-                  ) : null}
+                  <h3 className="mt-3 font-semibold">{longDate(day.date)}</h3>
+                  {/* Room for three rows and "Show all", so another day moves nothing below. */}
+                  <div className="mt-2 min-h-48">
+                    <ul aria-label="Free start times" className="grid grid-cols-3 gap-2">
+                      {times.map((start) => (
+                        <li key={start} className="text-sm tabular-nums">
+                          {/* Held-over times belong to the last service: same look, no link. */}
+                          {canBook && !slots.isPlaceholderData ? (
+                            <Link
+                              // Everything the first step asks: the flow opens at the next.
+                              to={bookPath(pro.id, {
+                                service: offering?.id ?? null,
+                                date: day.date,
+                                start,
+                              })}
+                              aria-label={`Book ${slotTime(start, pro.timeZone)}, ${longDate(day.date)}`}
+                              className={cn(
+                                TIME_TILE,
+                                FREE_TILE,
+                                'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+                              )}
+                            >
+                              {slotTime(start, pro.timeZone)}
+                            </Link>
+                          ) : (
+                            <span className={cn(TIME_TILE, canBook ? FREE_TILE : 'bg-muted/50')}>
+                              {slotTime(start, pro.timeZone)}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {day.starts.length > TIMES_SHOWN ? (
+                      <Button
+                        variant="link"
+                        className="h-11 px-0"
+                        onClick={() => setShowAll((value) => !value)}
+                        aria-expanded={showAll}
+                      >
+                        {showAll ? 'Show fewer times' : `Show all ${day.starts.length} times`}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               )}
             </div>
@@ -210,7 +218,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
       </div>
 
       {pro.bookable && offering ? (
-        <div className="px-4 pb-4 sm:px-6 sm:pb-6">
+        <div className="pinned:sticky bottom-0 -mt-2 bg-card px-4 pt-2 pb-4 sm:px-5 sm:pb-5">
           {canBook ? (
             <Button asChild size="lg" className="w-full">
               <Link to={bookPath(pro.id, { service: offering.id, date: chosenDay })}>
@@ -229,13 +237,13 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
   )
 }
 
-function SlotsSkeleton() {
+function SlotsSkeleton({ timeZone }: { timeZone: string }) {
   return (
     <div aria-hidden="true">
-      <DayCalendarSkeleton />
-      <Skeleton className="mt-4 h-6 w-48" />
-      <div className="mt-2 grid grid-cols-3 gap-2">
-        {['a', 'b', 'c', 'd', 'e', 'f'].map((key) => (
+      <DayCalendarSkeleton timeZone={timeZone} />
+      <Skeleton className="mt-3 h-6 w-48" />
+      <div className="mt-2 grid min-h-48 grid-cols-3 content-start gap-2">
+        {['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((key) => (
           <Skeleton key={key} className="h-11 rounded-lg" />
         ))}
       </div>

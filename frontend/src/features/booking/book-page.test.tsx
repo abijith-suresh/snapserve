@@ -148,11 +148,8 @@ const chosen = (service = TAP, extra = '') =>
   `${BOOK}?service=${service}${extra}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
 const HOURLY = chosen(CLEAN, '&duration=150')
 
-/** Picks a day on the calendar, turning to its month first if tomorrow's isn't it. */
+/** Picks a day on the calendar. */
 async function pickDay(user: UserEvent, date: string) {
-  if (date.slice(0, 7) !== tomorrow.slice(0, 7)) {
-    await user.click(screen.getByRole('button', { name: 'Next month' }))
-  }
   await user.click(
     screen.getByRole('button', { name: new RegExp(`^${longDate(date, 'numeric')}, `) })
   )
