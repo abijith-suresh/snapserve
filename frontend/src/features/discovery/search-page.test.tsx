@@ -85,6 +85,30 @@ describe('pro search', () => {
     expect(screen.getByRole('searchbox')).toHaveValue('geyser')
   })
 
+  // Shown on a phone in place of the chips.
+  it('chooses the service from the search box too, keeping words not yet sent', async () => {
+    recordSearches()
+    const { user, router } = renderApp('/pros?page=3')
+    await screen.findByRole('link', { name: 'Ravi Kumar' })
+    const service = screen.getByRole('combobox', { name: 'Service' })
+    await within(service).findByRole('option', { name: 'Cleaning' })
+    // The same services as the chips, from one list.
+    const chips = within(screen.getByRole('navigation', { name: 'Filter by service' }))
+    expect(
+      within(service)
+        .getAllByRole('option')
+        .map((item) => item.textContent)
+    ).toEqual(chips.getAllByRole('link').map((item) => item.textContent))
+
+    await user.type(screen.getByRole('searchbox'), 'sofa')
+    await user.selectOptions(service, 'cleaning')
+    expect(router.state.location.search).toBe('?category=cleaning&q=sofa')
+    expect(screen.getByRole('combobox', { name: 'Service' })).toHaveValue('cleaning')
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Service' }), 'All services')
+    expect(router.state.location.search).toBe('?q=sofa')
+  })
+
   it('jumps to the top for a new page, but leaves back and forward to scroll restoration', async () => {
     recordSearches(() => HttpResponse.json(page([proCard()], { totalItems: 30, totalPages: 3 })))
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
