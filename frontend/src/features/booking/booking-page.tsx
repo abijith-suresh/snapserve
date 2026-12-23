@@ -1,30 +1,19 @@
-import {
-  ArrowLeft,
-  CalendarClock,
-  CircleCheck,
-  Clock,
-  FileQuestion,
-  IndianRupee,
-  MapPin,
-  MessageSquareText,
-} from 'lucide-react'
+import { ArrowLeft, FileQuestion } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
-import { Perforation } from '@/components/ui/perforation'
 import { Skeleton } from '@/components/ui/skeleton'
-import { UserAvatar } from '@/components/user-avatar'
-import { categoryIcon } from '@/features/catalog/categories'
-import { firstName, zoneName } from '@/features/discovery/format'
+import { firstName } from '@/features/discovery/format'
 import { ApiError } from '@/features/pro/api'
 import { formatDuration, formatInr } from '@/features/pro/format'
 import { BookingReviewSection } from '@/features/review/booking-review'
+import { cn } from '@/lib/utils'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { type Booking, type BookingViewer, useBooking } from './api'
 import { BookingActions } from './booking-actions'
-import { bookingDay, describeStatus, momentLabel, timelineLabel, timeRange } from './format'
-import { StatusText } from './status-text'
+import { bookingDay, describeStatus, statusLabel, timeRange } from './format'
+import { TONE } from './status-text'
 import { useBookingControls } from './use-booking-controls'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -36,7 +25,7 @@ function useViewer(): BookingViewer {
   return useSignedInAccount().role === 'PROVIDER' ? 'PROVIDER' : 'CUSTOMER'
 }
 
-/** One booking, as its customer or its pro sees it: status, history, terms and what to do next. */
+/** One booking, as its customer or its pro sees it: what, when, who, where and what to do next. */
 export function BookingPage() {
   const { bookingId = '' } = useParams()
   return UUID.test(bookingId) ? <BookingFor key={bookingId} id={bookingId} /> : <NotFound />
@@ -67,7 +56,7 @@ function BookingFor({ id }: { id: string }) {
       <div role="status">
         <span className="sr-only">Loading the booking</span>
         <Skeleton className="h-10 w-2/3" />
-        <Skeleton className="mt-8 h-96 w-full rounded-2xl" />
+        <Skeleton className="mt-8 h-64 w-full" />
       </div>
     </Shell>
   )
@@ -90,13 +79,17 @@ function Loaded({ booking }: { booking: Booking }) {
   const isPro = viewer === 'PROVIDER'
   const other = isPro ? booking.customer : booking.pro
   const name = firstName(other.displayName)
-  const status = describeStatus(booking.status, name, viewer)
-  // Still "confirmed" after its time: only the pro marking it completed moves it on.
-  const overdue = booking.status === 'CONFIRMED' && Date.parse(booking.scheduledEnd) <= Date.now()
   const { controls, notice, dialog } = useBookingControls()
   const heading = useRef<HTMLHeadingElement>(null)
-  const Icon = categoryIcon(booking.service.category.slug)
   const zone = booking.timeZone
+  // What the other person was told when it was turned down or called off.
+  const said =
+    booking.status === 'DECLINED'
+      ? booking.declineNote
+      : booking.status === 'CANCELLED'
+        ? booking.cancellation?.reason
+        : undefined
+  const fellThrough = ['DECLINED', 'CANCELLED', 'EXPIRED'].includes(booking.status)
 
   return (
     <Shell>
@@ -104,47 +97,87 @@ function Loaded({ booking }: { booking: Booking }) {
       {notice}
       {dialog}
       {justBooked && booking.status === 'REQUESTED' ? (
-        <div
-          role="status"
-          className="mb-8 flex items-start gap-3 rounded-2xl border border-success/30 bg-success-soft p-4 text-success sm:p-5"
-        >
-          <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-          <div>
-            <p className="font-semibold">Request sent to {name}</p>
-            <p className="mt-0.5 text-foreground/80 text-sm">
-              The time is held for you while {name} decides. You’ll see their answer here.
-            </p>
-          </div>
-        </div>
+        <p role="status" className="mb-6 font-semibold text-success">
+          Request sent to {name}
+        </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <StatusText status={booking.status} className="text-base" />
-        <span className="text-muted-foreground text-sm">Booking {booking.id.slice(0, 8)}</span>
-      </div>
+      <Link
+        to={LIST[viewer]}
+        className="inline-flex min-h-11 items-center gap-2 rounded-sm font-semibold text-primary text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        Bookings
+      </Link>
       <h1
         ref={heading}
         tabIndex={-1}
-        className="mt-3 rounded-sm font-bold text-headline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="mt-2 break-words rounded-sm font-bold text-headline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         {booking.service.title}
       </h1>
-      <p className="mt-2 max-w-xl text-lead text-muted-foreground">
-        {overdue
-          ? isPro
-            ? 'The booked time has passed. Mark it completed once the job is done.'
-            : `The booked time has passed. It shows as completed once ${name} marks it.`
-          : status.explanation}
+      <p className={cn('mt-2 font-semibold', TONE[describeStatus(booking.status).tone])}>
+        {statusLabel(booking, viewer)}
       </p>
+      {said ? (
+        <blockquote className="mt-2 max-w-xl whitespace-pre-line break-words">{said}</blockquote>
+      ) : null}
+
+      <dl className="mt-8 grid gap-4 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-x-6">
+        <Detail term="When">
+          <span className="block">{bookingDay(booking.scheduledStart, zone)}</span>
+          <span className="block tabular-nums">
+            {timeRange(booking.scheduledStart, booking.scheduledEnd, zone)}
+          </span>
+        </Detail>
+        <Detail term={isPro ? 'Customer' : 'Pro'}>
+          {isPro ? (
+            other.displayName
+          ) : (
+            <Link
+              to={`/pros/${booking.pro.id}`}
+              className="-my-2.5 inline-block rounded-sm py-2.5 text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              {other.displayName}
+            </Link>
+          )}
+        </Detail>
+        <Detail term="Where">
+          <span className="block">{booking.address.line1}</span>
+          {booking.address.line2 ? <span className="block">{booking.address.line2}</span> : null}
+          <span className="block">
+            {booking.address.city} {booking.address.postalCode}
+          </span>
+        </Detail>
+        {booking.note ? (
+          <Detail term="Note">
+            <span className="whitespace-pre-line">{booking.note}</span>
+          </Detail>
+        ) : null}
+        <Detail term={booking.price.estimate ? 'Estimated price' : 'Price'}>
+          <span className="tabular-nums">{formatInr(booking.price.amount)}</span>
+          {booking.price.estimate ? (
+            <span className="block text-muted-foreground text-sm">
+              {formatInr(booking.service.unitPrice)} an hour ×{' '}
+              {formatDuration(booking.durationMinutes)}
+            </span>
+          ) : null}
+        </Detail>
+      </dl>
+
       {booking.actions.length > 0 ? (
-        <div className="mt-6">
-          <BookingActions
-            booking={booking}
-            viewer={viewer}
-            controls={controls}
-            focusAfter={heading}
-          />
-        </div>
+        <BookingActions
+          booking={booking}
+          viewer={viewer}
+          controls={controls}
+          focusAfter={heading}
+          className="mt-8 gap-x-4"
+        />
+      ) : null}
+      {fellThrough && !isPro ? (
+        <Button asChild size="lg" className="mt-8">
+          <Link to="/pros">Find another pro</Link>
+        </Button>
       ) : null}
 
       {booking.status === 'COMPLETED' ? (
@@ -156,158 +189,15 @@ function Loaded({ booking }: { booking: Booking }) {
           />
         </div>
       ) : null}
-
-      <section
-        aria-label="Booking details"
-        className="relative mt-8 overflow-hidden rounded-2xl border bg-card shadow-md"
-      >
-        <div className="flex items-center gap-4 p-5 sm:p-6">
-          <UserAvatar
-            name={other.displayName}
-            photoUrl={isPro ? undefined : booking.pro.photoUrl}
-          />
-          <div className="min-w-0 flex-1">
-            <p className="text-muted-foreground text-sm">{isPro ? 'Customer' : 'Your pro'}</p>
-            {isPro ? (
-              <p className="font-semibold text-lg">{other.displayName}</p>
-            ) : (
-              <Link
-                to={`/pros/${booking.pro.id}`}
-                className="rounded-sm font-semibold text-lg outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                {other.displayName}
-              </Link>
-            )}
-          </div>
-          <span className="hidden size-11 place-items-center rounded-xl bg-accent text-accent-foreground sm:grid">
-            <Icon aria-hidden="true" className="size-5" />
-          </span>
-        </div>
-
-        <Perforation />
-
-        <dl className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
-          <Detail icon={CalendarClock} term="When">
-            <span className="block">{bookingDay(booking.scheduledStart, zone)}</span>
-            <span className="block tabular-nums">
-              {timeRange(booking.scheduledStart, booking.scheduledEnd, zone)}
-            </span>
-            <span className="block font-normal text-muted-foreground text-sm">
-              {zoneName(zone)}
-            </span>
-          </Detail>
-          <Detail icon={Clock} term="How long">
-            {formatDuration(booking.durationMinutes)}
-            <span className="block font-normal text-muted-foreground text-sm">
-              {booking.service.category.name}
-            </span>
-          </Detail>
-          <Detail icon={IndianRupee} term={booking.price.estimate ? 'Estimated price' : 'Price'}>
-            <span className="tabular-nums">{formatInr(booking.price.amount)}</span>
-            <span className="block font-normal text-muted-foreground text-sm">
-              {booking.price.estimate
-                ? `${formatInr(booking.service.unitPrice)} an hour × ${formatDuration(booking.durationMinutes)}`
-                : 'Fixed price'}
-            </span>
-          </Detail>
-          <Detail icon={MapPin} term="Where">
-            <span className="block">{booking.address.line1}</span>
-            {booking.address.line2 ? <span className="block">{booking.address.line2}</span> : null}
-            <span className="block">
-              {booking.address.city} {booking.address.postalCode}
-            </span>
-          </Detail>
-          {booking.note ? (
-            <Detail
-              icon={MessageSquareText}
-              term={isPro ? `${name}’s note` : `Your note to ${name}`}
-              wide
-            >
-              <span className="whitespace-pre-line font-normal">{booking.note}</span>
-            </Detail>
-          ) : null}
-        </dl>
-      </section>
-
-      <Timeline booking={booking} viewer={viewer} />
-
-      <div className="mt-8 flex flex-wrap gap-3">
-        <Button asChild variant={booking.actions.length > 0 ? 'outline' : 'default'}>
-          <Link to={LIST[viewer]}>
-            <ArrowLeft aria-hidden="true" />
-            All my bookings
-          </Link>
-        </Button>
-        {isPro ? null : (
-          <Button asChild variant="outline">
-            <Link to="/pros">Find another pro</Link>
-          </Button>
-        )}
-      </div>
     </Shell>
   )
 }
 
-/** Every step the booking has taken, with what the other person was told. Both sides see it. */
-function Timeline({ booking, viewer }: { booking: Booking; viewer: BookingViewer }) {
+function Detail({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <section aria-labelledby="timeline-heading" className="mt-10">
-      <h2 id="timeline-heading" className="font-semibold text-title">
-        What’s happened
-      </h2>
-      <ol className="mt-4">
-        {booking.timeline.map((entry, index) => {
-          const said =
-            entry.status === 'DECLINED'
-              ? booking.declineNote
-              : entry.status === 'CANCELLED'
-                ? booking.cancellation?.reason
-                : undefined
-          return (
-            <li key={entry.status} className="flex gap-4">
-              <div aria-hidden="true" className="flex flex-col items-center">
-                <span className="mt-1.5 size-3 shrink-0 rounded-full bg-primary" />
-                {index < booking.timeline.length - 1 ? (
-                  <span className="w-0.5 flex-1 bg-border" />
-                ) : null}
-              </div>
-              <div className="min-w-0 pb-5">
-                <p className="font-semibold">{timelineLabel(entry.status, booking, viewer)}</p>
-                <p className="text-muted-foreground text-sm tabular-nums">
-                  <time dateTime={entry.at}>{momentLabel(entry.at, booking.timeZone)}</time>
-                </p>
-                {said ? (
-                  <blockquote className="mt-2 whitespace-pre-line break-words rounded-lg bg-muted px-3 py-2 text-sm">
-                    {said}
-                  </blockquote>
-                ) : null}
-              </div>
-            </li>
-          )
-        })}
-      </ol>
-    </section>
-  )
-}
-
-function Detail({
-  icon: Icon,
-  term,
-  children,
-  wide = false,
-}: {
-  icon: typeof MapPin
-  term: string
-  children: ReactNode
-  wide?: boolean
-}) {
-  return (
-    <div className={wide ? 'flex items-start gap-3 sm:col-span-2' : 'flex items-start gap-3'}>
-      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0">
-        <dt className="text-muted-foreground text-sm">{term}</dt>
-        <dd className="break-words font-semibold">{children}</dd>
-      </div>
+    <div className="grid gap-0.5 sm:col-span-2 sm:grid-cols-subgrid sm:items-baseline">
+      <dt className="text-muted-foreground text-sm">{term}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
     </div>
   )
 }

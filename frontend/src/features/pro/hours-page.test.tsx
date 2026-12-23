@@ -2,7 +2,15 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { startSession } from '@/shared/api/session'
 import { renderApp } from '@/test/render'
-import { authResponse, HttpResponse, http, problem, server, workingHours } from '@/test/server'
+import {
+  authResponse,
+  HttpResponse,
+  http,
+  page,
+  problem,
+  server,
+  workingHours,
+} from '@/test/server'
 
 function signedInPro() {
   startSession(authResponse({ role: 'PROVIDER', displayName: 'Ravi Kumar' }))
@@ -133,22 +141,17 @@ describe('working hours page', () => {
   })
 
   it('tells the dashboard when a listed pro has no hours', async () => {
-    server.use(http.get('*/api/v1/providers/me/working-hours', NO_HOURS))
+    server.use(
+      http.get('*/api/v1/providers/me/working-hours', NO_HOURS),
+      http.get('*/api/v1/bookings', () => HttpResponse.json(page([])))
+    )
     signedInPro()
     renderApp('/pro/dashboard')
 
-    expect(await screen.findByText('Can’t be booked')).toBeVisible()
+    expect(await screen.findByText(/You have no working hours/)).toBeVisible()
     expect(screen.getByRole('link', { name: 'Set your hours' })).toHaveAttribute(
       'href',
       '/pro/hours'
     )
-  })
-
-  it('shows the week on the dashboard when hours are set', async () => {
-    signedInPro()
-    renderApp('/pro/dashboard')
-
-    expect(await screen.findByText('Mon to Sat, 9:00 am to 6:00 pm')).toBeVisible()
-    expect(screen.getByText('Listed')).toBeVisible()
   })
 })

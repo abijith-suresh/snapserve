@@ -1,4 +1,4 @@
-import { Check, CheckCheck, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Label } from '@/components/ui/label'
 import { firstName } from '@/features/discovery/format'
 import { ApiError } from '@/features/pro/api'
+import { cn } from '@/lib/utils'
 import { isProblem } from '@/shared/api/client'
 import {
   type Booking,
@@ -44,6 +45,9 @@ interface ActionsProps {
   focusAfter: RefObject<HTMLElement | null>
   /** Ids of text naming the booking, so buttons repeated down a list can be told apart. */
   describedBy?: string
+  /** In a list row: compact, and without cancelling, which is left to the booking's page. */
+  inRow?: boolean
+  className?: string
 }
 
 /** What a failed action should say. */
@@ -63,6 +67,8 @@ export function BookingActions({
   controls,
   focusAfter,
   describedBy,
+  inRow = false,
+  className,
 }: ActionsProps) {
   const change = useChangeBooking(booking.id)
   const [sentOn, setSentOn] = useState<BookingStatus>()
@@ -71,7 +77,7 @@ export function BookingActions({
     change.isPending ||
     (change.isSuccess && sentOn === booking.status) ||
     controls.blockedId === booking.id
-  const { actions } = booking
+  const actions = inRow ? booking.actions.filter((action) => action !== 'CANCEL') : booking.actions
   if (actions.length === 0) return null
 
   const ask = (kind: Ask['kind']) => controls.onAsk({ kind, booking, viewer, focusAfter })
@@ -95,28 +101,26 @@ export function BookingActions({
 
   const running = change.isPending ? change.variables.action : null
 
+  const button = inRow
+    ? ({ size: 'default', className: 'h-11 min-w-24' } as const)
+    : ({ size: 'lg', className: 'flex-1 sm:flex-none' } as const)
+
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className={cn('flex flex-wrap items-center gap-2', className)}>
       {actions.includes('ACCEPT') ? (
         <Button
-          size="lg"
-          className="flex-1 sm:flex-none"
+          {...button}
           disabled={busy}
           aria-describedby={describedBy}
           onClick={() => void run('ACCEPT')}
         >
-          {running === 'ACCEPT' ? (
-            <Loader2 aria-hidden="true" className="animate-spin" />
-          ) : (
-            <Check aria-hidden="true" />
-          )}
+          {running === 'ACCEPT' ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
           {running === 'ACCEPT' ? 'Accepting…' : 'Accept'}
         </Button>
       ) : null}
       {actions.includes('DECLINE') ? (
         <Button
-          size="lg"
-          className="flex-1 sm:flex-none"
+          {...button}
           variant="outline"
           disabled={busy}
           aria-describedby={describedBy}
@@ -127,25 +131,20 @@ export function BookingActions({
       ) : null}
       {actions.includes('COMPLETE') ? (
         <Button
-          size="lg"
-          className="flex-1 sm:flex-none"
+          {...button}
           disabled={busy}
           aria-describedby={describedBy}
           onClick={() => void run('COMPLETE')}
         >
-          {running === 'COMPLETE' ? (
-            <Loader2 aria-hidden="true" className="animate-spin" />
-          ) : (
-            <CheckCheck aria-hidden="true" />
-          )}
+          {running === 'COMPLETE' ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
           {running === 'COMPLETE' ? 'Saving…' : 'Mark completed'}
         </Button>
       ) : null}
       {actions.includes('CANCEL') ? (
+        // Quiet, and lined up with the text above it.
         <Button
-          size="lg"
-          variant="ghost"
-          className="flex-1 text-destructive hover:bg-destructive-soft sm:flex-none"
+          variant="link"
+          className="h-11 px-0 text-destructive"
           disabled={busy}
           aria-describedby={describedBy}
           onClick={() => ask('CANCEL')}

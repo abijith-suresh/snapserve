@@ -47,15 +47,11 @@ function inbox(items: Notification[] = []) {
 
 /** The pro's dashboard, counting how often its booking lists are fetched. */
 function bookings() {
-  const state = { lists: 0, counts: 0 }
+  const state = { lists: 0 }
   server.use(
     http.get('*/api/v1/bookings', () => {
       state.lists++
       return HttpResponse.json(page([]))
-    }),
-    http.get('*/api/v1/bookings/counts', () => {
-      state.counts++
-      return HttpResponse.json({ requested: 0, upcoming: 0, awaitingCompletion: 0 })
     }),
     http.get('*/api/v1/bookings/:id', () => problem(404, 'There is no such booking'))
   )
@@ -127,27 +123,26 @@ describe('the notification bell', () => {
     expect(await screen.findByText('1 unread notification')).toHaveAttribute('aria-live', 'polite')
   })
 
-  // Booking screens refresh on a timer of their own, so only the count is asked for here.
+  // Booking screens refresh on a timer of their own, so only the unread count is asked for here.
   it('fetches the bookings again only when the count grows', async () => {
     const news = inbox()
     const lists = bookings()
     pro()
     const { queryClient } = renderApp('/pro/dashboard')
     await firstCount(queryClient)
-    await waitFor(() => expect(lists.counts).toBe(1))
-    const listsBefore = lists.lists
+    // One list for each of the dashboard's groups.
+    await waitFor(() => expect(lists.lists).toBe(3))
     const poll = () => askAgain(queryClient)
 
     await poll()
     expect(news.counts).toBe(2)
-    expect(lists.counts).toBe(1)
+    expect(lists.lists).toBe(3)
     expect(screen.queryByText(/unread notification/)).not.toBeInTheDocument()
 
     news.items = [notification()]
     await poll()
 
-    await waitFor(() => expect(lists.counts).toBe(2))
-    expect(lists.lists).toBeGreaterThan(listsBefore)
+    await waitFor(() => expect(lists.lists).toBe(6))
   })
 
   it('announces again when the count falls and climbs back to the same number', async () => {
