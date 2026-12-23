@@ -112,9 +112,9 @@ export function AddressStep({ pro, address }: { pro: PublicProvider; address: Jo
         label="Note (optional)"
         error={errors.note?.message}
         // The limit only matters to someone close to it.
-        hint={
+        counter={
           values.note.length > NOTE_MAX * 0.8
-            ? `${values.note.length} of ${NOTE_MAX} characters`
+            ? { length: values.note.length, max: NOTE_MAX }
             : undefined
         }
         {...form.register('note')}

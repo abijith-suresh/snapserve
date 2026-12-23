@@ -2,12 +2,12 @@ import { Loader2 } from 'lucide-react'
 import { type FormEvent, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { TextAreaField } from '@/features/auth/form-fields'
 import { type Booking, isStale } from '@/features/booking/api'
 import { firstName } from '@/features/discovery/format'
-import { useReviewBooking } from './api'
+import { REVIEW_TEXT_MAX, useReviewBooking } from './api'
 import { formError } from './errors'
 import { StarInput } from './star-input'
-import { TextField } from './text-field'
 
 /** The customer's one chance to say how a completed job went. */
 export function ReviewForm({
@@ -68,10 +68,14 @@ export function ReviewForm({
           disabled={post.isPending}
           firstRef={firstStar}
         />
-        <TextField
+        <TextAreaField
+          id={`${headingId}-comment`}
           label="About the job (optional)"
+          rows={4}
+          maxLength={REVIEW_TEXT_MAX}
+          counter={{ length: comment.length, max: REVIEW_TEXT_MAX }}
           value={comment}
-          onChange={setComment}
+          onChange={(event) => setComment(event.target.value)}
           readOnly={post.isPending}
         />
         {error ? (

@@ -1,12 +1,12 @@
 import { Loader2 } from 'lucide-react'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { TextAreaField } from '@/features/auth/form-fields'
 import { isStale } from '@/features/booking/api'
 import { firstName } from '@/features/discovery/format'
-import { useReplyToReview } from './api'
+import { REVIEW_TEXT_MAX, useReplyToReview } from './api'
 import { formError } from './errors'
-import { TextField } from './text-field'
 
 /** The pro's one public answer to a review. */
 export function ReplyForm({
@@ -30,6 +30,7 @@ export function ReplyForm({
   const send = useReplyToReview(bookingId, proId)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
+  const id = useId()
   const field = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -59,16 +60,21 @@ export function ReplyForm({
   }
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="grid gap-3">
-      <TextField
+    <form noValidate onSubmit={(event) => void submit(event)} className="grid gap-5">
+      <TextAreaField
         ref={field}
+        id={id}
         label={`Your public reply to ${firstName(customerName)}`}
+        rows={4}
+        maxLength={REVIEW_TEXT_MAX}
+        counter={{ length: text.length, max: REVIEW_TEXT_MAX }}
+        hint="It’s public. You can’t change it later."
         value={text}
-        onChange={setText}
+        onChange={(event) => setText(event.target.value)}
         error={error}
+        announceError
         readOnly={send.isPending}
       />
-      <p className="text-muted-foreground text-sm">It’s public. You can’t change it later.</p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button type="submit" disabled={send.isPending}>
           {send.isPending ? (

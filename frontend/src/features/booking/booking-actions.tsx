@@ -3,7 +3,7 @@ import { type FormEvent, type RefObject, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
+import { TextAreaField } from '@/features/auth/form-fields'
 import { firstName } from '@/features/discovery/format'
 import { ApiError } from '@/features/pro/api'
 import { cn } from '@/lib/utils'
@@ -209,7 +209,6 @@ export function ReasonDialog({
   const field = useRef<HTMLTextAreaElement>(null)
   const opener = useRef(document.activeElement as HTMLElement | null)
   const fieldId = useId()
-  const errorId = useId()
   const words = wording(booking, viewer, kind, openedOn)
 
   async function submit(event: FormEvent) {
@@ -262,24 +261,19 @@ export function ReasonDialog({
         <DialogTitle>{words.title}</DialogTitle>
         <DialogDescription>{words.description}</DialogDescription>
         <form noValidate onSubmit={(event) => void submit(event)} className="mt-5">
-          <Label htmlFor={fieldId}>{words.label}</Label>
-          <textarea
+          <TextAreaField
             ref={field}
             id={fieldId}
+            label={words.label}
             rows={3}
             maxLength={MAX_TEXT}
+            counter={{ length: text.length, max: MAX_TEXT }}
             required={words.required}
             value={text}
             onChange={(event) => setText(event.target.value)}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            className="mt-2 w-full resize-y rounded-lg border border-input bg-card px-3 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive sm:text-sm"
+            error={error}
+            announceError
           />
-          {error ? (
-            <p id={errorId} role="alert" className="mt-1.5 text-destructive text-sm">
-              {error}
-            </p>
-          ) : null}
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={onClose} disabled={change.isPending}>
               {words.keep}
