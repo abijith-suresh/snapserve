@@ -61,6 +61,7 @@ export function useBooking(id: string) {
     queryKey: bookingKeys.one(account.id, id),
     queryFn: () =>
       unwrap(api.GET('/api/v1/bookings/{bookingId}', { params: { path: { bookingId: id } } })),
+    staleTime: 0,
     refetchInterval: (query) =>
       query.state.data && FINAL.has(query.state.data.status) ? false : BOOKING_REFRESH_MS,
   })
@@ -79,6 +80,7 @@ export function useBookingGroup(group: BookingGroup) {
       ),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.page + 1 < last.totalPages ? last.page + 1 : undefined),
+    staleTime: 0,
     refetchInterval: BOOKING_REFRESH_MS,
   })
 }
@@ -89,6 +91,7 @@ export function useBookingCounts() {
   return useQuery({
     queryKey: [...bookingKeys.list(account.id), 'counts'],
     queryFn: () => unwrap(api.GET('/api/v1/bookings/counts')),
+    staleTime: 0,
     refetchInterval: BOOKING_REFRESH_MS,
   })
 }

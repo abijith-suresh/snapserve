@@ -1,12 +1,14 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { CalendarOff, MapPin } from 'lucide-react'
 import { Link } from 'react-router'
+import { onIntent } from '@/app/prefetch'
 import { Perforation } from '@/components/ui/perforation'
 import { Skeleton } from '@/components/ui/skeleton'
 import { VerifiedBadge } from '@/components/ui/verified-badge'
 import { UserAvatar } from '@/components/user-avatar'
 import { categoryIcon, categoryTint } from '@/features/catalog/categories'
 import { cn } from '@/lib/utils'
-import type { ProviderCard } from './api'
+import { type ProviderCard, providerQuery } from './api'
 import { startingPrice } from './format'
 import { RatingLine } from './stars'
 
@@ -20,6 +22,7 @@ export function ProCard({ pro, linkState }: { pro: ProviderCard; linkState?: unk
   const price = startingPrice(pro.startingPrice)
   const shown = pro.categories.slice(0, MAX_ICONS)
   const more = pro.categories.length - shown.length
+  const queryClient = useQueryClient()
 
   return (
     <article className="group relative flex h-full flex-col rounded-2xl border bg-card shadow-xs transition-[border-color,box-shadow,translate] focus-within:ring-[3px] focus-within:ring-ring/50 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md motion-reduce:hover:translate-y-0">
@@ -35,6 +38,7 @@ export function ProCard({ pro, linkState }: { pro: ProviderCard; linkState?: unk
             <h2 className="font-semibold text-lg leading-snug">
               <Link
                 to={`/pros/${pro.id}`}
+                {...onIntent(() => void queryClient.prefetchQuery(providerQuery(pro.id)))}
                 state={linkState}
                 className="outline-none after:absolute after:inset-0 after:rounded-2xl after:content-['']"
               >
@@ -116,7 +120,10 @@ export function ProCard({ pro, linkState }: { pro: ProviderCard; linkState?: unk
 /** The card's shape while results load, so the grid doesn't jump when they arrive. */
 export function ProCardSkeleton({ className }: { className?: string }) {
   return (
-    <div className={cn('flex flex-col rounded-2xl border bg-card', className)}>
+    <div
+      data-slot="placeholder"
+      className={cn('flex flex-col rounded-2xl border bg-card', className)}
+    >
       <div className="flex-1 p-5">
         <div className="flex items-start gap-4">
           <Skeleton className="size-14 rounded-full" />

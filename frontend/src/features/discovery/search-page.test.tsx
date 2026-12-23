@@ -28,7 +28,6 @@ describe('pro search', () => {
     const link = await screen.findByRole('link', { name: 'Ravi Kumar' })
     expect(link).toHaveAttribute('href', '/pros/7f1c0c3e-2f5e-4a8c-9a59-2a8a6f1d0002')
     expect(screen.getByText('14 pros')).toBeInTheDocument()
-    expect(screen.getByText('Matching “tap”, highest rated first.')).toBeInTheDocument()
 
     const card = link.closest('article') as HTMLElement
     expect(within(card).getByText('Verified')).toBeInTheDocument()
@@ -221,5 +220,55 @@ describe('pro search', () => {
     expect(within(alert).getByText('Pros couldn’t be loaded')).toBeInTheDocument()
     await user.click(within(alert).getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('link', { name: 'Ravi Kumar' })).toBeInTheDocument()
+  })
+
+  it('describes what is on screen by its own filters until new results arrive', async () => {
+    let release: (() => void) | undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('*/api/v1/providers', async ({ request }) => {
+        if (new URL(request.url).searchParams.get('category') !== 'cleaning') {
+          return HttpResponse.json(page([]))
+        }
+        await held
+        return HttpResponse.json(page([proCard()]))
+      })
+    )
+    const { router } = renderApp('/pros?category=plumbing')
+    await screen.findByRole('heading', { name: 'No plumbing pros match' })
+
+    await router.navigate('/pros?category=cleaning')
+    // Never "No cleaning pros match" on the way to a list of them.
+    expect(screen.getByRole('heading', { name: 'No plumbing pros match' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'No cleaning pros match' })
+    ).not.toBeInTheDocument()
+    release?.()
+    expect(await screen.findByRole('link', { name: 'Ravi Kumar' })).toBeInTheDocument()
+  })
+
+  it('never shows a slug where a name is about to arrive', async () => {
+    recordSearches()
+    let release: (() => void) | undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('*/api/v1/categories', async () => {
+        await held
+        return HttpResponse.json([{ id: 'c1', name: 'Plumbing', slug: 'plumbing' }])
+      })
+    )
+    renderApp('/pros?category=plumbing')
+    await screen.findByRole('link', { name: 'Ravi Kumar' })
+
+    expect(screen.queryByText('Find a pro', { selector: 'h1' })).not.toBeInTheDocument()
+    expect(screen.queryByText('plumbing')).not.toBeInTheDocument()
+    release?.()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Plumbing pros' })
+    ).toBeInTheDocument()
   })
 })

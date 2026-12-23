@@ -1,9 +1,10 @@
 import { screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/features/pro/api'
+import { api } from '@/shared/api/client'
 import { renderApp } from '@/test/render'
-import { http, problem, server } from '@/test/server'
-import { createQueryClient, shouldRetry } from './query-client'
+import { HttpResponse, http, problem, server } from '@/test/server'
+import { createQueryClient, markStaleOnWrite, shouldRetry } from './query-client'
 
 describe('query retries', () => {
   it('never retries an answer from the API, but retries failures a few times', () => {
@@ -28,5 +29,24 @@ describe('query retries', () => {
       await screen.findByRole('heading', { level: 1, name: 'This pro isn’t listed' })
     ).toBeInTheDocument()
     expect(calls).toBe(1)
+  })
+})
+
+describe('cached data', () => {
+  it('stays fresh until a write succeeds', async () => {
+    server.use(
+      http.get('*/api/v1/categories', () => HttpResponse.json([])),
+      http.post('*/api/v1/notifications/read-all', () => new HttpResponse(null, { status: 204 }))
+    )
+    const queryClient = createQueryClient()
+    const stop = markStaleOnWrite(queryClient)
+    queryClient.setQueryData(['anything'], 1)
+    const invalidated = () => queryClient.getQueryState(['anything'])?.isInvalidated
+
+    await api.GET('/api/v1/categories')
+    expect(invalidated()).toBe(false)
+    await api.POST('/api/v1/notifications/read-all')
+    expect(invalidated()).toBe(true)
+    stop()
   })
 })

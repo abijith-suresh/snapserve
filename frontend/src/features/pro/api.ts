@@ -58,20 +58,24 @@ export function useRefreshCatalogOnRejection() {
   )
 }
 
+export const categoriesQuery = queryOptions({
+  queryKey: ['catalog', 'categories'],
+  queryFn: () => unwrap(api.GET('/api/v1/categories')),
+  staleTime: CATALOG_STALE_TIME,
+})
+
+export const citiesQuery = queryOptions({
+  queryKey: ['catalog', 'cities'],
+  queryFn: () => unwrap(api.GET('/api/v1/cities')),
+  staleTime: CATALOG_STALE_TIME,
+})
+
 export function useCategories() {
-  return useQuery({
-    queryKey: ['catalog', 'categories'],
-    queryFn: () => unwrap(api.GET('/api/v1/categories')),
-    staleTime: CATALOG_STALE_TIME,
-  })
+  return useQuery(categoriesQuery)
 }
 
 export function useCities() {
-  return useQuery({
-    queryKey: ['catalog', 'cities'],
-    queryFn: () => unwrap(api.GET('/api/v1/cities')),
-    staleTime: CATALOG_STALE_TIME,
-  })
+  return useQuery(citiesQuery)
 }
 
 /** Keys include the account, so another account in the same tab never sees this one's data. */
@@ -81,7 +85,7 @@ export const proKeys = {
   hours: (accountId: string) => ['pro', accountId, 'working-hours'] as const,
 }
 
-function profileQuery(accountId: string) {
+export function profileQuery(accountId: string) {
   return queryOptions({
     queryKey: proKeys.profile(accountId),
     queryFn: () => unwrap(api.GET('/api/v1/providers/me/profile')),
@@ -114,20 +118,28 @@ export function useProSetupState(): ProSetupState {
   return profile.data.onboarding.complete ? 'complete' : 'pending'
 }
 
-export function useMyOfferings() {
-  const account = useSignedInAccount()
-  return useQuery({
-    queryKey: proKeys.offerings(account.id),
+export function offeringsQuery(accountId: string) {
+  return queryOptions({
+    queryKey: proKeys.offerings(accountId),
     queryFn: () => unwrap(api.GET('/api/v1/providers/me/offerings')),
   })
 }
 
-export function useMyWorkingHours() {
-  const account = useSignedInAccount()
-  return useQuery({
-    queryKey: proKeys.hours(account.id),
+export function workingHoursQuery(accountId: string) {
+  return queryOptions({
+    queryKey: proKeys.hours(accountId),
     queryFn: () => unwrap(api.GET('/api/v1/providers/me/working-hours')),
   })
+}
+
+export function useMyOfferings() {
+  const account = useSignedInAccount()
+  return useQuery(offeringsQuery(account.id))
+}
+
+export function useMyWorkingHours() {
+  const account = useSignedInAccount()
+  return useQuery(workingHoursQuery(account.id))
 }
 
 export function saveWorkingHours(body: WorkingHoursRequest) {

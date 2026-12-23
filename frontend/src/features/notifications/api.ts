@@ -39,6 +39,8 @@ export function useUnreadCount(accountId: string) {
 export function useNotifications(accountId: string) {
   return useInfiniteQuery({
     queryKey: notificationKeys.list(accountId),
+    // Other people cause these, so opening the list always asks again.
+    staleTime: 0,
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET('/api/v1/notifications', {

@@ -195,7 +195,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                   )}
                 </div>
               ) : (
-                <div className={cn(slots.isPlaceholderData && 'opacity-60')}>
+                <div data-stale={slots.isPlaceholderData}>
                   <div
                     role="tablist"
                     aria-label="Days"

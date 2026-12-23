@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { ArrowDownUp, ChevronDown, MapPin, Search, SearchX, X } from 'lucide-react'
 import {
   type ComponentProps,
@@ -9,8 +10,10 @@ import {
   useState,
 } from 'react'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
+import { onIntent } from '@/app/prefetch'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { categoryIcon } from '@/features/catalog/categories'
 import {
   ApiError,
@@ -22,7 +25,7 @@ import {
 } from '@/features/pro/api'
 import { cn } from '@/lib/utils'
 import { isProblem } from '@/shared/api/client'
-import { useProviderSearch } from './api'
+import { searchQuery, useProviderSearch } from './api'
 import { Pagination } from './pagination'
 import { ProCard, ProCardSkeleton } from './pro-card'
 import {
@@ -53,6 +56,10 @@ export function SearchPage() {
 
   const category = categories.data?.find((item) => item.slug === state.category)
   const city = cities.data?.find((item) => item.slug === state.city)
+  // A filtered link opened cold knows only slugs. Names show once they arrive, rather than a
+  // stand-in that would then change.
+  const naming =
+    (state.category !== null && categories.isPending) || (state.city !== null && cities.isPending)
   const heading = headingFor(category?.name ?? null, city?.name ?? null)
 
   const go = (change: Partial<SearchState>) => navigate(searchHref(state, change))
@@ -68,6 +75,10 @@ export function SearchPage() {
 
   const data = results.data
   const total = data?.totalItems ?? 0
+  // What the results on screen were searched with: the previous filters until new ones arrive.
+  const shown = data?.search ?? state
+  const shownCategory = categories.data?.find((item) => item.slug === shown.category)
+  const shownCity = cities.data?.find((item) => item.slug === shown.city)
   const status = results.isPending
     ? 'Searching for pros'
     : results.isError
@@ -78,14 +89,9 @@ export function SearchPage() {
     <div className="mx-auto w-full max-w-6xl px-5 pt-10 pb-16 sm:px-8 lg:pt-14 lg:pb-24">
       <title>{`${heading} | SnapServe`}</title>
 
-      <header className="max-w-3xl">
-        <h1 className="font-bold text-headline">{heading}</h1>
-        <p className="mt-3 text-lead text-muted-foreground">
-          {data && !results.isPlaceholderData
-            ? leadFor(data.totalItems, state)
-            : 'See what each pro offers and what it costs, then pick one who works in your city.'}
-        </p>
-      </header>
+      <h1 className="max-w-3xl font-bold text-headline">
+        {naming ? <span className="invisible">Find a pro</span> : heading}
+      </h1>
 
       <SearchBar
         key={state.q}
@@ -95,17 +101,15 @@ export function SearchPage() {
         onCity={(slug, q) => go({ city: slug, q })}
       />
 
-      <CategoryChips state={state} categories={categories.data} />
+      <CategoryChips state={state} categories={categories.data} pending={categories.isPending} />
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b pb-4">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <p
-            aria-live="polite"
-            className={cn('font-semibold tabular-nums', results.isPlaceholderData && 'opacity-60')}
-          >
-            {status}
+          <p aria-live="polite" className="min-h-6 min-w-14 font-semibold tabular-nums">
+            {/* Only read out: on screen it would be a word that the count then replaces. */}
+            {results.isPending ? <span className="sr-only">{status}</span> : status}
           </p>
-          <ActiveFilters state={state} category={category} city={city} />
+          {naming ? null : <ActiveFilters state={state} category={category} city={city} />}
         </div>
         <SortSelect value={state.sort} onChange={(sort) => go({ sort })} />
       </div>
@@ -128,12 +132,7 @@ export function SearchPage() {
           />
         ) : data && data.items.length > 0 ? (
           <>
-            <ResultsGrid
-              className={cn(
-                'transition-opacity',
-                results.isPlaceholderData && 'pointer-events-none opacity-60'
-              )}
-            >
+            <ResultsGrid data-stale={results.isPlaceholderData}>
               {data.items.map((pro) => (
                 <li key={pro.id}>
                   <ProCard
@@ -149,44 +148,24 @@ export function SearchPage() {
               href={(page) => searchHref(state, { page })}
             />
           </>
-        ) : data && state.page > 1 && data.totalItems > 0 ? (
+        ) : data && shown.page > 1 && data.totalItems > 0 ? (
           <EmptyState
             icon={SearchX}
             title="There’s no page that far"
             description={<p>The results have fewer pages now. Start again from the first.</p>}
             actions={
               <Button asChild>
-                <Link to={searchHref(state, { page: 1 })}>Go to page 1</Link>
+                <Link to={searchHref(shown, { page: 1 })}>Go to page 1</Link>
               </Button>
             }
           />
         ) : (
-          <NoMatches state={state} category={category} city={city} />
+          <NoMatches state={shown} category={shownCategory} city={shownCity} />
         )}
       </section>
       <p className="sr-only">Up to {PAGE_SIZE} pros are shown on each page.</p>
     </div>
   )
-}
-
-/**
- * The line under the heading once results are in: how many matched, for what words, and in what
- * order, so the page says what it is showing without reading the filters back.
- */
-export function leadFor(total: number, state: SearchState): string {
-  if (total === 0) return 'Nobody matches yet. Loosen a filter or try other words.'
-  const order = ORDER_PHRASES[state.sort]
-  // The count already sits above the results, so this line only says what and in what order.
-  if (state.q) return `Matching “${state.q}”, ${order}.`
-  return `${order.charAt(0).toUpperCase()}${order.slice(1)}.`
-}
-
-const ORDER_PHRASES: Record<Sort, string> = {
-  RECOMMENDED: 'open for bookings and best reviewed first',
-  RATING: 'highest rated first',
-  REVIEWS: 'most reviewed first',
-  PRICE_LOW: 'cheapest first',
-  PRICE_HIGH: 'priciest first',
 }
 
 function headingFor(category: string | null, city: string | null): string {
@@ -201,6 +180,18 @@ function ResultsGrid({ className, ...props }: ComponentProps<'ul'>) {
 }
 
 const ANY_CITY = ''
+
+/** Roughly the widths of the seeded services' chips. */
+const CHIP_WIDTHS = [
+  'w-28',
+  'w-[7.25rem]',
+  'w-[6.75rem]',
+  'w-32',
+  'w-[7.5rem]',
+  'w-44',
+  'w-[8.25rem]',
+  'w-36',
+]
 
 function SearchBar({
   state,
@@ -287,8 +278,9 @@ function SearchBar({
               {item.name}
             </option>
           ))}
-          {state.city && cities && !cities.some((item) => item.slug === state.city) ? (
-            <option value={state.city}>{state.city}</option>
+          {state.city && !cities?.some((item) => item.slug === state.city) ? (
+            // Blank until the cities arrive, so the box never names one place and then another.
+            <option value={state.city}>{cities ? state.city : ''}</option>
           ) : null}
         </select>
         <ChevronDown
@@ -308,10 +300,17 @@ function SearchBar({
 function CategoryChips({
   state,
   categories,
+  pending,
 }: {
   state: SearchState
   categories: Category[] | undefined
+  pending: boolean
 }) {
+  const queryClient = useQueryClient()
+  const prefetch = (change: Partial<SearchState>) => {
+    const href = new URL(searchHref(state, change), window.location.origin)
+    void queryClient.prefetchQuery(searchQuery(readSearch(href.searchParams)))
+  }
   return (
     <nav
       aria-label="Filter by service"
@@ -321,10 +320,22 @@ function CategoryChips({
     >
       <ul className="flex w-max gap-2 pb-1 lg:w-auto lg:flex-wrap">
         <li>
-          <Chip to={searchHref(state, { category: null })} active={state.category === null}>
+          <Chip
+            to={searchHref(state, { category: null })}
+            active={state.category === null}
+            onLikely={() => prefetch({ category: null })}
+          >
             All services
           </Chip>
         </li>
+        {pending
+          ? // Stand-ins that wrap as the real chips do, so the results don't move down later.
+            CHIP_WIDTHS.map((width) => (
+              <li key={width} aria-hidden="true">
+                <Skeleton className={cn('h-10 rounded-full', width)} />
+              </li>
+            ))
+          : null}
         {categories?.map((item) => {
           const Icon = categoryIcon(item.slug)
           return (
@@ -332,6 +343,7 @@ function CategoryChips({
               <Chip
                 to={searchHref(state, { category: item.slug })}
                 active={state.category === item.slug}
+                onLikely={() => prefetch({ category: item.slug })}
               >
                 <Icon aria-hidden="true" className="size-4" />
                 {item.name}
@@ -344,10 +356,21 @@ function CategoryChips({
   )
 }
 
-function Chip({ to, active, children }: { to: string; active: boolean; children: ReactNode }) {
+function Chip({
+  to,
+  active,
+  onLikely,
+  children,
+}: {
+  to: string
+  active: boolean
+  onLikely: () => void
+  children: ReactNode
+}) {
   return (
     <Link
       to={to}
+      {...onIntent(onLikely)}
       aria-current={active ? 'true' : undefined}
       className={cn(
         'inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full border px-4 font-medium text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',

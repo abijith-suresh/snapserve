@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { unwrap } from '@/features/pro/api'
 import { api } from '@/shared/api/client'
 import type { components } from '@/shared/api/generated/schema'
@@ -20,12 +20,15 @@ export const discoveryKeys = {
   reviews: (id: string) => ['discovery', 'provider', id, 'reviews'] as const,
 }
 
-/** One page of pros. The previous page stays on screen while the next one loads. */
-export function useProviderSearch(state: SearchState) {
-  return useQuery({
+/**
+ * One page of pros, with the search that found them: while the next one loads, the previous page
+ * stays on screen and is still described by its own filters.
+ */
+export function searchQuery(state: SearchState) {
+  return queryOptions({
     queryKey: discoveryKeys.search(state),
-    queryFn: () =>
-      unwrap(
+    queryFn: async () => {
+      const results = await unwrap(
         api.GET('/api/v1/providers', {
           params: {
             query: {
@@ -38,17 +41,26 @@ export function useProviderSearch(state: SearchState) {
             },
           },
         })
-      ),
-    placeholderData: keepPreviousData,
+      )
+      return { ...results, search: state }
+    },
   })
 }
 
-export function useProvider(id: string) {
-  return useQuery({
+export function useProviderSearch(state: SearchState) {
+  return useQuery({ ...searchQuery(state), placeholderData: keepPreviousData })
+}
+
+export function providerQuery(id: string) {
+  return queryOptions({
     queryKey: discoveryKeys.provider(id),
     queryFn: () =>
       unwrap(api.GET('/api/v1/providers/{providerId}', { params: { path: { providerId: id } } })),
   })
+}
+
+export function useProvider(id: string) {
+  return useQuery(providerQuery(id))
 }
 
 /** Free start times change as others book, so they are refetched every minute while shown. */
