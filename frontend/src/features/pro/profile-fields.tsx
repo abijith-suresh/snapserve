@@ -86,7 +86,7 @@ export function BasicsFields({
           type="tel"
           autoComplete="tel"
           inputMode="tel"
-          hint="Shared with customers once you accept their booking."
+          hint="Shared once a booking is confirmed."
           error={errors.phone}
           {...field('phone')}
         />

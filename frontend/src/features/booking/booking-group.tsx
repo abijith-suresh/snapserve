@@ -40,7 +40,7 @@ const HEADING =
 
 function ListsLoading() {
   return (
-    <div role="status" className="mt-6 grid gap-3">
+    <div role="status" className="mt-8 grid gap-3">
       <span className="sr-only">Loading your bookings</span>
       <Skeleton className="h-24 rounded-2xl" />
       <Skeleton className="h-24 rounded-2xl" />
@@ -97,7 +97,7 @@ function Rows({
   children?: ReactNode
 }) {
   return (
-    <ul className="mt-3 grid gap-3">
+    <ul className="mt-3 grid gap-3 first:mt-0">
       {bookings.map((booking) => (
         <li key={booking.id}>
           <BookingRow booking={booking} viewer={viewer} as={as} actions={actions} />
@@ -122,7 +122,7 @@ function UpcomingBookings({ viewer }: { viewer: BookingViewer }) {
       ref={region}
       tabIndex={-1}
       aria-label="Upcoming bookings"
-      className="mt-6 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="mt-8 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       {notice}
       {dialog}
@@ -155,7 +155,7 @@ function PastBookings({ viewer }: { viewer: BookingViewer }) {
   const past = useGroup('PAST')
   if (past.isPending) return <ListsLoading />
   return (
-    <section aria-label="Past bookings" className="mt-6">
+    <section aria-label="Past bookings" className="mt-8">
       <LoadError groups={[past]} />
       {isEmpty(past) ? (
         <p className="text-muted-foreground">No past bookings.</p>
@@ -177,7 +177,7 @@ export function BookingTabs({ viewer }: { viewer: BookingViewer }) {
   const past = useSearchParams()[0].get('tab') === 'past'
   return (
     <>
-      <nav aria-label="Which bookings" className="mt-6 flex gap-6 border-b">
+      <nav aria-label="Which bookings" className="mt-8 flex gap-6 border-b">
         {TABS.map((tab) => (
           <Link
             key={tab.label}
@@ -223,7 +223,7 @@ export function ProWork({ extra, loading }: { extra?: ReactNode; loading?: boole
   const waiting = [...requested.items, ...toComplete.items]
   const nothingNeeded = isEmpty(requested) && isEmpty(toComplete) && !extra
   return (
-    <div className="mt-6 grid gap-10">
+    <div className="mt-8 grid gap-10">
       {notice}
       {dialog}
       <section aria-labelledby={needsId}>

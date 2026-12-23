@@ -1,7 +1,7 @@
-import { ArrowLeft, FileQuestion, Phone } from 'lucide-react'
+import { FileQuestion, Phone } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { Page } from '@/components/layout/page'
+import { Page, PageHeading } from '@/components/layout/page'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -54,7 +54,7 @@ function BookingFor({ id }: { id: string }) {
   if (booking.isError) {
     if (booking.error instanceof ApiError && booking.error.status === 404) return <NotFound />
     return (
-      <Shell>
+      <Page>
         <ErrorState
           titleAs="h1"
           title="This booking couldn’t be loaded"
@@ -64,20 +64,20 @@ function BookingFor({ id }: { id: string }) {
             </Button>
           }
         />
-      </Shell>
+      </Page>
     )
   }
   return (
-    <Shell>
+    <Page>
       <div role="status">
         <span className="sr-only">Loading the booking</span>
         <Skeleton className="h-10 w-2/3 max-w-md" />
-        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <Skeleton className="h-96 rounded-2xl" />
           <Skeleton className="h-64 rounded-2xl" />
         </div>
       </div>
-    </Shell>
+    </Page>
   )
 }
 
@@ -137,7 +137,7 @@ function Loaded({ booking, now }: { booking: Booking; now: number }) {
   ) : null
 
   return (
-    <Shell>
+    <Page>
       <title>{`${booking.service.title} with ${other.displayName} | SnapServe`}</title>
       {notice}
       {dialog}
@@ -147,16 +147,9 @@ function Loaded({ booking, now }: { booking: Booking; now: number }) {
         </p>
       ) : null}
 
-      <Link
-        to={LIST[viewer]}
-        className="inline-flex min-h-11 items-center gap-2 rounded-sm font-semibold text-primary text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Bookings
-      </Link>
-      <h1 className="mt-1 break-words font-bold text-headline">{booking.service.title}</h1>
+      <PageHeading title={booking.service.title} back={{ to: LIST[viewer], label: 'Bookings' }} />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:items-start">
+      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr] lg:items-start">
         <section aria-labelledby={headlineId} className={cn(CARD, 'overflow-hidden')}>
           <div className={cn('p-5 sm:p-6', TINT[summary.tone])}>
             <h2
@@ -262,7 +255,7 @@ function Loaded({ booking, now }: { booking: Booking; now: number }) {
           </section>
         ) : null}
       </div>
-    </Shell>
+    </Page>
   )
 }
 
@@ -276,14 +269,10 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
   )
 }
 
-function Shell({ children }: { children: ReactNode }) {
-  return <Page>{children}</Page>
-}
-
 function NotFound() {
   const viewer = useViewer()
   return (
-    <Shell>
+    <Page>
       <title>Booking not found | SnapServe</title>
       <EmptyState
         titleAs="h1"
@@ -295,6 +284,6 @@ function NotFound() {
           </Button>
         }
       />
-    </Shell>
+    </Page>
   )
 }

@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Page } from '@/components/layout/page'
+import { Page, PageHeading } from '@/components/layout/page'
 import { ProWork } from '@/features/booking/booking-group'
 import {
   type ProviderProfile,
@@ -37,7 +37,7 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
   return (
     <Page>
       <title>Dashboard | SnapServe</title>
-      <h1 className="font-bold text-headline">Dashboard</h1>
+      <PageHeading title="Dashboard" />
       {/* One problem at a time, the biggest first: the admin's review, then hours, then services. */}
       <ApprovalNotice profile={profile} />
       {profile.approval !== 'APPROVED' || loading ? null : hours.data?.intervals.length === 0 ? (

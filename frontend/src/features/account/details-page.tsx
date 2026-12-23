@@ -105,11 +105,7 @@ function DetailsForm({ account }: { account: Account }) {
         type="tel"
         autoComplete="tel"
         inputMode="tel"
-        hint={
-          isPro
-            ? 'Customers see it once you accept their booking.'
-            : 'Optional. A pro sees it once they accept your booking.'
-        }
+        hint={`${isPro ? '' : 'Optional. '}Shared once a booking is confirmed.`}
         error={errors.phone?.message}
         {...register('phone')}
       />
