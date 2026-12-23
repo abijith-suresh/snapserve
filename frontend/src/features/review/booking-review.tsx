@@ -7,7 +7,7 @@ import { ReviewForm } from './review-form'
 
 /**
  * The review part of a completed booking: the form for a customer who hasn't reviewed it, else the
- * review and reply, if there is one,, with the reply form for its pro.
+ * review and reply, if there is one, with the reply form for its pro.
  */
 export function BookingReviewSection({
   booking,
@@ -39,10 +39,7 @@ export function BookingReviewSection({
   }
   if (!review) return null
   return (
-    <section
-      aria-labelledby={headingId}
-      className="rounded-2xl border bg-card p-5 shadow-xs sm:p-6"
-    >
+    <section aria-labelledby={headingId} className="border-t pt-6">
       <h2
         ref={heading}
         id={headingId}

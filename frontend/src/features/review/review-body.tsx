@@ -1,4 +1,3 @@
-import { EyeOff } from 'lucide-react'
 import { shortDate } from '@/features/discovery/format'
 import { Stars } from '@/features/discovery/stars'
 import type { BookingReview } from './api'
@@ -27,9 +26,8 @@ export function ReviewBody({
         <p className="mt-3 whitespace-pre-line break-words leading-relaxed">{review.comment}</p>
       ) : null}
       {review.hidden ? (
-        <p className="mt-3 flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
-          <EyeOff aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          SnapServe has hidden this review. It isn’t on the public page or counted in the rating.
+        <p className="mt-3 text-muted-foreground text-sm">
+          Hidden by SnapServe. It isn’t public or counted.
         </p>
       ) : null}
       {review.reply ? (

@@ -1,17 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarOff, MapPin } from 'lucide-react'
 import { Link } from 'react-router'
 import { onIntent } from '@/app/prefetch'
 import { Perforation } from '@/components/ui/perforation'
 import { Skeleton } from '@/components/ui/skeleton'
 import { UserAvatar } from '@/components/user-avatar'
-import { categoryIcon, categoryTint } from '@/features/catalog/categories'
+import { categoryTint } from '@/features/catalog/categories'
 import { cn } from '@/lib/utils'
 import { type ProviderCard, providerQuery } from './api'
 import { startingPrice } from './format'
 import { RatingLine } from './stars'
-
-const MAX_ICONS = 3
 
 /**
  * A pro in the results, drawn as a job slip like the rest of the product: who they are above the
@@ -19,8 +16,6 @@ const MAX_ICONS = 3
  */
 export function ProCard({ pro, linkState }: { pro: ProviderCard; linkState?: unknown }) {
   const price = startingPrice(pro.startingPrice)
-  const shown = pro.categories.slice(0, MAX_ICONS)
-  const more = pro.categories.length - shown.length
   const queryClient = useQueryClient()
 
   return (
@@ -44,72 +39,35 @@ export function ProCard({ pro, linkState }: { pro: ProviderCard; linkState?: unk
                 {pro.displayName}
               </Link>
             </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <RatingLine average={pro.rating.average} count={pro.rating.count} />
-            </div>
+            <RatingLine
+              average={pro.rating.average}
+              count={pro.rating.count}
+              className="mt-1 text-sm"
+            />
           </div>
         </div>
         <p className="mt-4 line-clamp-2 text-pretty text-muted-foreground leading-relaxed">
           {pro.headline}
         </p>
         {pro.cities.length > 0 ? (
-          <p className="mt-3 flex items-center gap-1.5 text-muted-foreground text-sm">
-            <MapPin aria-hidden="true" className="size-4 shrink-0" />
-            <span className="truncate">
-              <span className="sr-only">Works in </span>
-              {pro.cities.map((city) => city.name).join(', ')}
-            </span>
+          <p className="mt-3 truncate text-muted-foreground text-sm">
+            <span className="sr-only">Works in </span>
+            {pro.cities.map((city) => city.name).join(', ')}
           </p>
         ) : null}
       </div>
 
       <Perforation />
 
-      <div className="flex items-end justify-between gap-3 p-5">
-        <div className="min-w-0 leading-tight">
-          <p>
-            <span className="block font-semibold text-[0.7rem] text-muted-foreground uppercase tracking-wider">
-              From
-            </span>
-            <span className="font-bold text-2xl tabular-nums tracking-tight">{price.amount}</span>{' '}
-            <span className="text-muted-foreground text-sm">{price.unit}</span>
-          </p>
-          {price.detail ? (
-            <p className="mt-1 text-muted-foreground text-xs tabular-nums">{price.detail}</p>
-          ) : null}
-          {pro.bookable ? null : (
-            <p className="mt-2 inline-flex items-center gap-1.5 font-medium text-muted-foreground text-xs">
-              <CalendarOff aria-hidden="true" className="size-3.5 shrink-0" />
-              Not taking bookings yet
-            </p>
-          )}
-        </div>
-        <ul aria-label="Services" className="flex items-center -space-x-1.5">
-          {shown.map((category) => {
-            const Icon = categoryIcon(category.slug)
-            return (
-              <li
-                key={category.id}
-                title={category.name}
-                className="grid size-9 place-items-center rounded-full border-2 border-card bg-accent text-accent-foreground"
-              >
-                <Icon aria-hidden="true" className="size-4" />
-                <span className="sr-only">{category.name}</span>
-              </li>
-            )
-          })}
-          {more > 0 ? (
-            <li className="grid size-9 place-items-center rounded-full border-2 border-card bg-muted font-semibold text-muted-foreground text-xs">
-              <span aria-hidden="true">+{more}</span>
-              <span className="sr-only">
-                {pro.categories
-                  .slice(MAX_ICONS)
-                  .map((category) => category.name)
-                  .join(', ')}
-              </span>
-            </li>
-          ) : null}
-        </ul>
+      <div className="p-5 leading-tight">
+        <p>
+          <span className="text-muted-foreground text-sm">From </span>
+          <span className="font-bold text-2xl tabular-nums tracking-tight">{price.amount}</span>{' '}
+          <span className="text-muted-foreground text-sm">{price.unit}</span>
+        </p>
+        {pro.bookable ? null : (
+          <p className="mt-2 text-muted-foreground text-sm">Not taking bookings yet</p>
+        )}
       </div>
     </article>
   )
@@ -136,12 +94,8 @@ export function ProCardSkeleton({ className }: { className?: string }) {
         <Skeleton className="mt-2 h-4 w-2/5" />
       </div>
       <div className="border-t-2 border-dashed" />
-      <div className="flex items-end justify-between p-5">
-        <div className="space-y-2">
-          <Skeleton className="h-3 w-10" />
-          <Skeleton className="h-7 w-28" />
-        </div>
-        <Skeleton className="size-9 rounded-full" />
+      <div className="p-5">
+        <Skeleton className="h-8 w-36" />
       </div>
     </div>
   )

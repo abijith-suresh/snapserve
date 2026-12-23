@@ -1,135 +1,131 @@
-import { ArrowRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
+import { SectionNav, useWide } from '@/components/layout/section-layout'
 import { describeStatus } from '@/features/booking/format'
 import { type AdminOverview, useOverview } from './api'
 import { ListState, PageHeading } from './parts'
+import { CONSOLE_GROUPS } from './sections'
 
 const ROLE_PLURAL = { CUSTOMER: 'Customers', PROVIDER: 'Pros', ADMIN: 'Admins' } as const
 
 const count = (value: number) => value.toLocaleString('en-IN')
 
+/** What needs an admin first, then the figures. On a phone it is also the way to the sections. */
 export function OverviewPage() {
   const overview = useOverview()
+  const wide = useWide()
+  const waiting = overview.data?.prosWaiting
+
   return (
     <>
-      <PageHeading title="Overview" lead="How the marketplace is doing, and what needs a look." />
-      <div className="mt-8">
+      <PageHeading title="Overview" />
+      <div className="mt-8 grid gap-10">
+        {wide ? null : (
+          <SectionNav
+            name="Admin console"
+            root="/admin"
+            list
+            groups={CONSOLE_GROUPS.map((group) => ({
+              // This page is the overview, so it doesn't list itself.
+              links: group.links
+                .filter((link) => link.to !== '/admin')
+                .map((link) => (link.to === '/admin/pros' ? { ...link, count: waiting } : link)),
+            }))}
+          />
+        )}
         <ListState query={overview} label="numbers">
-          {(data) => <Numbers data={data} />}
+          {(data) => (
+            <div className="grid gap-10">
+              {wide ? <Waiting pros={data.prosWaiting} /> : null}
+              <Numbers data={data} />
+            </div>
+          )}
         </ListState>
       </div>
     </>
   )
 }
 
-function Numbers({ data }: { data: AdminOverview }) {
-  const suspended = data.accounts.reduce((sum, role) => sum + role.suspended, 0)
-  const bookings = data.bookings.reduce((sum, status) => sum + status.count, 0)
-
+function Waiting({ pros }: { pros: number }) {
+  if (pros === 0) return <p className="text-muted-foreground">Nobody is waiting for approval.</p>
   return (
-    <div className="grid gap-12">
-      <ul className="grid gap-3 sm:grid-cols-3">
-        <Attention value={data.prosWaiting} label="Pros to approve" to="/admin/pros" />
-        <Attention
-          value={suspended}
-          label="Suspended accounts"
-          to="/admin/people?status=SUSPENDED"
-        />
-        <Attention
-          value={data.hiddenReviews}
-          label="Hidden reviews"
-          to="/admin/reviews?visibility=HIDDEN"
-        />
-      </ul>
-
-      <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
-        <Bars
-          title="People"
-          rows={data.accounts.map((item) => ({
-            key: item.role,
-            label: ROLE_PLURAL[item.role],
-            value: item.total,
-            note: item.suspended > 0 ? `${count(item.suspended)} suspended` : undefined,
-          }))}
-        />
-        <Bars
-          title="Bookings by status"
-          empty={bookings === 0 ? 'No bookings yet.' : undefined}
-          rows={data.bookings.map((item) => ({
-            key: item.status,
-            label: describeStatus(item.status).label,
-            value: item.count,
-          }))}
-        />
-        <Bars
-          title="Most booked services"
-          empty={data.topCategories.length === 0 ? 'No bookings yet.' : undefined}
-          rows={data.topCategories.map((item) => ({
-            key: item.slug,
-            label: item.name,
-            value: item.bookings,
-            note: undefined,
-          }))}
-        />
-      </div>
-    </div>
-  )
-}
-
-function Attention({ value, label, to }: { value: number; label: string; to: string }) {
-  return (
-    <li>
-      <Link
-        to={to}
-        className="group flex h-full items-center gap-4 rounded-xl border bg-card p-5 outline-none transition-[border-color,box-shadow] hover:border-primary/50 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        <span className="font-bold text-headline tabular-nums">{count(value)}</span>
-        <span className="flex-1 font-medium text-muted-foreground leading-snug">{label}</span>
-        <ArrowRight
-          aria-hidden="true"
-          className="size-4 text-muted-foreground transition-colors group-hover:text-foreground"
-        />
-      </Link>
-    </li>
+    <Link
+      to="/admin/pros"
+      className="-mx-3 flex min-h-14 items-center justify-between gap-3 rounded-lg px-3 py-3 font-semibold outline-none transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      {pros === 1
+        ? '1 pro is waiting for approval'
+        : `${count(pros)} pros are waiting for approval`}
+      <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+    </Link>
   )
 }
 
 interface Row {
-  key: string
   label: string
   value: number
-  note?: string
+  /** Where the things counted can be seen. */
+  to?: string
 }
 
-/** Labelled numbers with a bar each. The numbers are the content; the bars only compare them. */
-function Bars({ title, rows, empty }: { title: string; rows: Row[]; empty?: string }) {
-  const largest = Math.max(1, ...rows.map((row) => row.value))
+function Numbers({ data }: { data: AdminOverview }) {
+  const suspended = data.accounts.reduce((sum, role) => sum + role.suspended, 0)
+
+  return (
+    <div className="grid gap-10 lg:grid-cols-2 lg:gap-x-12">
+      <Figures
+        title="Accounts and reviews"
+        rows={[
+          ...data.accounts.map((item) => ({ label: ROLE_PLURAL[item.role], value: item.total })),
+          {
+            label: 'Suspended accounts',
+            value: suspended,
+            to: '/admin/people?status=SUSPENDED',
+          },
+          {
+            label: 'Hidden reviews',
+            value: data.hiddenReviews,
+            to: '/admin/reviews?visibility=HIDDEN',
+          },
+        ]}
+      />
+      <Figures
+        title="Bookings"
+        rows={data.bookings.map((item) => ({
+          label: describeStatus(item.status).label,
+          value: item.count,
+        }))}
+      />
+      <Figures
+        title="Most booked services"
+        empty="No bookings yet."
+        rows={data.topCategories.map((item) => ({ label: item.name, value: item.bookings }))}
+      />
+    </div>
+  )
+}
+
+function Figures({ title, rows, empty }: { title: string; rows: Row[]; empty?: string }) {
   return (
     <section>
       <h2 className="font-semibold text-title">{title}</h2>
-      {empty ? (
+      {rows.length === 0 ? (
         <p className="mt-3 text-muted-foreground">{empty}</p>
       ) : (
-        <ul className="mt-4 grid gap-4">
+        <ul className="mt-2 divide-y">
           {rows.map((row) => (
-            <li key={row.key}>
-              <p className="flex items-baseline justify-between gap-3">
-                <span className="font-medium">
+            <li key={row.label} className="flex min-h-11 items-center justify-between gap-3">
+              {row.to && row.value > 0 ? (
+                <Link
+                  to={row.to}
+                  className="-my-px inline-flex min-h-11 items-center rounded-sm font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
                   {row.label}
-                  {row.note ? (
-                    <span className="ml-2 font-normal text-muted-foreground text-sm">
-                      {row.note}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="font-semibold tabular-nums">{count(row.value)}</span>
-              </p>
-              <div aria-hidden="true" className="mt-1.5 h-2 rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-primary"
-                  style={{ width: `${(row.value / largest) * 100}%` }}
-                />
-              </div>
+                </Link>
+              ) : (
+                <span>{row.label}</span>
+              )}
+              <span className="font-semibold tabular-nums">{count(row.value)}</span>
             </li>
           ))}
         </ul>

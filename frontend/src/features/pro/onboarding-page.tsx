@@ -41,25 +41,12 @@ import {
 } from './schemas'
 import { SetupProgress } from './setup-progress'
 
-const STEPS = ['Your profile', 'Where you work', 'Your hours', 'Your first service']
-
-const STEP_COPY = [
-  {
-    title: 'Tell customers who you are',
-    lead: 'This is the top of your profile. You can change it any time.',
-  },
-  {
-    title: 'Where do you work?',
-    lead: 'Customers in these cities can find you and book you.',
-  },
-  {
-    title: 'When do you work?',
-    lead: 'Customers can only book you inside these hours. We’ve suggested a normal week; change anything.',
-  },
-  {
-    title: 'Add your first service',
-    lead: 'One is enough to start. You can add more, and change prices, later.',
-  },
+/** Each step's name for the tab, and the question it asks. */
+const STEPS = [
+  { name: 'Your profile', heading: 'Tell customers who you are' },
+  { name: 'Where you work', heading: 'Where do you work?' },
+  { name: 'Your hours', heading: 'When do you work?' },
+  { name: 'Your first service', heading: 'Add your first service' },
 ]
 
 type BasicsErrors = Partial<Record<keyof BasicsValues, string>>
@@ -135,22 +122,19 @@ function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHo
     window.scrollTo({ top: 0 })
   }, [step])
 
-  const copy = STEP_COPY[step] ?? STEP_COPY[0]
+  const { name, heading } = STEPS[step] ?? STEPS[0]!
 
   return (
     <div className="mx-auto w-full max-w-2xl px-5 py-10 sm:px-8 lg:py-14">
-      <title>{`${STEPS[step]}: set up | SnapServe`}</title>
-      <div>
-        <SetupProgress steps={STEPS} current={step} />
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          className="mt-8 font-bold text-headline outline-none sm:mt-10"
-        >
-          {copy?.title}
-        </h1>
-        <p className="mt-3 text-lead text-muted-foreground">{copy?.lead}</p>
-      </div>
+      <title>{`${name}: set up | SnapServe`}</title>
+      <SetupProgress steps={STEPS.length} current={step} />
+      <h1
+        ref={headingRef}
+        tabIndex={-1}
+        className="mt-8 font-bold text-headline outline-none sm:mt-10"
+      >
+        {heading}
+      </h1>
 
       <div className="mt-8">
         {step === 0 ? (
@@ -359,7 +343,6 @@ function CitiesStep({
           setValue('cityIds', ids, { shouldValidate: errors.cityIds !== undefined })
         }
         error={errors.cityIds?.message}
-        legend="Choose every city you’re happy to travel to"
       />
       <div className="mt-2 flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
         <Button

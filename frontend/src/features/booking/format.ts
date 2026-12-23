@@ -1,3 +1,4 @@
+import type { StatusTone } from '@/components/ui/status'
 import { dayLabel, localDate, slotTime } from '@/features/discovery/format'
 import type { Booking, BookingStatus, BookingViewer } from './api'
 
@@ -10,8 +11,6 @@ export function bookingDay(instant: string, timeZone: string, now: Date = new Da
 export function timeRange(start: string, end: string, timeZone: string): string {
   return `${slotTime(start, timeZone)} – ${slotTime(end, timeZone)}`
 }
-
-export type StatusTone = 'signal' | 'success' | 'muted' | 'done'
 
 const STATUS: Record<BookingStatus, { label: string; tone: StatusTone }> = {
   REQUESTED: { label: 'Requested', tone: 'signal' },

@@ -14,7 +14,6 @@ import { onIntent } from '@/app/prefetch'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { categoryIcon } from '@/features/catalog/categories'
 import {
   ApiError,
   type Category,
@@ -31,7 +30,6 @@ import { ProCard, ProCardSkeleton } from './pro-card'
 import {
   hasFilters,
   MAX_QUERY_LENGTH,
-  PAGE_SIZE,
   readSearch,
   type SearchState,
   SORT_OPTIONS,
@@ -56,10 +54,7 @@ export function SearchPage() {
 
   const category = categories.data?.find((item) => item.slug === state.category)
   const city = cities.data?.find((item) => item.slug === state.city)
-  // A filtered link opened cold knows only slugs. Names show once they arrive, rather than a
-  // stand-in that would then change.
-  const naming =
-    (state.category !== null && categories.isPending) || (state.city !== null && cities.isPending)
+  // The tab's name. On the page itself the chips and the city box already say what is filtered.
   const heading = headingFor(category?.name ?? null, city?.name ?? null)
 
   const go = (change: Partial<SearchState>) => navigate(searchHref(state, change))
@@ -82,16 +77,15 @@ export function SearchPage() {
   const status = results.isPending
     ? 'Searching for pros'
     : results.isError
-      ? 'The search didn’t work'
+      ? // The error below says it, and announces itself.
+        ''
       : `${total.toLocaleString('en-IN')} ${total === 1 ? 'pro' : 'pros'}`
 
   return (
     <div className="mx-auto w-full max-w-6xl px-5 pt-10 pb-16 sm:px-8 lg:pt-14 lg:pb-24">
       <title>{`${heading} | SnapServe`}</title>
 
-      <h1 className="max-w-3xl font-bold text-headline">
-        {naming ? <span className="invisible">Find a pro</span> : heading}
-      </h1>
+      <h1 className="font-bold text-headline">Find a pro</h1>
 
       <SearchBar
         key={state.q}
@@ -104,13 +98,10 @@ export function SearchPage() {
       <CategoryChips state={state} categories={categories.data} pending={categories.isPending} />
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b pb-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <p aria-live="polite" className="min-h-6 min-w-14 font-semibold tabular-nums">
-            {/* Only read out: on screen it would be a word that the count then replaces. */}
-            {results.isPending ? <span className="sr-only">{status}</span> : status}
-          </p>
-          {naming ? null : <ActiveFilters state={state} category={category} city={city} />}
-        </div>
+        <p aria-live="polite" className="min-h-6 min-w-14 font-semibold tabular-nums">
+          {/* Only read out: on screen it would be a word that the count then replaces. */}
+          {results.isPending ? <span className="sr-only">{status}</span> : status}
+        </p>
         <SortSelect value={state.sort} onChange={(sort) => go({ sort })} />
       </div>
 
@@ -152,7 +143,6 @@ export function SearchPage() {
           <EmptyState
             icon={SearchX}
             title="There’s no page that far"
-            description={<p>The results have fewer pages now. Start again from the first.</p>}
             actions={
               <Button asChild>
                 <Link to={searchHref(shown, { page: 1 })}>Go to page 1</Link>
@@ -163,7 +153,6 @@ export function SearchPage() {
           <NoMatches state={shown} category={shownCategory} city={shownCity} />
         )}
       </section>
-      <p className="sr-only">Up to {PAGE_SIZE} pros are shown on each page.</p>
     </div>
   )
 }
@@ -183,14 +172,14 @@ const ANY_CITY = ''
 
 /** Roughly the widths of the seeded services' chips. */
 const CHIP_WIDTHS = [
-  'w-28',
-  'w-[7.25rem]',
-  'w-[6.75rem]',
-  'w-32',
-  'w-[7.5rem]',
-  'w-44',
-  'w-[8.25rem]',
-  'w-36',
+  'w-[5.5rem]',
+  'w-[5.75rem]',
+  'w-[5.25rem]',
+  'w-[6.25rem]',
+  'w-[5rem]',
+  'w-[8.5rem]',
+  'w-[6rem]',
+  'w-[7rem]',
 ]
 
 function SearchBar({
@@ -332,25 +321,21 @@ function CategoryChips({
           ? // Stand-ins that wrap as the real chips do, so the results don't move down later.
             CHIP_WIDTHS.map((width) => (
               <li key={width} aria-hidden="true">
-                <Skeleton className={cn('h-10 rounded-full', width)} />
+                <Skeleton className={cn('h-11 rounded-full', width)} />
               </li>
             ))
           : null}
-        {categories?.map((item) => {
-          const Icon = categoryIcon(item.slug)
-          return (
-            <li key={item.id}>
-              <Chip
-                to={searchHref(state, { category: item.slug })}
-                active={state.category === item.slug}
-                onLikely={() => prefetch({ category: item.slug })}
-              >
-                <Icon aria-hidden="true" className="size-4" />
-                {item.name}
-              </Chip>
-            </li>
-          )
-        })}
+        {categories?.map((item) => (
+          <li key={item.id}>
+            <Chip
+              to={searchHref(state, { category: item.slug })}
+              active={state.category === item.slug}
+              onLikely={() => prefetch({ category: item.slug })}
+            >
+              {item.name}
+            </Chip>
+          </li>
+        ))}
       </ul>
     </nav>
   )
@@ -373,7 +358,7 @@ function Chip({
       {...onIntent(onLikely)}
       aria-current={active ? 'true' : undefined}
       className={cn(
-        'inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full border px-4 font-medium text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'inline-flex h-11 items-center whitespace-nowrap rounded-full border px-4 font-medium text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
         active
           ? 'border-foreground bg-foreground text-background'
           : 'bg-card hover:border-foreground/40'
@@ -381,49 +366,6 @@ function Chip({
     >
       {children}
     </Link>
-  )
-}
-
-function ActiveFilters({
-  state,
-  category,
-  city,
-}: {
-  state: SearchState
-  category: Category | undefined
-  city: City | undefined
-}) {
-  if (!hasFilters(state)) return null
-  const pills: { label: string; remove: Partial<SearchState> }[] = []
-  if (state.q) pills.push({ label: `“${state.q}”`, remove: { q: '' } })
-  if (state.category)
-    pills.push({ label: category?.name ?? state.category, remove: { category: null } })
-  if (state.city) pills.push({ label: city?.name ?? state.city, remove: { city: null } })
-  return (
-    <ul aria-label="Filters" className="flex flex-wrap items-center gap-2">
-      {pills.map((pill) => (
-        <li key={pill.label}>
-          <Link
-            to={searchHref(state, pill.remove)}
-            className="inline-flex h-8 max-w-[16rem] items-center gap-1.5 rounded-full bg-accent pr-2 pl-3 font-medium text-accent-foreground text-sm outline-none transition-colors hover:bg-accent/70 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <span className="truncate">{pill.label}</span>
-            <X aria-hidden="true" className="size-3.5 shrink-0" />
-            <span className="sr-only">(remove)</span>
-          </Link>
-        </li>
-      ))}
-      {pills.length > 1 ? (
-        <li>
-          <Link
-            to="/pros"
-            className="rounded-sm px-1 font-semibold text-primary text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            Clear all
-          </Link>
-        </li>
-      ) : null}
-    </ul>
   )
 }
 
@@ -471,7 +413,6 @@ function NoMatches({
       <EmptyState
         icon={SearchX}
         title="No pros are listed yet"
-        description={<p>Pros appear here once they’re approved. Check back soon.</p>}
         actions={
           <Button asChild variant="outline">
             <Link to="/become-a-pro">Offer your services</Link>
@@ -493,21 +434,13 @@ function NoMatches({
     <EmptyState
       icon={SearchX}
       title={`No ${what}${where} match`}
-      description={
-        <p>
-          {state.q
-            ? 'Check the spelling, or try a broader word such as the kind of job.'
-            : 'Nobody is listed for this yet. Try a nearby city or another service.'}
-        </p>
-      }
+      description={state.q ? <p>Check the spelling, or try a broader word.</p> : undefined}
       actions={
-        <>
-          {widen.map((item, index) => (
-            <Button key={item.to} asChild variant={index === 0 ? 'default' : 'outline'}>
-              <Link to={item.to}>{item.label}</Link>
-            </Button>
-          ))}
-        </>
+        widen[0] ? (
+          <Button asChild>
+            <Link to={widen[0].to}>{widen[0].label}</Link>
+          </Button>
+        ) : null
       }
     />
   )
@@ -539,7 +472,6 @@ function SearchError({
       <EmptyState
         icon={SearchX}
         title={`That ${which} isn’t listed`}
-        description={<p>The link may be old. Choose from the list instead.</p>}
         actions={
           <Button asChild>
             <Link
@@ -555,7 +487,6 @@ function SearchError({
   return (
     <ErrorState
       title="Pros couldn’t be loaded"
-      description={<p>Check your connection and try again. Your filters are kept.</p>}
       actions={
         <Button onClick={retry} disabled={retrying}>
           {retrying ? 'Trying again…' : 'Try again'}

@@ -3,11 +3,10 @@ import { ArrowDown, ArrowUp, Loader2, Plus, Tags } from 'lucide-react'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { EmptyState } from '@/components/states/states'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Status } from '@/components/ui/status'
 import { FormAlert, TextField } from '@/features/auth/form-fields'
-import { categoryIcon } from '@/features/catalog/categories'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { api } from '@/shared/api/client'
 import {
@@ -40,9 +39,8 @@ interface Kind {
   list: 'categories' | 'cities'
   title: string
   noun: string
-  lead: string
   detailLabel: string
-  detailHint: string
+  detailHint?: string
   detailMax: number
   /** What deactivating does, said before it happens. */
   deactivation: (entry: Entry) => string
@@ -52,7 +50,6 @@ interface Kind {
     change: { name?: string; detail?: string; active?: boolean }
   ) => Promise<void>
   reorder: (ids: string[]) => Promise<void>
-  icon?: (slug: string) => ReturnType<typeof categoryIcon>
 }
 
 const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`
@@ -61,12 +58,11 @@ const CATEGORIES: Kind = {
   list: 'categories',
   title: 'Categories',
   noun: 'category',
-  lead: 'The services people search by, in the order they see them.',
-  detailLabel: 'Short description',
-  detailHint: 'Optional. Shown under the name on the home page.',
+  detailLabel: 'Short description (optional)',
+  detailHint: 'Shown on the home page.',
   detailMax: 200,
   deactivation: (entry) =>
-    `It leaves search filters and the home page, and no new services can be added to it. ${entry.usage} now. Active ones stay bookable; paused ones can’t be resumed until the category is active again or they move to another. Past bookings don’t change.`,
+    `${entry.usage}. It leaves search and the home page and takes no new services. Active ones stay bookable; paused ones can’t be resumed.`,
   create: (name, description) =>
     send(api.POST('/api/v1/admin/categories', { body: { name, description } })),
   update: (id, { name, detail, active }) =>
@@ -77,19 +73,16 @@ const CATEGORIES: Kind = {
       })
     ),
   reorder: (ids) => send(api.PUT('/api/v1/admin/categories/order', { body: { ids } })),
-  icon: categoryIcon,
 }
 
 const CITIES: Kind = {
   list: 'cities',
   title: 'Cities',
   noun: 'city',
-  lead: 'Where pros can work, in the order people see them.',
-  detailLabel: 'State',
-  detailHint: 'Optional.',
+  detailLabel: 'State (optional)',
   detailMax: 80,
   deactivation: (entry) =>
-    `It leaves search filters, and pros can’t newly choose it. ${entry.usage} now; they keep it until they remove it, and bookings don’t change.`,
+    `${entry.usage}. They keep it, but it leaves search and pros can’t newly choose it.`,
   create: (name, state) => send(api.POST('/api/v1/admin/cities', { body: { name, state } })),
   update: (id, { name, detail, active }) =>
     send(
@@ -143,34 +136,28 @@ function CatalogPage({
       confirm: 'Deactivate',
       sending: 'Deactivating…',
       done: `${entry.name} is deactivated.`,
+      returnTo: () => document.getElementById(editId(entry.id)),
       run: () => kind.update(entry.id, { active: false }),
     })
 
   return (
     <>
-      <PageHeading title={kind.title} lead={kind.lead} />
-      <div className="mt-6">
-        <Button onClick={() => setEditing('new')}>
-          <Plus aria-hidden="true" />
-          Add {kind.noun}
-        </Button>
-      </div>
-      <div className="mt-6">
+      <PageHeading
+        title={kind.title}
+        action={
+          <Button onClick={() => setEditing('new')}>
+            <Plus aria-hidden="true" />
+            Add {kind.noun}
+          </Button>
+        }
+      />
+      <div className="mt-8">
         <ListState query={query} label={kind.list}>
           {(entries) =>
             entries.length === 0 ? (
-              <EmptyState
-                icon={Tags}
-                title={`No ${kind.list} yet`}
-                description={<p>Add the first one to start.</p>}
-              />
+              <EmptyState icon={Tags} title={`No ${kind.list} yet`} />
             ) : (
-              <EntryList
-                kind={kind}
-                entries={entries}
-                onEdit={setEditing}
-                onDeactivate={askDeactivate}
-              />
+              <EntryList kind={kind} entries={entries} onEdit={setEditing} />
             )
           }
         </ListState>
@@ -180,6 +167,7 @@ function CatalogPage({
           kind={kind}
           entry={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
+          onDeactivate={askDeactivate}
         />
       ) : null}
       <ConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
@@ -189,16 +177,16 @@ function CatalogPage({
 
 type Direction = 'up' | 'down'
 
+const editId = (id: string) => `edit-${id}`
+
 function EntryList({
   kind,
   entries,
   onEdit,
-  onDeactivate,
 }: {
   kind: Kind
   entries: Entry[]
   onEdit: (entry: Entry) => void
-  onDeactivate: (entry: Entry) => void
 }) {
   const account = useSignedInAccount()
   const queryClient = useQueryClient()
@@ -256,8 +244,9 @@ function EntryList({
     const Icon = direction === 'up' ? ArrowUp : ArrowDown
     return (
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
+        className="size-11 text-muted-foreground"
         ref={(node) => {
           const key = `${entry.id}:${direction}`
           if (node) buttons.current.set(key, node)
@@ -278,73 +267,48 @@ function EntryList({
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      <ol className="divide-y rounded-xl border bg-card">
-        {entries.map((entry, index) => {
-          const Icon = kind.icon?.(entry.slug)
-          return (
-            <li key={entry.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
-              <div className="flex flex-col gap-1 sm:flex-row">
-                {arrow(entry, index, 'up')}
-                {arrow(entry, index, 'down')}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 font-semibold">
-                  {Icon ? (
-                    <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
-                  ) : null}
-                  {entry.name}
-                  {entry.active ? null : <Badge variant="secondary">Deactivated</Badge>}
-                </p>
-                {entry.detail ? (
-                  <p className="text-muted-foreground text-sm">{entry.detail}</p>
-                ) : null}
-                <p className="text-muted-foreground text-sm">{entry.usage}</p>
-                <p className="break-words text-muted-foreground text-sm">Link name: {entry.slug}</p>
-              </div>
-              <div className="flex w-full justify-end gap-2 sm:w-auto">
-                <Button
-                  variant="outline"
-                  aria-label={`Edit ${entry.name}`}
-                  onClick={() => onEdit(entry)}
-                >
-                  Edit
-                </Button>
-                {entry.active ? (
-                  <Button
-                    variant="outline"
-                    aria-label={`Deactivate ${entry.name}`}
-                    onClick={() => onDeactivate(entry)}
-                  >
-                    Deactivate
-                  </Button>
-                ) : (
-                  <ActionButton
-                    variant="outline"
-                    action={() => kind.update(entry.id, { active: true })}
-                    done={`${entry.name} is active again.`}
-                    label={`Activate ${entry.name}`}
-                  >
-                    Activate
-                  </ActionButton>
-                )}
-              </div>
-            </li>
-          )
-        })}
+      <ol className="divide-y border-y">
+        {entries.map((entry, index) => (
+          <li key={entry.id} className="flex items-center gap-3 py-2">
+            <div className="flex flex-col sm:flex-row">
+              {arrow(entry, index, 'up')}
+              {arrow(entry, index, 'down')}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{entry.name}</p>
+              {entry.detail ? (
+                <p className="text-muted-foreground text-sm">{entry.detail}</p>
+              ) : null}
+              <p className="text-muted-foreground text-sm">{entry.usage}</p>
+              {entry.active ? null : <Status tone="muted">Deactivated</Status>}
+            </div>
+            <Button
+              id={editId(entry.id)}
+              variant="link"
+              className="h-11 px-0"
+              aria-label={`Edit ${entry.name}`}
+              onClick={() => onEdit(entry)}
+            >
+              Edit
+            </Button>
+          </li>
+        ))}
       </ol>
     </>
   )
 }
 
-/** Adds an entry, or renames and describes one. */
+/** Adds an entry, or renames, describes, deactivates or brings back one. */
 function EntryDialog({
   kind,
   entry,
   onClose,
+  onDeactivate,
 }: {
   kind: Kind
   entry: Entry | null
   onClose: () => void
+  onDeactivate: (entry: Entry) => void
 }) {
   const [name, setName] = useState(entry?.name ?? '')
   const [detail, setDetail] = useState(entry?.detail ?? '')
@@ -380,9 +344,7 @@ function EntryDialog({
       >
         <DialogTitle>{entry ? `Edit ${entry.name}` : `Add a ${kind.noun}`}</DialogTitle>
         <DialogDescription>
-          {entry
-            ? 'Renaming keeps its links working. Past bookings keep the old name.'
-            : 'It goes to the end of the list and is offered straight away.'}
+          {entry ? 'Past bookings keep the old name.' : 'It’s offered straight away.'}
         </DialogDescription>
         <form noValidate onSubmit={(event) => void onSubmit(event)} className="mt-5 grid gap-4">
           {save.isError && !nameError && !detailError ? (
@@ -408,6 +370,33 @@ function EntryDialog({
             error={detailError}
           />
           <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            {entry?.active ? (
+              <Button
+                type="button"
+                variant="link"
+                className="h-11 px-0 text-destructive sm:mr-auto"
+                disabled={save.isPending}
+                onClick={() => {
+                  onClose()
+                  onDeactivate(entry)
+                }}
+              >
+                Deactivate
+              </Button>
+            ) : entry ? (
+              <ActionButton
+                variant="link"
+                className="h-11 px-0 sm:mr-auto"
+                action={async () => {
+                  await kind.update(entry.id, { active: true })
+                  onClose()
+                }}
+                done={`${entry.name} is active again.`}
+                label={`Activate ${entry.name}`}
+              >
+                Activate
+              </ActionButton>
+            ) : null}
             <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
               Cancel
             </Button>

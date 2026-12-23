@@ -276,7 +276,7 @@ describe('the notification panel', () => {
     const { user } = renderApp('/pro/dashboard')
     await user.click(await bell('Notifications'))
 
-    expect(await screen.findByText('Nothing yet')).toBeInTheDocument()
+    expect(await screen.findByText('No notifications yet')).toBeInTheDocument()
   })
 
   it('offers to try again when the list can’t be loaded', async () => {

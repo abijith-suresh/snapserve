@@ -11,15 +11,15 @@ import { failureMessage, useAdminAction } from './api'
 
 export const HEADING_ID = 'console-heading'
 
-export function PageHeading({ title, lead }: { title: string; lead?: ReactNode }) {
+export function PageHeading({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <header className="mt-8">
+    <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <title>{`${title} | Admin | SnapServe`}</title>
       {/* Focusable so focus has somewhere to go when the row it was on leaves the list. */}
       <h1 id={HEADING_ID} tabIndex={-1} className="font-bold text-headline outline-none">
         {title}
       </h1>
-      {lead ? <p className="mt-2 max-w-2xl text-lead text-muted-foreground">{lead}</p> : null}
+      {action}
     </header>
   )
 }
@@ -41,7 +41,7 @@ export function FilterLinks({
               to={option.to}
               aria-current={option.active ? 'true' : undefined}
               className={cn(
-                'inline-flex h-10 items-center rounded-full border bg-card px-4 font-semibold text-sm outline-none transition-colors hover:border-foreground/40 focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                'inline-flex h-11 items-center rounded-full border bg-card px-4 font-semibold text-sm outline-none transition-colors hover:border-foreground/40 focus-visible:ring-[3px] focus-visible:ring-ring/50',
                 option.active && 'border-foreground bg-foreground text-background'
               )}
             >
@@ -120,7 +120,6 @@ export function ListState<T>({
     return (
       <ErrorState
         title={`The ${label} couldn’t be loaded`}
-        description={<p>Check your connection and try again.</p>}
         actions={
           <Button onClick={() => void query.refetch()} disabled={query.isFetching}>
             Try again
@@ -133,7 +132,7 @@ export function ListState<T>({
     <div role="status" className="grid gap-3">
       <span className="sr-only">Loading {label}</span>
       {['a', 'b', 'c'].map((key) => (
-        <Skeleton key={key} className="h-24 rounded-xl" />
+        <Skeleton key={key} className="h-16" />
       ))}
     </div>
   )
@@ -147,6 +146,8 @@ export interface Confirmation {
   done: string
   /** A change that only gives something back isn't styled as a risk. */
   harmless?: boolean
+  /** Where focus goes on closing, when what opened this has gone by then. */
+  returnTo?: () => HTMLElement | null
   run: () => Promise<void>
 }
 
@@ -191,7 +192,7 @@ function OpenConfirmDialog({ request, onClose }: { request: Confirmation; onClos
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          const back = opener.current
+          const back = request.returnTo?.() ?? opener.current
           if (back?.isConnected) back.focus()
           else document.getElementById(HEADING_ID)?.focus()
         }}
@@ -224,6 +225,7 @@ export function ActionButton({
   done,
   children,
   label,
+  className,
   ...props
 }: {
   action: () => Promise<void>
@@ -231,7 +233,8 @@ export function ActionButton({
   children: ReactNode
   /** The accessible name, when the visible words don't say which row they act on. */
   label: string
-  variant?: 'default' | 'outline'
+  variant?: 'default' | 'outline' | 'link'
+  className?: string
 }) {
   const change = useAdminAction(action)
   const button = useRef<HTMLButtonElement>(null)
@@ -265,10 +268,11 @@ export function ActionButton({
   return (
     <Button
       ref={button}
+      type="button"
       // Not `disabled`, which would drop keyboard focus while the change is on its way.
       aria-disabled={change.isPending}
       aria-label={label}
-      className="aria-disabled:opacity-50"
+      className={cn('aria-disabled:opacity-50', className)}
       onClick={() => void run()}
       {...props}
     >

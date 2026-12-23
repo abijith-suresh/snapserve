@@ -73,7 +73,7 @@ describe('offering form', () => {
 
     await user.click(await screen.findByRole('radio', { name: 'Cleaning' }))
     await user.type(screen.getByLabelText('Service title'), 'Deep clean')
-    await user.click(screen.getByRole('radio', { name: /Hourly rate/ }))
+    await user.click(screen.getByRole('radio', { name: 'By the hour' }))
 
     expect(screen.queryByLabelText('How long it takes')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Add service' }))
@@ -136,7 +136,7 @@ describe('offering form', () => {
     expect(await screen.findByRole('radio', { name: 'Plumbing' })).toBeChecked()
     expect(screen.getByLabelText('How long it takes')).toHaveValue('60')
 
-    await user.click(screen.getByRole('radio', { name: /Hourly rate/ }))
+    await user.click(screen.getByRole('radio', { name: 'By the hour' }))
     await user.clear(screen.getByLabelText('Hourly rate'))
     await user.type(screen.getByLabelText('Hourly rate'), '300')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))

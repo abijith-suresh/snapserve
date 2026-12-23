@@ -59,7 +59,6 @@ function ServicesList({ offerings }: { offerings: Offering[] }) {
       {offerings.length === 0 ? (
         <EmptyState
           title="No services yet"
-          description={<p>Add what you do, at a fixed price or an hourly rate.</p>}
           actions={
             <Button asChild>
               <Link to="/settings/services/new">Add a service</Link>

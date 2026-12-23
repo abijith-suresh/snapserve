@@ -1,10 +1,8 @@
-import { CalendarPlus, Inbox, Search, Settings, Trash2, UserRound } from 'lucide-react'
+import { Inbox, Search, Settings, Trash2, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { EmptyState, ErrorState, PageLoading } from '@/components/states/states'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
 import {
   Sheet,
   SheetContent,
@@ -32,6 +29,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Status } from '@/components/ui/status'
 import { UserAvatar } from '@/components/user-avatar'
 import { SERVICE_CATEGORIES } from '@/features/catalog/categories'
 import { cn } from '@/lib/utils'
@@ -73,8 +71,8 @@ function ThemePanel({ theme }: { theme: 'light' | 'dark' }) {
         <SpacingRadiusShadow />
         <Buttons />
         <FormControls />
-        <BadgesAndAvatars />
-        <CardsAndSkeletons />
+        <StatusAndAvatars />
+        <RowsAndSkeletons />
         <Overlays />
         <States />
       </div>
@@ -86,8 +84,7 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
       <h2 className="font-semibold text-title">{title}</h2>
-      <Separator className="mt-3 mb-6" />
-      {children}
+      <div className="mt-3 border-t pt-6">{children}</div>
     </div>
   )
 }
@@ -234,7 +231,6 @@ function Buttons() {
           Find a pro
         </Button>
         <Button size="sm">Small</Button>
-        <Button size="xs">Extra small</Button>
         <Button size="icon" variant="outline" aria-label="Settings">
           <Settings />
         </Button>
@@ -281,16 +277,18 @@ function FormControls() {
   )
 }
 
-function BadgesAndAvatars() {
+function StatusAndAvatars() {
   return (
-    <Block title="Badges and avatars">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="signal">Requested</Badge>
-        <Badge variant="success">Confirmed</Badge>
-        <Badge variant="secondary">Completed</Badge>
-        <Badge variant="destructive">Declined</Badge>
-        <Badge variant="outline">Expired</Badge>
-        <Badge>Hourly</Badge>
+    <Block title="Status and avatars">
+      <p className="mb-4 text-muted-foreground text-sm">
+        Status is coloured text. Pills are only for things you press, such as filter chips.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Status tone="signal">Requested</Status>
+        <Status tone="success">Confirmed</Status>
+        <Status tone="done">Completed</Status>
+        <Status tone="muted">Expired</Status>
+        <Status tone="danger">Suspended</Status>
       </div>
       <div className="mt-6 flex items-center gap-3">
         <UserAvatar name="Asha Rao" size="sm" />
@@ -302,51 +300,23 @@ function BadgesAndAvatars() {
   )
 }
 
-function CardsAndSkeletons() {
+function RowsAndSkeletons() {
   return (
-    <Block title="Cards and loading">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-3">
-              <UserAvatar name="Asha Rao" size="lg" />
-              <div className="min-w-0">
-                <CardTitle className="flex flex-wrap items-center gap-2">Asha Rao</CardTitle>
-                <CardDescription>Electrician in Pune</CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="grid gap-3 text-sm">
-            <div className="flex items-baseline justify-between gap-3">
-              <span>Fan installation</span>
-              <span className="font-semibold tabular-nums">₹450</span>
-            </div>
-            <div className="flex items-baseline justify-between gap-3">
-              <span>Wiring inspection</span>
-              <span className="font-semibold tabular-nums">₹350 / hr</span>
-            </div>
-            <Button className="mt-2">
-              <CalendarPlus />
-              Request a time
-            </Button>
-          </CardContent>
-        </Card>
-        <Card aria-hidden="true">
-          <CardHeader>
-            <div className="flex items-center gap-3">
-              <Skeleton className="size-10 rounded-full" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-2/3" />
-                <Skeleton className="h-3 w-1/2" />
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
-            <Skeleton className="mt-2 h-10 w-full rounded-lg" />
-          </CardContent>
-        </Card>
+    <Block title="Rows and loading">
+      <ul className="divide-y border-y">
+        {[
+          ['Fan installation', '₹450'],
+          ['Wiring inspection', '₹350 per hour'],
+        ].map(([name, price]) => (
+          <li key={name} className="flex items-baseline justify-between gap-3 py-3">
+            <span>{name}</span>
+            <span className="font-semibold tabular-nums">{price}</span>
+          </li>
+        ))}
+      </ul>
+      <div aria-hidden="true" className="mt-4 grid gap-3">
+        <Skeleton className="h-16" />
+        <Skeleton className="h-16" />
       </div>
     </Block>
   )
@@ -399,13 +369,11 @@ function States() {
           titleAs="h3"
           icon={Inbox}
           title="No requests yet"
-          description={<p>When a customer requests a time with you, it shows up here.</p>}
           actions={<Button variant="outline">Edit working hours</Button>}
         />
         <ErrorState
           titleAs="h3"
           title="Bookings didn’t load"
-          description={<p>Check your connection, then try again.</p>}
           actions={<Button variant="outline">Try again</Button>}
         />
         <div className="overflow-hidden rounded-2xl border">

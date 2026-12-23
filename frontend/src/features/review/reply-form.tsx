@@ -68,9 +68,7 @@ export function ReplyForm({
         error={error}
         readOnly={send.isPending}
       />
-      <p className="text-muted-foreground text-sm">
-        Everyone who visits your page can read it. You can reply once, and can’t change it later.
-      </p>
+      <p className="text-muted-foreground text-sm">It’s public. You can’t change it later.</p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button type="submit" disabled={send.isPending}>
           {send.isPending ? (

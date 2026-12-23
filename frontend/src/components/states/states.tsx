@@ -1,4 +1,4 @@
-import { CircleAlert, type LucideIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -14,7 +14,7 @@ interface StateProps {
   className?: string
 }
 
-/** Nothing to show yet. Always say what the person can do about it. */
+/** A page with nothing on it: one short line and, where there is something to do, one action. */
 export function EmptyState({
   icon: Icon,
   title,
@@ -44,26 +44,19 @@ export function EmptyState({
   )
 }
 
-/** Something failed. Say what happened and how to recover; never apologise vaguely. */
+/** Something failed. Say what in one line and offer the way out. */
 export function ErrorState({
-  icon: Icon = CircleAlert,
   titleAs: Heading = 'h2',
   title,
   description,
   actions,
   className,
-}: StateProps) {
+}: Omit<StateProps, 'icon'>) {
   return (
     <section
       role="alert"
-      className={cn(
-        'flex flex-col items-center rounded-2xl border border-destructive/30 bg-destructive-soft/60 px-6 py-12 text-center sm:py-16',
-        className
-      )}
+      className={cn('flex flex-col items-center px-6 py-12 text-center', className)}
     >
-      <span className="mb-5 grid size-14 place-items-center rounded-2xl bg-destructive-soft text-destructive">
-        <Icon aria-hidden="true" className="size-7" strokeWidth={1.75} />
-      </span>
       <Heading className="font-semibold text-title">{title}</Heading>
       {description ? (
         <div className="mt-2 max-w-md text-muted-foreground">{description}</div>

@@ -1,16 +1,6 @@
+import type { SectionGroup } from '@/components/layout/section-layout'
 import type { ProSetupState } from '@/features/pro/api'
 import type { AccountRole } from '@/shared/api/session'
-
-export interface SettingsSectionLink {
-  label: string
-  to: string
-}
-
-export interface SettingsGroup {
-  /** Shown above the links; a role with one group needs none. */
-  title?: string
-  links: SettingsSectionLink[]
-}
 
 const PROFILE = { label: 'Profile', to: '/settings/profile' }
 const SERVICES = { label: 'Services', to: '/settings/services' }
@@ -21,7 +11,7 @@ const PASSWORD = { label: 'Password', to: '/settings/password' }
 const PREFERENCES = { label: 'Preferences', to: '/settings/preferences' }
 
 /** What each role can set. A pro's business sections wait until set-up is finished. */
-export function settingsGroups(role: AccountRole, proSetup: ProSetupState): SettingsGroup[] {
+export function settingsGroups(role: AccountRole, proSetup: ProSetupState): SectionGroup[] {
   switch (role) {
     case 'CUSTOMER':
       return [{ links: [DETAILS, ADDRESS, PASSWORD, PREFERENCES] }]

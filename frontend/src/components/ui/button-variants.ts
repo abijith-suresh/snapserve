@@ -16,13 +16,10 @@ export const buttonVariants = cva(
       },
       size: {
         default: 'h-10 px-4 has-[>svg]:px-3.5',
-        xs: "h-7 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5',
         lg: 'h-12 rounded-xl px-6 text-base has-[>svg]:px-5',
         icon: 'size-10',
-        'icon-xs': "size-7 rounded-md [&_svg:not([class*='size-'])]:size-3",
         'icon-sm': 'size-8 rounded-md',
-        'icon-lg': 'size-12 rounded-xl',
       },
     },
     defaultVariants: {

@@ -49,13 +49,6 @@ function EditOffering({ offeringId }: { offeringId: string }) {
           titleAs="h1"
           icon={SearchX}
           title={offerings.isError ? 'Your services couldn’t be loaded' : 'There’s no such service'}
-          description={
-            <p>
-              {offerings.isError
-                ? 'Check your connection and try again.'
-                : 'It may have been a link to another pro’s service.'}
-            </p>
-          }
           actions={
             <Button asChild>
               <Link to="/settings/services">Back to services</Link>
