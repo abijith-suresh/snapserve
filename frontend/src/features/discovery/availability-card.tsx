@@ -1,19 +1,20 @@
 import { ArrowRight, CalendarClock, CalendarOff } from 'lucide-react'
-import { type KeyboardEvent, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
 import { useViewerRole } from '@/app/navigation'
+import { DayCalendar, DayCalendarSkeleton, FREE_TILE } from '@/components/day-calendar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { SelectField } from '@/features/auth/form-fields'
 import { bookPath } from '@/features/booking/book-state'
 import { formatDuration } from '@/features/pro/format'
 import { cn } from '@/lib/utils'
 import { type PublicOffering, type PublicProvider, useProviderSlots } from './api'
-import { dayLabel, firstName, slotTime } from './format'
+import { firstName, longDate, slotTime } from './format'
 
-/** How many days of slots to offer as tabs; more would crowd a phone. */
-const DAYS_SHOWN = 7
-/** Times shown for a day before "Show all". */
-const TIMES_SHOWN = 12
+/** Times shown for a day before "Show all": three rows, which keeps the card short. */
+const TIMES_SHOWN = 9
+const TIME_TILE = 'flex h-11 items-center justify-center rounded-lg border font-medium'
 
 /** The length a job blocks: the fixed duration, or the shortest booking for hourly work. */
 export function jobMinutes(offering: PublicOffering): number {
@@ -40,15 +41,12 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
   const slots = useProviderSlots(pro.id, minutes)
   const [chosenDay, setChosenDay] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
-  const [allDays, setAllDays] = useState(false)
   const name = firstName(pro.displayName)
   // Guests may start booking: the flow sends them to log in and back.
   const viewer = useViewerRole()
   const canBook = viewer === 'guest' || viewer === 'customer'
 
-  const freeDays = slots.data?.days ?? []
-  const days = allDays ? freeDays : freeDays.slice(0, DAYS_SHOWN)
-  const hiddenDays = freeDays.length - days.length
+  const days = slots.data?.days ?? []
   // No starts at all can mean two things: the diary is full, or the job is longer than any
   // unbroken stretch of the pro's working hours, which no amount of waiting fixes.
   const tooLong =
@@ -59,30 +57,6 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
   function choose(date: string) {
     setChosenDay(date)
     setShowAll(false)
-  }
-
-  /** Arrow keys, Home and End move between day tabs and select the one they land on. */
-  function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = days.length - 1
-    const target =
-      event.key === 'ArrowRight'
-        ? index === last
-          ? 0
-          : index + 1
-        : event.key === 'ArrowLeft'
-          ? index === 0
-            ? last
-            : index - 1
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? last
-              : null
-    const next = target === null ? undefined : days[target]
-    if (!next) return
-    event.preventDefault()
-    choose(next.date)
-    document.getElementById(`${ids}-tab-${next.date}`)?.focus()
   }
 
   // One short line for screen readers when the times change, instead of re-reading the whole list.
@@ -96,11 +70,16 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
           ? tooLong
             ? 'No working stretch is long enough for this service'
             : 'Fully booked for the next 30 days'
-          : `${day.starts.length} free ${day.starts.length === 1 ? 'time' : 'times'}, ${dayLabel(day.date, pro.timeZone).long}`
+          : `${day.starts.length} free ${day.starts.length === 1 ? 'time' : 'times'}, ${longDate(day.date)}`
 
   return (
-    <section aria-labelledby={`${ids}-heading`} className="rounded-2xl border bg-card shadow-md">
-      <div className="p-5 sm:p-6">
+    <section
+      aria-labelledby={`${ids}-heading`}
+      // Pinned, it scrolls inside only once "Show all" makes it taller than the window. Book
+      // stays at its foot then, and focus is scrolled clear of it.
+      className="pinned:max-h-[calc(100dvh-7rem)] pinned:scroll-pb-20 pinned:overflow-y-auto rounded-2xl border bg-card shadow-md"
+    >
+      <div className="p-4 pb-3 sm:p-5 sm:pb-3">
         <h2 id={`${ids}-heading`} className="flex items-center gap-2 font-semibold text-xl">
           <CalendarClock aria-hidden="true" className="size-5 text-primary" />
           Next available
@@ -119,45 +98,31 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
         ) : (
           <>
             {pro.offerings.length > 1 ? (
-              <fieldset className="mt-4 min-w-0">
-                <legend className="sr-only">Service</legend>
-                <div className="flex flex-wrap gap-2">
-                  {pro.offerings.map((item) => (
-                    <label
-                      key={item.id}
-                      className={cn(
-                        'flex min-h-11 cursor-pointer items-center rounded-full border px-4 py-2 text-sm transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50',
-                        item.id === offering?.id
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'bg-card hover:border-foreground/40'
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name={`${ids}-service`}
-                        value={item.id}
-                        checked={item.id === offering?.id}
-                        onChange={() => {
-                          setOfferingId(item.id)
-                          setChosenDay(null)
-                          setShowAll(false)
-                          setAllDays(false)
-                        }}
-                        className="sr-only"
-                      />
-                      {item.title}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <SelectField
+                id={`${ids}-service`}
+                label="Service"
+                className="mt-3"
+                value={offering?.id}
+                onChange={(event) => {
+                  // The chosen day stays, if this service has it free.
+                  setOfferingId(event.target.value)
+                  setShowAll(false)
+                }}
+              >
+                {pro.offerings.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title}
+                  </option>
+                ))}
+              </SelectField>
             ) : null}
 
             <p role="status" className="sr-only">
               {status}
             </p>
-            <div className="mt-5">
+            <div className="mt-3">
               {slots.isPending ? (
-                <SlotsSkeleton />
+                <SlotsSkeleton timeZone={pro.timeZone} />
               ) : slots.isError ? (
                 <div role="alert" className="rounded-xl bg-destructive-soft/60 p-4 text-sm">
                   <p className="font-semibold">Times couldn’t be loaded.</p>
@@ -171,7 +136,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                     Try again
                   </Button>
                 </div>
-              ) : days.length === 0 || !day ? (
+              ) : !day ? (
                 <div className="flex gap-3 rounded-xl bg-muted p-4 text-sm">
                   <CalendarOff
                     aria-hidden="true"
@@ -195,72 +160,17 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                 </div>
               ) : (
                 <div data-stale={slots.isPlaceholderData}>
-                  <div
-                    role="tablist"
-                    aria-label="Days"
-                    className="-mr-5 flex snap-x scroll-px-0 gap-2 overflow-x-auto pr-10 pb-1 [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] pointer-fine:[scrollbar-width:thin] sm:-mr-6"
-                  >
-                    {days.map((item, index) => {
-                      const label = dayLabel(item.date, pro.timeZone)
-                      const selected = item.date === day.date
-                      return (
-                        <button
-                          key={item.date}
-                          type="button"
-                          role="tab"
-                          id={`${ids}-tab-${item.date}`}
-                          aria-selected={selected}
-                          tabIndex={selected ? 0 : -1}
-                          aria-controls={`${ids}-times`}
-                          aria-label={`${label.long}, ${item.starts.length} ${item.starts.length === 1 ? 'time' : 'times'}`}
-                          onClick={() => choose(item.date)}
-                          onKeyDown={(event) => onTabKey(event, index)}
-                          className={cn(
-                            'flex min-w-[4.75rem] shrink-0 snap-start flex-col items-center rounded-xl border px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                            selected
-                              ? 'border-primary bg-primary text-primary-foreground'
-                              : 'bg-card hover:border-foreground/40'
-                          )}
-                        >
-                          <span className="font-semibold">{label.short}</span>
-                          <span
-                            className={cn(
-                              'text-xs tabular-nums',
-                              selected ? 'text-primary-foreground/80' : 'text-muted-foreground'
-                            )}
-                          >
-                            {item.starts.length} {item.starts.length === 1 ? 'time' : 'times'}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                  {hiddenDays > 0 || allDays ? (
-                    <Button
-                      variant="link"
-                      className="mt-1 h-auto px-0 text-sm"
-                      aria-expanded={allDays}
-                      onClick={() => {
-                        setAllDays((value) => !value)
-                        if (allDays) setChosenDay(null)
-                      }}
-                    >
-                      {allDays
-                        ? 'Show fewer days'
-                        : `${hiddenDays} more ${hiddenDays === 1 ? 'day' : 'days'}`}
-                    </Button>
-                  ) : null}
+                  <DayCalendar
+                    days={days}
+                    selected={day.date}
+                    onSelect={choose}
+                    timeZone={pro.timeZone}
+                  />
 
-                  <div
-                    id={`${ids}-times`}
-                    role="tabpanel"
-                    aria-labelledby={`${ids}-tab-${day.date}`}
-                    className="mt-4"
-                  >
-                    <ul
-                      aria-label="Free start times"
-                      className="grid grid-cols-3 gap-x-4 gap-y-2 sm:grid-cols-4 lg:grid-cols-3"
-                    >
+                  <h3 className="mt-3 font-semibold">{longDate(day.date)}</h3>
+                  {/* Room for three rows and "Show all", so another day moves nothing below. */}
+                  <div className="mt-2 min-h-48">
+                    <ul aria-label="Free start times" className="grid grid-cols-3 gap-2">
                       {times.map((start) => (
                         <li key={start} className="text-sm tabular-nums">
                           {/* Held-over times belong to the last service: same look, no link. */}
@@ -272,21 +182,17 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                                 date: day.date,
                                 start,
                               })}
-                              aria-label={`Book ${slotTime(start, pro.timeZone)}, ${dayLabel(day.date, pro.timeZone).long}`}
-                              className="-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 outline-none transition-colors hover:bg-success-soft hover:text-success focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                              aria-label={`Book ${slotTime(start, pro.timeZone)}, ${longDate(day.date)}`}
+                              className={cn(
+                                TIME_TILE,
+                                FREE_TILE,
+                                'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+                              )}
                             >
-                              <span
-                                aria-hidden="true"
-                                className="size-1.5 shrink-0 rounded-full bg-success"
-                              />
                               {slotTime(start, pro.timeZone)}
                             </Link>
                           ) : (
-                            <span className="flex items-center gap-2 py-1">
-                              <span
-                                aria-hidden="true"
-                                className="size-1.5 shrink-0 rounded-full bg-success"
-                              />
+                            <span className={cn(TIME_TILE, canBook ? FREE_TILE : 'bg-muted/50')}>
                               {slotTime(start, pro.timeZone)}
                             </span>
                           )}
@@ -296,7 +202,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                     {day.starts.length > TIMES_SHOWN ? (
                       <Button
                         variant="link"
-                        className="mt-2 h-auto px-0"
+                        className="h-11 px-0"
                         onClick={() => setShowAll((value) => !value)}
                         aria-expanded={showAll}
                       >
@@ -312,7 +218,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
       </div>
 
       {pro.bookable && offering ? (
-        <div className="px-5 pb-5 sm:px-6 sm:pb-6">
+        <div className="pinned:sticky bottom-0 -mt-2 rounded-b-2xl bg-card px-4 pt-2 pb-4 sm:px-5 sm:pb-5">
           {canBook ? (
             <Button asChild size="lg" className="w-full">
               <Link to={bookPath(pro.id, { service: offering.id, date: chosenDay })}>
@@ -331,17 +237,14 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
   )
 }
 
-function SlotsSkeleton() {
+function SlotsSkeleton({ timeZone }: { timeZone: string }) {
   return (
     <div aria-hidden="true">
-      <div className="flex gap-2">
-        {['a', 'b', 'c', 'd'].map((key) => (
-          <Skeleton key={key} className="h-14 w-[4.75rem] rounded-xl" />
-        ))}
-      </div>
-      <div className="mt-4 grid grid-cols-3 gap-x-4 gap-y-3">
-        {['a', 'b', 'c', 'd', 'e', 'f'].map((key) => (
-          <Skeleton key={key} className="h-4 w-16" />
+      <DayCalendarSkeleton timeZone={timeZone} />
+      <Skeleton className="mt-3 h-6 w-48" />
+      <div className="mt-2 grid min-h-48 grid-cols-3 content-start gap-2">
+        {['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((key) => (
+          <Skeleton key={key} className="h-11 rounded-lg" />
         ))}
       </div>
     </div>

@@ -17,7 +17,7 @@ export function AddressStep({ pro, address }: { pro: PublicProvider; address: Jo
   }
 
   return (
-    <div ref={box} className="grid gap-8">
+    <div ref={box} className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-2">
       {showSaved ? (
         <div>
           <p className="font-medium text-muted-foreground text-sm">Your saved address</p>
@@ -110,6 +110,7 @@ export function AddressStep({ pro, address }: { pro: PublicProvider; address: Jo
       <TextAreaField
         id="booking-note"
         label="Note (optional)"
+        className="lg:[&_textarea]:min-h-40"
         error={errors.note?.message}
         // The limit only matters to someone close to it.
         counter={

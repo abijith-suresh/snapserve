@@ -1,5 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowDownUp, ChevronDown, MapPin, Search, SearchX, X } from 'lucide-react'
+import {
+  ArrowDownUp,
+  ChevronDown,
+  type LucideIcon,
+  MapPin,
+  Search,
+  SearchX,
+  Wrench,
+  X,
+} from 'lucide-react'
 import {
   type ComponentProps,
   type FormEvent,
@@ -91,8 +100,10 @@ export function SearchPage() {
       <SearchBar
         key={state.q}
         state={state}
+        categories={categories.data}
         cities={cities.data}
         onSearch={(q) => go({ q })}
+        onCategory={(slug, q) => go({ category: slug, q })}
         onCity={(slug, q) => go({ city: slug, q })}
       />
 
@@ -169,7 +180,8 @@ function ResultsGrid({ className, ...props }: ComponentProps<'ul'>) {
   return <ul className={cn('grid gap-5 sm:grid-cols-2 lg:grid-cols-3', className)} {...props} />
 }
 
-const ANY_CITY = ''
+/** The value of a filter's "any" option. */
+const ANY = ''
 
 /** Roughly the widths of the seeded services' chips. */
 const CHIP_WIDTHS = [
@@ -185,14 +197,18 @@ const CHIP_WIDTHS = [
 
 function SearchBar({
   state,
+  categories,
   cities,
   onSearch,
+  onCategory,
   onCity,
 }: {
   state: SearchState
+  categories: Category[] | undefined
   cities: City[] | undefined
   onSearch: (q: string) => void
-  /** Changing city searches straight away, taking along any words typed but not yet sent. */
+  /** Changing a filter searches straight away, taking along any words typed but not yet sent. */
+  onCategory: (slug: string | null, q: string) => void
   onCity: (slug: string | null, q: string) => void
 }) {
   // Keyed on the URL's keywords by the parent, so back and forward reset what's typed.
@@ -248,42 +264,89 @@ function SearchBar({
         ) : null}
       </div>
 
-      <div className="relative sm:border-l">
-        <label htmlFor={`${ids}-city`} className="sr-only">
-          City
-        </label>
-        <MapPin
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground"
-        />
-        <select
-          id={`${ids}-city`}
-          value={state.city ?? ANY_CITY}
-          onChange={(event) => onCity(event.target.value || null, draft.trim())}
-          className="h-12 w-full appearance-none rounded-xl bg-transparent pr-10 pl-11 font-medium text-base outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-52"
-        >
-          <option value={ANY_CITY}>Every city</option>
-          {cities?.map((item) => (
-            <option key={item.id} value={item.slug}>
-              {item.name}
-            </option>
-          ))}
-          {state.city && !cities?.some((item) => item.slug === state.city) ? (
-            // Blank until the cities arrive, so the box never names one place and then another.
-            <option value={state.city}>{cities ? state.city : ''}</option>
-          ) : null}
-        </select>
-        <ChevronDown
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-      </div>
+      {/* A phone's stand-in for the chips below, which would push the results down. */}
+      <FilterSelect
+        id={`${ids}-service`}
+        label="Service"
+        icon={Wrench}
+        any="All services"
+        value={state.category}
+        options={categories}
+        onChange={(slug) => onCategory(slug, draft.trim())}
+        className="sm:hidden"
+      />
+
+      <FilterSelect
+        id={`${ids}-city`}
+        label="City"
+        icon={MapPin}
+        any="Every city"
+        value={state.city}
+        options={cities}
+        onChange={(slug) => onCity(slug, draft.trim())}
+        className="sm:w-52 sm:border-l"
+      />
 
       <Button type="submit" size="lg" className="sm:ml-2">
         <Search aria-hidden="true" />
         Search
       </Button>
     </form>
+  )
+}
+
+/** A choice inside the search box. */
+function FilterSelect({
+  id,
+  label,
+  icon: Icon,
+  any,
+  value,
+  options,
+  onChange,
+  className,
+}: {
+  id: string
+  label: string
+  icon: LucideIcon
+  any: string
+  value: string | null
+  /** Undefined until they arrive. */
+  options: { id: string; slug: string; name: string }[] | undefined
+  onChange: (slug: string | null) => void
+  className?: string
+}) {
+  return (
+    <div className={cn('relative', className)}>
+      <label htmlFor={id} className="sr-only">
+        {label}
+      </label>
+      <Icon
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground"
+      />
+      <select
+        id={id}
+        value={value ?? ANY}
+        onChange={(event) => onChange(event.target.value || null)}
+        className="h-12 w-full appearance-none rounded-xl bg-transparent pr-10 pl-11 font-medium text-base outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        <option value={ANY}>{any}</option>
+        {options?.map((item) => (
+          <option key={item.id} value={item.slug}>
+            {item.name}
+          </option>
+        ))}
+        {value && !options?.some((item) => item.slug === value) ? (
+          // Blank until the list arrives, so the box never names one thing and then another.
+          <option value={value}>{options ? value : ''}</option>
+        ) : null}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+    </div>
   )
 }
 
@@ -302,13 +365,9 @@ function CategoryChips({
     void queryClient.prefetchQuery(searchQuery(readSearch(href.searchParams)))
   }
   return (
-    <nav
-      aria-label="Filter by service"
-      // One scrolling row on smaller screens (thin scrollbar for mouse users); wraps from lg up,
-      // where the fade would only hide chips that are already visible.
-      className="-mx-5 mt-6 overflow-x-auto px-5 [mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] pointer-fine:[scrollbar-width:thin] sm:-mx-8 sm:px-8 lg:mx-0 lg:overflow-visible lg:px-0 lg:[mask-image:none]"
-    >
-      <ul className="flex w-max gap-2 pb-1 lg:w-auto lg:flex-wrap">
+    // Phones choose the service in the search box instead.
+    <nav aria-label="Filter by service" className="mt-6 hidden sm:block">
+      <ul className="flex flex-wrap gap-2">
         <li>
           <Chip
             to={searchHref(state, { category: null })}

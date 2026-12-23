@@ -101,7 +101,8 @@ function Loaded({ pro }: { pro: PublicProvider }) {
           </dl>
         </header>
 
-        <aside className="lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+        {/* Sticks only where the whole card fits, or its button would be stuck out of reach. */}
+        <aside className="pinned:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
           <AvailabilityCard pro={pro} />
         </aside>
 

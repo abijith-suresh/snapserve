@@ -41,10 +41,27 @@ export function localDate(instant: Date, timeZone: string): string {
   }).format(instant)
 }
 
-function addDays(date: string, days: number): string {
+/** Another calendar date, `days` later. Pure date arithmetic: no time zone is involved. */
+export function addDays(date: string, days: number): string {
   const [year, month, day] = date.split('-').map(Number) as [number, number, number]
   const next = new Date(Date.UTC(year, month - 1, day + days))
   return next.toISOString().slice(0, 10)
+}
+
+/** Noon UTC keeps the calendar date the same in any zone when formatting it. */
+function noonUtc(date: string): Date {
+  return new Date(`${date}T12:00:00Z`)
+}
+
+/** "Thursday, 24 December" for a slot day, with the year when asked for in full. */
+export function longDate(date: string, year?: 'numeric'): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year,
+    timeZone: 'UTC',
+  }).format(noonUtc(date))
 }
 
 /**
@@ -57,15 +74,8 @@ export function dayLabel(
   now: Date = new Date()
 ): { short: string; long: string } {
   const today = localDate(now, timeZone)
-  const [year, month, day] = date.split('-').map(Number) as [number, number, number]
-  // Noon UTC keeps the calendar date the same in any zone when formatting the weekday.
-  const noon = new Date(Date.UTC(year, month - 1, day, 12))
-  const long = new Intl.DateTimeFormat('en-IN', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'UTC',
-  }).format(noon)
+  const noon = noonUtc(date)
+  const long = longDate(date)
   if (date === today) return { short: 'Today', long: `Today, ${long}` }
   if (date === addDays(today, 1)) return { short: 'Tomorrow', long: `Tomorrow, ${long}` }
   const short = new Intl.DateTimeFormat('en-IN', {
@@ -83,7 +93,7 @@ export function dayMonth(date: string): string {
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
-  }).format(new Date(`${date}T12:00:00Z`))
+  }).format(noonUtc(date))
 }
 
 /** "9:00 am" in `timeZone`. */
