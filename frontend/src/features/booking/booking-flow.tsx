@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { PageHeading } from '@/components/layout/page'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FormAlert } from '@/features/auth/form-fields'
@@ -415,14 +416,10 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
 
   return (
     <Shell title={`Book ${pro.displayName} | SnapServe`}>
-      <Link
-        to={`/pros/${pro.id}`}
-        className="-ml-1 inline-flex min-h-11 items-center gap-1.5 rounded-sm px-1 font-medium text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Back to profile
-      </Link>
-      <h1 className="mt-1 break-words font-bold text-headline">Book {pro.displayName}</h1>
+      <PageHeading
+        title={`Book ${pro.displayName}`}
+        back={{ to: `/pros/${pro.id}`, label: 'Back to profile' }}
+      />
 
       {step === null ? (
         <div role="status" className="mt-8 space-y-4">
