@@ -22,9 +22,6 @@ describe('pro search', () => {
     )
     renderApp('/pros?category=plumbing&city=kochi&q=tap&sort=rating&page=2')
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Plumbing pros in Kochi' })
-    ).toBeInTheDocument()
     const link = await screen.findByRole('link', { name: 'Ravi Kumar' })
     expect(link).toHaveAttribute('href', '/pros/7f1c0c3e-2f5e-4a8c-9a59-2a8a6f1d0002')
     expect(screen.getByText('14 pros')).toBeInTheDocument()
@@ -33,7 +30,7 @@ describe('pro search', () => {
     expect(within(card).getByText('4.8')).toBeInTheDocument()
     expect(within(card).getByText('(12 reviews)')).toBeInTheDocument()
     expect(within(card).getByText('₹499')).toBeInTheDocument()
-    expect(within(card).getByText('fixed price')).toBeInTheDocument()
+    expect(document.title).toBe('Plumbing pros in Kochi | SnapServe')
 
     const query = sent.at(-1)
     expect(Object.fromEntries(query ?? [])).toEqual({
@@ -52,7 +49,7 @@ describe('pro search', () => {
     ).toHaveAttribute('aria-current', 'true')
   })
 
-  it('prices hourly work at its shortest job and flags pros not yet taking bookings', async () => {
+  it('prices hourly work by the hour and flags pros not yet taking bookings', async () => {
     recordSearches(() =>
       HttpResponse.json(
         page([
@@ -73,9 +70,7 @@ describe('pro search', () => {
 
     const link = await screen.findByRole('link', { name: 'Ravi Kumar' })
     const card = link.closest('article') as HTMLElement
-    expect(within(card).getByText('₹900')).toBeInTheDocument()
-    expect(within(card).getByText('for 2 hours')).toBeInTheDocument()
-    expect(within(card).getByText('₹450 per hour · at least 2 hours')).toBeInTheDocument()
+    expect(card).toHaveTextContent('From ₹900 for 2 hours')
     expect(within(card).getByText('Not taking bookings yet')).toBeInTheDocument()
   })
 
@@ -144,19 +139,6 @@ describe('pro search', () => {
     expect(screen.getByLabelText('City')).toHaveValue('kochi')
   })
 
-  it('removes one filter at a time, or clears them all', async () => {
-    recordSearches()
-    const { user, router } = renderApp('/pros?city=kochi&q=tap')
-    const filters = await screen.findByRole('list', { name: 'Filters' })
-
-    await user.click(within(filters).getByRole('link', { name: /“tap”/ }))
-    expect(router.state.location.search).toBe('?city=kochi')
-
-    await router.navigate('/pros?city=kochi&q=tap&category=plumbing')
-    await user.click(await screen.findByRole('link', { name: 'Clear all' }))
-    expect(router.state.location.search).toBe('')
-  })
-
   it('pages through results with real links', async () => {
     recordSearches(() =>
       HttpResponse.json(page([proCard()], { page: 0, totalItems: 30, totalPages: 3 }))
@@ -187,10 +169,8 @@ describe('pro search', () => {
       'href',
       '/pros?category=plumbing&city=kochi'
     )
-    expect(screen.getByRole('link', { name: 'Try every city' })).toHaveAttribute(
-      'href',
-      '/pros?category=plumbing&q=tap'
-    )
+    // One way out at a time: the words first.
+    expect(screen.queryByRole('link', { name: 'Try every city' })).not.toBeInTheDocument()
   })
 
   it('explains an old link to a service that is no longer listed', async () => {
@@ -263,11 +243,9 @@ describe('pro search', () => {
     renderApp('/pros?category=plumbing')
     await screen.findByRole('link', { name: 'Ravi Kumar' })
 
-    expect(screen.queryByText('Find a pro', { selector: 'h1' })).not.toBeInTheDocument()
+    expect(document.title).not.toContain('plumbing')
     expect(screen.queryByText('plumbing')).not.toBeInTheDocument()
     release?.()
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Plumbing pros' })
-    ).toBeInTheDocument()
+    await waitFor(() => expect(document.title).toBe('Plumbing pros | SnapServe'))
   })
 })

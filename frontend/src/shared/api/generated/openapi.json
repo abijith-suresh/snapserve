@@ -1820,48 +1820,6 @@
         "tags" : [ "Bookings" ]
       }
     },
-    "/api/v1/bookings/counts" : {
-      "get" : {
-        "operationId" : "countMyBookings",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/BookingCounts"
-                }
-              }
-            },
-            "description" : "The counts"
-          },
-          "401" : {
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiProblem"
-                }
-              }
-            },
-            "description" : "Missing, invalid or expired access token"
-          },
-          "403" : {
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiProblem"
-                }
-              }
-            },
-            "description" : "The account is suspended"
-          }
-        },
-        "security" : [ {
-          "bearerAuth" : [ ]
-        } ],
-        "summary" : "How many of the signed-in account's bookings are open",
-        "tags" : [ "Bookings" ]
-      }
-    },
     "/api/v1/bookings/{bookingId}" : {
       "get" : {
         "operationId" : "getBooking",
@@ -4569,28 +4527,6 @@
           }
         },
         "required" : [ "detail", "instance", "status", "title" ]
-      },
-      "BookingCounts" : {
-        "type" : "object",
-        "description" : "How many of the account's bookings are open",
-        "properties" : {
-          "awaitingCompletion" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Confirmed and ended, waiting for the pro to mark them completed"
-          },
-          "requested" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Waiting for the pro's answer"
-          },
-          "upcoming" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Confirmed and not yet ended"
-          }
-        },
-        "required" : [ "awaitingCompletion", "requested", "upcoming" ]
       },
       "BookingCustomer" : {
         "type" : "object",

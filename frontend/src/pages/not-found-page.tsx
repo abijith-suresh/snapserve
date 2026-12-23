@@ -11,16 +11,10 @@ export function NotFoundPage() {
         titleAs="h1"
         icon={MapPinX}
         title="There’s no page at this address"
-        description={<p>Check the link for typos, or start again from the home page.</p>}
         actions={
-          <>
-            <Button asChild>
-              <Link to="/">Go to home</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link to="/pros">Find a pro</Link>
-            </Button>
-          </>
+          <Button asChild>
+            <Link to="/">Go to home</Link>
+          </Button>
         }
       />
     </div>

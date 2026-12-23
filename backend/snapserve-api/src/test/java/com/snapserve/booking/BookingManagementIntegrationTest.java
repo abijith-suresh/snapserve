@@ -314,7 +314,6 @@ class BookingManagementIntegrationTest {
                 get(BOOKINGS + "/" + id).header(HttpHeaders.AUTHORIZATION, stranger.bearer())));
       }
     }
-    assertProblem(mockMvc.perform(get(BOOKINGS + "/counts")), 401);
     assertProblem(mockMvc.perform(get(BOOKINGS)), 401);
     assertThat(statusOf(request)).isEqualTo("REQUESTED");
     assertThat(statusOf(ended)).isEqualTo("CONFIRMED");
@@ -486,7 +485,7 @@ class BookingManagementIntegrationTest {
   }
 
   @Test
-  void listsAreGroupedAndCounted() throws Exception {
+  void listsAreGrouped() throws Exception {
     var requestLater = booking("REQUESTED", at(12));
     var requestSooner = booking("REQUESTED", at(10));
     var upcoming = booking("CONFIRMED", at(14));
@@ -500,12 +499,6 @@ class BookingManagementIntegrationTest {
       assertThat(group(account, "TO_COMPLETE")).containsExactly(toComplete.toString());
       assertThat(group(account, "PAST"))
           .containsExactly(cancelled.toString(), toComplete.toString());
-      mockMvc
-          .perform(get(BOOKINGS + "/counts").header(HttpHeaders.AUTHORIZATION, account.bearer()))
-          .andExpect(status().isOk())
-          .andExpect(jsonPath("$.requested").value(2))
-          .andExpect(jsonPath("$.upcoming").value(1))
-          .andExpect(jsonPath("$.awaitingCompletion").value(1));
     }
     assertThat(group(TestAccounts.customer(mockMvc), "REQUESTED")).isEmpty();
     assertProblem(

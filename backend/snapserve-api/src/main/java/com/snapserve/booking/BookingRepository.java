@@ -84,19 +84,6 @@ interface BookingRepository extends JpaRepository<Booking, UUID> {
   Page<Booking> findToCompleteForParty(
       @Param("accountId") UUID accountId, @Param("now") Instant now, Pageable pageable);
 
-  /** How many of the party's bookings are requests, upcoming, or over but not yet completed. */
-  @Query(
-      "select new com.snapserve.booking.BookingService$Counts("
-          + " count(case when b.status = com.snapserve.booking.BookingStatus.REQUESTED"
-          + " then 1 end),"
-          + " count(case when b.status = com.snapserve.booking.BookingStatus.CONFIRMED"
-          + " and b.scheduledEnd > :now then 1 end),"
-          + " count(case when b.status = com.snapserve.booking.BookingStatus.CONFIRMED"
-          + " and b.scheduledEnd <= :now then 1 end))"
-          + " from Booking b where b.customerId = :accountId or b.providerId = :accountId")
-  BookingService.Counts countOpenForParty(
-      @Param("accountId") UUID accountId, @Param("now") Instant now);
-
   /**
    * One booking, with its row locked until the transaction ends, so two transitions on it run one
    * after the other and the second sees what the first did.

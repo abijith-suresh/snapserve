@@ -25,11 +25,28 @@ function signedInNewPro() {
   startSession(authResponse({ role: 'PROVIDER', displayName: 'Ravi Kumar' }))
 }
 
+/**
+ * A saved profile with no service yet. It answers that way every time: the profile is fetched
+ * again whenever something new reads it, and when that happens depends on how busy the machine is.
+ */
+function unfinishedProfile(finished: () => boolean = () => false) {
+  return http.get('*/api/v1/providers/me/profile', () =>
+    HttpResponse.json(
+      finished()
+        ? proProfile({ approval: 'UNDER_REVIEW', publiclyVisible: false })
+        : proProfile({
+            onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
+            publiclyVisible: false,
+          })
+    )
+  )
+}
+
 async function fillBasics(user: User) {
   await user.type(await screen.findByLabelText('Headline'), 'Licensed plumber')
   await user.type(screen.getByLabelText('About your work'), 'Ten years of fixing leaks.')
   await user.type(screen.getByLabelText('Phone'), '+91 98765 43210')
-  await user.type(screen.getByLabelText('Years of experience'), '10')
+  await user.type(screen.getByLabelText('Years of experience (optional)'), '10')
 }
 
 describe('pro onboarding', () => {
@@ -69,10 +86,10 @@ describe('pro onboarding', () => {
     expect(screen.getByLabelText('Headline')).toHaveFocus()
 
     await user.type(screen.getByLabelText('Phone'), 'call me')
-    await user.type(screen.getByLabelText('Years of experience'), '99')
+    await user.type(screen.getByLabelText('Years of experience (optional)'), '99')
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     expect(screen.getByLabelText('Phone')).toHaveAccessibleDescription(/Enter a valid phone number/)
-    expect(screen.getByLabelText('Years of experience')).toHaveAccessibleDescription(
+    expect(screen.getByLabelText('Years of experience (optional)')).toHaveAccessibleDescription(
       /Enter a number from 0 to 80/
     )
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
@@ -147,17 +164,7 @@ describe('pro onboarding', () => {
   it('finishes with a first service and goes to the dashboard', async () => {
     let sent: unknown
     server.use(
-      http.get(
-        '*/api/v1/providers/me/profile',
-        () =>
-          HttpResponse.json(
-            proProfile({
-              onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
-              publiclyVisible: false,
-            })
-          ),
-        { once: true }
-      ),
+      unfinishedProfile(() => sent !== undefined),
       http.get('*/api/v1/providers/me/working-hours', () =>
         HttpResponse.json(workingHours({ intervals: [], bookable: false }))
       ),
@@ -193,9 +200,10 @@ describe('pro onboarding', () => {
     await user.click(screen.getByRole('button', { name: 'Save and finish' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/pro/dashboard'))
-    expect(
-      await screen.findByText('Sent for review. We’ll tell you once you’re approved.')
-    ).toBeVisible()
+    const status = await screen.findByText(
+      'Your profile is under review. Customers can’t see it yet.'
+    )
+    await waitFor(() => expect(status).toHaveFocus())
     expect(sent).toEqual({
       categoryId: '10000000-0000-4000-8000-000000000001',
       title: 'Fix a leaking tap',
@@ -209,17 +217,7 @@ describe('pro onboarding', () => {
   it('suggests Monday to Saturday hours and saves them before the first service', async () => {
     let sent: unknown
     server.use(
-      http.get(
-        '*/api/v1/providers/me/profile',
-        () =>
-          HttpResponse.json(
-            proProfile({
-              onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
-              publiclyVisible: false,
-            })
-          ),
-        { once: true }
-      ),
+      unfinishedProfile(),
       http.get('*/api/v1/providers/me/working-hours', () =>
         HttpResponse.json(workingHours({ intervals: [], bookable: false }))
       ),
@@ -252,19 +250,7 @@ describe('pro onboarding', () => {
   })
 
   it('resumes at the first service when hours were already saved', async () => {
-    server.use(
-      http.get(
-        '*/api/v1/providers/me/profile',
-        () =>
-          HttpResponse.json(
-            proProfile({
-              onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
-              publiclyVisible: false,
-            })
-          ),
-        { once: true }
-      )
-    )
+    server.use(unfinishedProfile())
     startSession(authResponse({ role: 'PROVIDER' }))
     renderApp('/pro/onboarding')
 
@@ -275,17 +261,7 @@ describe('pro onboarding', () => {
 
   it('resumes at the hours when the saved hours can’t be loaded', async () => {
     server.use(
-      http.get(
-        '*/api/v1/providers/me/profile',
-        () =>
-          HttpResponse.json(
-            proProfile({
-              onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
-              publiclyVisible: false,
-            })
-          ),
-        { once: true }
-      ),
+      unfinishedProfile(),
       http.get('*/api/v1/providers/me/working-hours', () => problem(500, 'Server error'), {
         once: true,
       })

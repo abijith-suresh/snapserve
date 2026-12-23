@@ -11,31 +11,18 @@ export function reviewCount(count: number): string {
 }
 
 /**
- * How a starting price reads on a card. The headline amount is what the cheapest job costs: the
- * fixed price, or for hourly work the rate times the shortest booking. Hourly work adds its rate on
- * a second line, in the same words the pro page uses: "₹450 per hour · at least 2 hours".
+ * How a starting price reads on a card: what the cheapest job costs, which is the fixed price, or
+ * for hourly work the rate times the shortest booking.
  */
 export function startingPrice(price: {
   amount: number
   pricingType: 'FIXED' | 'HOURLY'
-  rate?: number | null
   durationMinutes: number
-}): { amount: string; unit: string; detail: string | null } {
-  if (price.pricingType === 'FIXED') {
-    return { amount: formatInr(price.amount), unit: 'fixed price', detail: null }
-  }
-  // An hour-long minimum costs exactly the rate, so the second line would only repeat it.
-  if (price.durationMinutes === 60) {
-    return { amount: formatInr(price.amount), unit: 'per hour', detail: null }
-  }
-  return {
-    amount: formatInr(price.amount),
-    unit: `for ${formatDuration(price.durationMinutes)}`,
-    detail:
-      price.rate == null
-        ? null
-        : `${formatInr(price.rate)} per hour · at least ${formatDuration(price.durationMinutes)}`,
-  }
+}): { amount: string; unit: string } {
+  const amount = formatInr(price.amount)
+  if (price.pricingType === 'FIXED') return { amount, unit: 'fixed price' }
+  if (price.durationMinutes === 60) return { amount, unit: 'per hour' }
+  return { amount, unit: `for ${formatDuration(price.durationMinutes)}` }
 }
 
 /** "Asha Rao" -> "Asha". */

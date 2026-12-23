@@ -54,7 +54,7 @@ export function RequestTicket({ className }: { className?: string }) {
             <div className="flex items-center gap-3">
               <dt className="sr-only">Where</dt>
               <MapPin aria-hidden="true" className="size-4 text-muted-foreground" />
-              <dd>Your address, kept on the booking</dd>
+              <dd>Indiranagar, Bengaluru</dd>
             </div>
           </dl>
         </div>
@@ -68,12 +68,10 @@ export function RequestTicket({ className }: { className?: string }) {
             active={!confirmed}
             label={confirmed ? 'The pro accepted' : 'Waiting for the pro to accept'}
           />
-          <Step label="After the job, you leave a review" />
+          <Step label="Pay the pro directly, then leave a review" />
         </ol>
       </div>
-      <figcaption className="mt-6 text-center text-muted-foreground text-sm">
-        An example request. Nothing is booked until the pro accepts.
-      </figcaption>
+      <figcaption className="sr-only">An example booking request</figcaption>
     </figure>
   )
 }

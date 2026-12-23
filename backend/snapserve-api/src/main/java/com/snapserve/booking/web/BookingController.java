@@ -154,17 +154,6 @@ class BookingController {
         bookings.list(activeAccount(jwt), group, paging), view -> BookingResponse.from(view, zone));
   }
 
-  @GetMapping("/counts")
-  @Operation(
-      operationId = "countMyBookings",
-      summary = "How many of the signed-in account's bookings are open",
-      security = @SecurityRequirement(name = OpenApiConfig.BEARER))
-  @ApiResponse(responseCode = "200", description = "The counts")
-  @SignedInResponses
-  BookingCountsResponse counts(@AuthenticationPrincipal Jwt jwt) {
-    return BookingCountsResponse.from(bookings.counts(activeAccount(jwt)));
-  }
-
   @PostMapping("/{bookingId}/accept")
   @Operation(
       operationId = "acceptBooking",

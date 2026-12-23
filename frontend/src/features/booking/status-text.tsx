@@ -1,16 +1,13 @@
-import { cn } from '@/lib/utils'
+import { Status } from '@/components/ui/status'
 import type { BookingStatus } from './api'
-import { describeStatus, type StatusTone } from './format'
+import { describeStatus } from './format'
 
-export const TONE: Record<StatusTone, string> = {
-  signal: 'text-signal-foreground',
-  success: 'text-success',
-  muted: 'text-muted-foreground',
-  done: 'text-foreground',
-}
-
-/** A booking's status as coloured text. The word carries the meaning; the colour only helps. */
+/** A booking's status, in its colour. */
 export function StatusText({ status, className }: { status: BookingStatus; className?: string }) {
   const { label, tone } = describeStatus(status)
-  return <span className={cn('font-semibold text-sm', TONE[tone], className)}>{label}</span>
+  return (
+    <Status tone={tone} className={className}>
+      {label}
+    </Status>
+  )
 }

@@ -58,7 +58,7 @@ describe('route guards', () => {
     await restoreSession()
 
     expect(
-      await screen.findByRole('heading', { name: 'We couldn’t check your session' })
+      await screen.findByRole('heading', { name: 'SnapServe couldn’t be reached' })
     ).toBeInTheDocument()
 
     server.use(http.post('*/api/v1/auth/refresh', () => HttpResponse.json(authResponse())))

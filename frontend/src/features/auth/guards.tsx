@@ -69,8 +69,7 @@ function SessionUnreachable() {
     <div className="mx-auto w-full max-w-2xl px-5 py-16 sm:px-8">
       <ErrorState
         titleAs="h1"
-        title="We couldn’t check your session"
-        description={<p>SnapServe couldn’t be reached. Check your connection and try again.</p>}
+        title="SnapServe couldn’t be reached"
         actions={<Button onClick={() => void restoreSession()}>Try again</Button>}
       />
     </div>

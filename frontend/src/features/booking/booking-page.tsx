@@ -4,16 +4,15 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Status } from '@/components/ui/status'
 import { firstName } from '@/features/discovery/format'
 import { ApiError } from '@/features/pro/api'
 import { formatDuration, formatInr } from '@/features/pro/format'
 import { BookingReviewSection } from '@/features/review/booking-review'
-import { cn } from '@/lib/utils'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { type Booking, type BookingViewer, useBooking } from './api'
 import { BookingActions } from './booking-actions'
 import { bookingDay, describeStatus, statusLabel, timeRange } from './format'
-import { TONE } from './status-text'
 import { useBookingControls } from './use-booking-controls'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -41,7 +40,6 @@ function BookingFor({ id }: { id: string }) {
         <ErrorState
           titleAs="h1"
           title="This booking couldn’t be loaded"
-          description={<p>Check your connection and try again.</p>}
           actions={
             <Button onClick={() => void booking.refetch()} disabled={booking.isFetching}>
               {booking.isFetching ? 'Trying again…' : 'Try again'}
@@ -116,8 +114,10 @@ function Loaded({ booking }: { booking: Booking }) {
       >
         {booking.service.title}
       </h1>
-      <p className={cn('mt-2 font-semibold', TONE[describeStatus(booking.status).tone])}>
-        {statusLabel(booking, viewer)}
+      <p className="mt-2">
+        <Status tone={describeStatus(booking.status).tone} className="text-base">
+          {statusLabel(booking, viewer)}
+        </Status>
       </p>
       {said ? (
         <blockquote className="mt-2 max-w-xl whitespace-pre-line break-words">{said}</blockquote>
@@ -215,7 +215,6 @@ function NotFound() {
         titleAs="h1"
         icon={FileQuestion}
         title="There’s no such booking"
-        description={<p>The link may be wrong, or the booking belongs to another account.</p>}
         actions={
           <Button asChild>
             <Link to={LIST[viewer]}>My bookings</Link>

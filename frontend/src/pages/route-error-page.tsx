@@ -1,4 +1,4 @@
-import { Link, useRouteError } from 'react-router'
+import { useRouteError } from 'react-router'
 import { ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 
@@ -13,15 +13,7 @@ export function RouteErrorPage() {
       <ErrorState
         titleAs="h1"
         title="This page didn’t load"
-        description={<p>Reload to try again. If it keeps happening, go back to the home page.</p>}
-        actions={
-          <>
-            <Button onClick={() => window.location.reload()}>Reload page</Button>
-            <Button asChild variant="outline">
-              <Link to="/">Go to home</Link>
-            </Button>
-          </>
-        }
+        actions={<Button onClick={() => window.location.reload()}>Reload page</Button>}
       />
     </div>
   )

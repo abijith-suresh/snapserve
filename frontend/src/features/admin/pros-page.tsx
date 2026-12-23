@@ -1,4 +1,4 @@
-import { BadgeCheck, Loader2, SearchX } from 'lucide-react'
+import { BadgeCheck, ChevronDown, Loader2, SearchX } from 'lucide-react'
 import { type FormEvent, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -11,6 +11,7 @@ import { joined } from '@/features/discovery/format'
 import { Pagination } from '@/features/discovery/pagination'
 import { RatingLine } from '@/features/discovery/stars'
 import { formatDuration, formatInr } from '@/features/pro/format'
+import { cn } from '@/lib/utils'
 import {
   type AdminPro,
   approve,
@@ -78,7 +79,6 @@ export function PastTheEnd({ to }: { to: string }) {
     <EmptyState
       icon={SearchX}
       title="There’s no page that far"
-      description={<p>The list is shorter now.</p>}
       actions={
         <Button asChild>
           <Link to={to}>Go to page 1</Link>
@@ -88,7 +88,10 @@ export function PastTheEnd({ to }: { to: string }) {
   )
 }
 
+/** A row to recognise the pro by; opened, everything there is to judge them on. */
 function ProRow({ pro, onSendBack }: { pro: AdminPro; onSendBack: () => void }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
   const facts = [
     pro.cities.map((city) => city.name).join(', '),
     pro.yearsExperience === undefined || pro.yearsExperience === null
@@ -98,58 +101,78 @@ function ProRow({ pro, onSendBack }: { pro: AdminPro; onSendBack: () => void }) 
   ].filter(Boolean)
 
   return (
-    <article className="py-8">
-      <div className="flex items-start gap-4">
+    <article className="py-4" aria-labelledby={`${id}-name`}>
+      <div className="flex items-center gap-4">
         <UserAvatar name={pro.displayName} photoUrl={pro.photoUrl} size="lg" />
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold text-lg leading-tight">{pro.displayName}</h2>
-          <p className="mt-1 break-words">{pro.headline}</p>
-          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-sm">
-            {facts.map((fact) => (
-              <li key={fact}>{fact}</li>
-            ))}
-            {pro.reviewCount > 0 ? (
-              <li>
-                <RatingLine average={pro.rating} count={pro.reviewCount} />
-              </li>
-            ) : null}
-          </ul>
+          <h2 id={`${id}-name`} className="font-semibold leading-tight">
+            {pro.displayName}
+          </h2>
+          <p className="break-words text-muted-foreground text-sm">{pro.headline}</p>
         </div>
-      </div>
-      <p className="mt-4 max-w-3xl whitespace-pre-line break-words leading-relaxed">{pro.bio}</p>
-      {pro.services.length > 0 ? (
-        <ul aria-label={`${pro.displayName}’s services`} className="mt-4 grid max-w-3xl gap-2">
-          {pro.services.map((service) => (
-            <li
-              key={service.title}
-              className="flex flex-wrap items-baseline justify-between gap-x-4"
-            >
-              <span>
-                <span className="font-medium">{service.title}</span>
-                <span className="ml-2 text-muted-foreground text-sm">{service.categoryName}</span>
-              </span>
-              <span className="text-sm tabular-nums">
-                {service.pricingType === 'HOURLY'
-                  ? `${formatInr(service.price)} per hour, at least ${formatDuration(service.minimumDurationMinutes ?? 0)}`
-                  : `${formatInr(service.price)}, ${formatDuration(service.durationMinutes ?? 0)}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-4 text-muted-foreground text-sm">No active services right now.</p>
-      )}
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row [&>button]:w-full sm:[&>button]:w-auto">
-        <ActionButton
-          action={() => approve(pro.id)}
-          done={`${pro.displayName} is approved.`}
-          label={`Approve ${pro.displayName}`}
+        <Button
+          variant="outline"
+          className="h-11"
+          aria-expanded={open}
+          aria-controls={`${id}-profile`}
+          aria-label={`Review ${pro.displayName}`}
+          onClick={() => setOpen(!open)}
         >
-          Approve
-        </ActionButton>
-        <Button variant="outline" aria-label={`Send ${pro.displayName} back`} onClick={onSendBack}>
-          Send back
+          Review
+          <ChevronDown aria-hidden="true" className={cn(open && 'rotate-180')} />
         </Button>
+      </div>
+      <div id={`${id}-profile`} hidden={!open} className="pt-4">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-sm">
+          {facts.map((fact) => (
+            <li key={fact}>{fact}</li>
+          ))}
+          {pro.reviewCount > 0 ? (
+            <li>
+              <RatingLine average={pro.rating} count={pro.reviewCount} />
+            </li>
+          ) : null}
+        </ul>
+        <p className="mt-3 whitespace-pre-line break-words leading-relaxed">{pro.bio}</p>
+        {pro.services.length > 0 ? (
+          <ul aria-label={`${pro.displayName}’s services`} className="mt-4 divide-y border-y">
+            {pro.services.map((service) => (
+              <li
+                key={service.title}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
+              >
+                <span>
+                  <span className="font-medium">{service.title}</span>
+                  <span className="ml-2 text-muted-foreground text-sm">{service.categoryName}</span>
+                </span>
+                <span className="text-sm tabular-nums">
+                  {service.pricingType === 'HOURLY'
+                    ? `${formatInr(service.price)} per hour, at least ${formatDuration(service.minimumDurationMinutes ?? 0)}`
+                    : `${formatInr(service.price)}, ${formatDuration(service.durationMinutes ?? 0)}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-4 text-muted-foreground text-sm">No active services right now.</p>
+        )}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+          <ActionButton
+            action={() => approve(pro.id)}
+            done={`${pro.displayName} is approved.`}
+            label={`Approve ${pro.displayName}`}
+          >
+            Approve
+          </ActionButton>
+          <Button
+            variant="link"
+            className="h-11 px-0 text-muted-foreground"
+            aria-label={`Send ${pro.displayName} back`}
+            onClick={onSendBack}
+          >
+            Send back
+          </Button>
+        </div>
       </div>
     </article>
   )
@@ -203,9 +226,7 @@ function SendBackDialog({ pro, onClose }: { pro: AdminPro; onClose: () => void }
         }}
       >
         <DialogTitle>Send {pro.displayName} back?</DialogTitle>
-        <DialogDescription>
-          They’ll see your reason and can send their profile again.
-        </DialogDescription>
+        <DialogDescription>They’ll see what you write.</DialogDescription>
         <form noValidate onSubmit={(event) => void submit(event)} className="mt-4">
           <Label htmlFor={id}>What should they change?</Label>
           <textarea

@@ -166,7 +166,7 @@ function DayCard({
   return (
     <li
       aria-labelledby={headingId}
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 py-2 lg:grid-cols-[9rem_minmax(0,1fr)_auto]"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 py-2 lg:grid-cols-[10.5rem_max-content_1fr] lg:gap-x-5"
     >
       <button
         type="button"
@@ -195,7 +195,7 @@ function DayCard({
       </button>
 
       {enabled ? (
-        <div className="order-last col-span-2 flex flex-wrap gap-x-3 gap-y-2 lg:order-none lg:col-span-1">
+        <div className="order-last col-span-2 flex flex-wrap gap-x-3 gap-y-2 lg:order-none lg:col-span-1 lg:flex-col">
           {fields.map((field, rangeIndex) => {
             const name = `days.${index}.ranges.${rangeIndex}` as const
             const label = `${day.name}, range ${rangeIndex + 1}`
@@ -261,7 +261,7 @@ function DayCard({
       )}
 
       {enabled ? (
-        <div className="flex justify-end">
+        <div className="flex justify-end lg:justify-start">
           <Button
             type="button"
             variant="ghost"

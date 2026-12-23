@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { BellRing, CircleAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,9 +26,7 @@ export function NotificationList({ account, onOpen }: NotificationListProps) {
   if (!query.data) {
     return (
       <div role="alert" className="flex flex-col items-center px-6 py-10 text-center">
-        <CircleAlert aria-hidden="true" className="size-7 text-destructive" />
-        <p className="mt-3 font-semibold">Couldn’t load your notifications</p>
-        <p className="mt-1 text-muted-foreground text-sm">Check your connection and try again.</p>
+        <p className="font-semibold">Couldn’t load your notifications</p>
         <Button className="mt-4" variant="outline" onClick={() => void query.refetch()}>
           Try again
         </Button>
@@ -43,17 +40,7 @@ export function NotificationList({ account, onOpen }: NotificationListProps) {
   ]
 
   if (items.length === 0) {
-    return (
-      <div className="flex flex-col items-center px-6 py-10 text-center">
-        <span className="grid size-12 place-items-center rounded-2xl bg-accent text-accent-foreground">
-          <BellRing aria-hidden="true" className="size-6" strokeWidth={1.75} />
-        </span>
-        <p className="mt-3 font-semibold">Nothing yet</p>
-        <p className="mt-1 text-muted-foreground text-sm">
-          When a booking changes, you’ll hear about it here.
-        </p>
-      </div>
-    )
+    return <p className="px-6 py-10 text-center text-muted-foreground">No notifications yet</p>
   }
 
   const open = (item: Notification) => {

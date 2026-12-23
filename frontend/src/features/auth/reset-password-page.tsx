@@ -1,12 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link2Off, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { api, logout } from '@/shared/api/client'
 import { endSession } from '@/shared/api/session'
-import { AuthLayout, AuthLink } from './auth-layout'
+import { AuthLayout } from './auth-layout'
 import { FormAlert, PasswordField } from './form-fields'
 import {
   ACCESS_TOKEN_MINUTES,
@@ -47,15 +47,12 @@ export function ResetPasswordPage() {
       <title>Reset password | SnapServe</title>
       {linkDead ? (
         <DeadLink title="This link no longer works" focus>
-          Reset links work once, for 30 minutes, and a newer one replaces them.
+          Reset links work once, for 30 minutes.
         </DeadLink>
       ) : token ? (
         <NewPasswordForm key={token} token={token} onDeadLink={() => setLinkDead(true)} />
       ) : (
-        <DeadLink title="Open the link from your email">
-          This page needs the link we emailed you. Open it again from the message, or ask for a new
-          one.
-        </DeadLink>
+        <DeadLink title="Open the link from your email" />
       )}
     </AuthLayout>
   )
@@ -96,8 +93,8 @@ function NewPasswordForm({ token, onDeadLink }: { token: string; onDeadLink: () 
   return (
     <>
       <h1 className="font-bold text-headline">Choose a new password</h1>
-      <p className="mt-3 text-lead text-muted-foreground">
-        Then log in with it. Other devices are logged out within {ACCESS_TOKEN_MINUTES} minutes.
+      <p className="mt-3 text-muted-foreground">
+        This logs out your other devices within {ACCESS_TOKEN_MINUTES} minutes.
       </p>
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="mt-8 grid gap-5">
         {formError ? <FormAlert>{formError}</FormAlert> : null}
@@ -105,7 +102,7 @@ function NewPasswordForm({ token, onDeadLink }: { token: string; onDeadLink: () 
           id="reset-password"
           label="New password"
           autoComplete="new-password"
-          hint={`At least ${PASSWORD_MIN_LENGTH} characters. A short phrase is easy to remember.`}
+          hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
           error={errors.newPassword?.message}
           {...register('newPassword')}
         />
@@ -134,7 +131,7 @@ function DeadLink({
   title: string
   /** Set when this replaces a form the person was using. */
   focus?: boolean
-  children: string
+  children?: string
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -143,19 +140,13 @@ function DeadLink({
 
   return (
     <>
-      <span className="mb-5 grid size-14 place-items-center rounded-2xl bg-signal-soft text-signal-foreground">
-        <Link2Off aria-hidden="true" className="size-7" strokeWidth={1.75} />
-      </span>
       <h1 ref={heading} tabIndex={-1} className="font-bold text-headline outline-none">
         {title}
       </h1>
-      <p className="mt-3 text-lead text-muted-foreground">{children}</p>
+      {children ? <p className="mt-3 text-muted-foreground">{children}</p> : null}
       <Button asChild size="lg" className="mt-8">
         <Link to="/forgot-password">Ask for a new link</Link>
       </Button>
-      <p className="mt-8 text-muted-foreground">
-        Remembered your password? <AuthLink to="/login">Log in</AuthLink>
-      </p>
     </>
   )
 }

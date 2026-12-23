@@ -92,7 +92,6 @@ describe('a pro’s public page', () => {
     const reviews = screen.getByRole('region', { name: 'Reviews' })
     expect(await within(reviews).findByText('Fixed the tap in twenty minutes.')).toBeInTheDocument()
     expect(within(reviews).getByText('Reply from Ravi')).toBeInTheDocument()
-    expect(within(reviews).getByText('5 stars: 1 review')).toBeInTheDocument()
     expect(within(reviews).getByRole('button', { name: 'Show more reviews' })).toBeInTheDocument()
   })
 
@@ -246,7 +245,6 @@ describe('a pro’s public page', () => {
     renderApp(PRO)
 
     expect(await screen.findByText('No reviews yet', { selector: 'p' })).toBeInTheDocument()
-    expect(screen.getByText(/Ravi is new here/)).toBeInTheDocument()
     expect(asked).toBe(false)
   })
 

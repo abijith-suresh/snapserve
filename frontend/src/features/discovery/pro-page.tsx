@@ -1,11 +1,10 @@
-import { ArrowLeft, Briefcase, CalendarDays, MapPin, UserX } from 'lucide-react'
+import { ArrowLeft, UserX } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { UserAvatar } from '@/components/user-avatar'
-import { categoryIcon } from '@/features/catalog/categories'
 import { ApiError } from '@/features/pro/api'
 import { describePrice } from '@/features/pro/format'
 import { type PublicOffering, type PublicProvider, useProvider } from './api'
@@ -35,7 +34,6 @@ function ProPageFor({ proId }: { proId: string }) {
         <ErrorState
           titleAs="h1"
           title="This pro’s page couldn’t be loaded"
-          description={<p>Check your connection and try again.</p>}
           actions={
             <Button onClick={() => void pro.refetch()} disabled={pro.isFetching}>
               {pro.isFetching ? 'Trying again…' : 'Try again'}
@@ -64,6 +62,7 @@ function BackLink() {
 
 function Loaded({ pro }: { pro: PublicProvider }) {
   const name = firstName(pro.displayName)
+  const manyTrades = new Set(pro.offerings.map((offering) => offering.category.id)).size > 1
   return (
     <div className="mx-auto w-full max-w-6xl px-5 pt-6 pb-16 sm:px-8 lg:pt-10 lg:pb-24">
       <title>{`${pro.displayName}, ${pro.headline} | SnapServe`}</title>
@@ -79,32 +78,29 @@ function Loaded({ pro }: { pro: PublicProvider }) {
               className="size-24 shadow-md ring-4 ring-card sm:size-32 [&_[data-slot=avatar-fallback]]:text-4xl"
             />
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <h1 className="font-bold text-headline">{pro.displayName}</h1>
-              </div>
+              <h1 className="font-bold text-headline">{pro.displayName}</h1>
               <p className="mt-2 text-lead text-muted-foreground">{pro.headline}</p>
-              <RatingLine
-                average={pro.rating.average}
-                count={pro.rating.count}
-                className="mt-3 text-sm"
-              />
+              {/* With none, the reviews section says so; here it would be said twice. */}
+              {pro.rating.count > 0 ? (
+                <RatingLine
+                  average={pro.rating.average}
+                  count={pro.rating.count}
+                  className="mt-3 text-sm"
+                />
+              ) : null}
             </div>
           </div>
 
           <dl className="mt-7 flex flex-wrap gap-x-8 gap-y-3 text-sm">
-            <Fact icon={MapPin} term="Works in">
-              {pro.cities.map((city) => city.name).join(', ')}
-            </Fact>
+            <Fact term="Works in">{pro.cities.map((city) => city.name).join(', ')}</Fact>
             {pro.yearsExperience !== undefined && pro.yearsExperience !== null ? (
-              <Fact icon={Briefcase} term="Experience">
+              <Fact term="Experience">
                 {pro.yearsExperience === 0
                   ? 'New to the trade'
                   : `${pro.yearsExperience} ${pro.yearsExperience === 1 ? 'year' : 'years'}`}
               </Fact>
             ) : null}
-            <Fact icon={CalendarDays} term="On SnapServe since">
-              {joined(pro.memberSince)}
-            </Fact>
+            <Fact term="On SnapServe since">{joined(pro.memberSince)}</Fact>
           </dl>
         </header>
 
@@ -117,10 +113,14 @@ function Loaded({ pro }: { pro: PublicProvider }) {
             <h2 id="services-heading" className="font-bold text-title">
               Services and prices
             </h2>
-            <ul className="mt-5 grid gap-4">
+            <ul className="mt-4 divide-y border-y">
               {pro.offerings.map((offering) => (
                 <li key={offering.id}>
-                  <OfferingRow offering={offering} />
+                  <OfferingRow
+                    offering={offering}
+                    // Named only where it tells services apart.
+                    category={manyTrades ? offering.category.name : undefined}
+                  />
                 </li>
               ))}
             </ul>
@@ -142,62 +142,38 @@ function Loaded({ pro }: { pro: PublicProvider }) {
   )
 }
 
-function Fact({
-  icon: Icon,
-  term,
-  children,
-}: {
-  icon: typeof MapPin
-  term: string
-  children: ReactNode
-}) {
+function Fact({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <div className="flex items-start gap-2.5">
-      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div>
-        <dt className="text-muted-foreground">{term}</dt>
-        <dd className="font-semibold">{children}</dd>
-      </div>
+    <div>
+      <dt className="text-muted-foreground">{term}</dt>
+      <dd className="font-semibold">{children}</dd>
     </div>
   )
 }
 
-function OfferingRow({ offering }: { offering: PublicOffering }) {
-  const Icon = categoryIcon(offering.category.slug)
+function OfferingRow({ offering, category }: { offering: PublicOffering; category?: string }) {
   const price = describePrice(offering)
   return (
-    <article className="flex gap-5 rounded-2xl border bg-card p-5">
-      <span className="hidden size-11 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground sm:grid">
-        <Icon aria-hidden="true" className="size-5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        {/* Title and price share a row at every width, so the cost is never below the fold. */}
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="flex items-center gap-1.5 text-muted-foreground text-sm">
-              <Icon aria-hidden="true" className="size-4 sm:hidden" />
-              {offering.category.name}
-            </p>
-            <h3 className="mt-0.5 break-words font-semibold text-lg leading-snug">
-              {offering.title}
-            </h3>
-          </div>
-          <p className="shrink-0 text-right leading-tight">
-            <span className="block font-bold text-2xl tabular-nums tracking-tight">
-              {price.amount}
-            </span>
-            <span className="text-muted-foreground text-sm">{price.unit}</span>
-          </p>
+    <article className="py-5">
+      {/* Title and price share a row at every width, so the cost is never below the fold. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4">
+        <div className="min-w-0">
+          {category ? <p className="text-muted-foreground text-sm">{category}</p> : null}
+          <h3 className="break-words font-semibold text-lg leading-snug">{offering.title}</h3>
         </div>
-        {price.detail ? (
-          <p className="mt-2 font-medium text-sm tabular-nums">{price.detail}</p>
-        ) : null}
-        {offering.description ? (
-          <p className="mt-2 whitespace-pre-line break-words text-muted-foreground leading-relaxed">
-            {offering.description}
-          </p>
-        ) : null}
+        <p className="row-span-2 text-right leading-tight">
+          <span className="block font-bold text-2xl tabular-nums tracking-tight">
+            {price.amount}
+          </span>
+          <span className="text-muted-foreground text-sm">{price.unit}</span>
+        </p>
+        {price.detail ? <p className="mt-1 text-sm tabular-nums">{price.detail}</p> : null}
       </div>
+      {offering.description ? (
+        <p className="mt-2 whitespace-pre-line break-words text-muted-foreground leading-relaxed">
+          {offering.description}
+        </p>
+      ) : null}
     </article>
   )
 }
@@ -210,12 +186,6 @@ function NotListed() {
         titleAs="h1"
         icon={UserX}
         title="This pro isn’t listed"
-        description={
-          <p>
-            They may have paused their services for now, or the link may be wrong. Plenty of other
-            pros are ready to help.
-          </p>
-        }
         actions={
           <Button asChild>
             <Link to="/pros">Find a pro</Link>
@@ -243,8 +213,8 @@ function ProPageSkeleton() {
           </div>
           <div className="mt-12 space-y-4">
             <Skeleton className="h-7 w-48" />
-            <Skeleton className="h-28 w-full rounded-2xl" />
-            <Skeleton className="h-28 w-full rounded-2xl" />
+            <Skeleton className="h-28 w-full" />
+            <Skeleton className="h-28 w-full" />
           </div>
         </div>
         <Skeleton className="h-96 w-full rounded-2xl" />

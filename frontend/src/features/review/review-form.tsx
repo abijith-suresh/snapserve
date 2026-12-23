@@ -49,20 +49,16 @@ export function ReviewForm({
   }
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="rounded-2xl border-2 border-signal/60 bg-card p-5 shadow-md sm:p-6"
-    >
+    <section aria-labelledby={headingId} className="border-t pt-6">
       <h2 id={headingId} className="font-bold text-title">
         How did {name} do?
       </h2>
       <p className="mt-1 max-w-prose text-muted-foreground text-sm">
-        Your review helps others choose. It’s public, shown with your first name and initial, and
-        can’t be changed once posted.
+        It’s public, with your first name and initial. You can’t change it later.
       </p>
       <form noValidate onSubmit={(event) => void submit(event)} className="mt-5 grid gap-5">
         <StarInput
-          legend={`Your rating for ${booking.pro.displayName}`}
+          legend="Your rating"
           value={rating}
           onChange={(next) => {
             setRating(next)
@@ -73,7 +69,7 @@ export function ReviewForm({
           firstRef={firstStar}
         />
         <TextField
-          label="Tell others about the job (optional)"
+          label="About the job (optional)"
           value={comment}
           onChange={setComment}
           readOnly={post.isPending}

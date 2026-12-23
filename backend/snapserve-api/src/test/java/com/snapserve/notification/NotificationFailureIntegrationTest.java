@@ -86,7 +86,7 @@ class NotificationFailureIntegrationTest {
     var pro = market.pro("Ravi Kumar", "Licensed plumber", KOCHI);
     var customer = TestAccounts.customer(mockMvc);
     var booking = booking(market, customer, pro, Instant.now().plus(3, ChronoUnit.DAYS));
-    failSaving("Ravi Kumar can’t take this one");
+    failSaving("Ravi Kumar declined your request");
 
     mockMvc
         .perform(

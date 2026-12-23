@@ -60,9 +60,6 @@ function store(initial: Booking) {
   const state = { current: initial, sent: [] as unknown[] }
   server.use(
     http.get('*/api/v1/bookings/:id', () => HttpResponse.json(state.current)),
-    http.get('*/api/v1/bookings/counts', () =>
-      HttpResponse.json({ requested: 0, upcoming: 0, awaitingCompletion: 0 })
-    ),
     http.get('*/api/v1/bookings', ({ request }) => {
       const past = new URL(request.url).searchParams.get('group') === 'PAST'
       return HttpResponse.json(page(past ? [state.current] : []))
@@ -84,7 +81,7 @@ function acceptReview(state: ReturnType<typeof store>) {
 }
 
 const stars = (name: string) => screen.getByRole('radio', { name })
-const commentBox = () => screen.getByLabelText('Tell others about the job (optional)')
+const commentBox = () => screen.getByLabelText('About the job (optional)')
 const post = () => screen.getByRole('button', { name: 'Post review' })
 
 describe('reviewing a completed job', () => {
@@ -180,7 +177,7 @@ describe('reviewing a completed job', () => {
     store(completed({ review: review({ hidden: true }) }))
     renderApp(`/bookings/${ID}`)
 
-    expect(await screen.findByText(/SnapServe has hidden this review/)).toBeInTheDocument()
+    expect(await screen.findByText(/Hidden by SnapServe/)).toBeInTheDocument()
   })
 })
 
@@ -231,7 +228,7 @@ describe('replying to a review', () => {
     expect(replyBox()).toHaveValue('Still here')
   })
 
-  it('lists every review with unanswered ones marked, and replies inline', async () => {
+  it('lists every review, and replies inline to an unanswered one', async () => {
     const mine = (bookingId: string, overrides: Partial<MyReview> = {}): MyReview => ({
       bookingId,
       customerName: 'Asha Rao',
@@ -254,9 +251,7 @@ describe('replying to a review', () => {
     )
     const { user } = renderApp('/pro/reviews')
 
-    expect(await screen.findByText('1 review is waiting for your reply.')).toBeInTheDocument()
-    const waiting = screen.getByRole('article', { name: 'Asha Rao' })
-    expect(within(waiting).getByText('Needs a reply')).toBeInTheDocument()
+    const waiting = await screen.findByRole('article', { name: 'Asha Rao' })
     const answered = screen.getByRole('article', { name: 'Vik Nair' })
     expect(within(answered).queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument()
 
@@ -265,8 +260,9 @@ describe('replying to a review', () => {
     await user.type(replyBox(), 'Thank you!')
     await user.click(send())
 
-    expect(await screen.findByText(/all caught up/)).toBeInTheDocument()
-    expect(screen.queryByText('Needs a reply')).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument()
+    )
   })
 
   it('shows a reply before the list is fetched again, and keeps focus when the card leaves', async () => {
@@ -307,8 +303,7 @@ describe('replying to a review', () => {
     const heading = await screen.findByRole('heading', { name: 'Asha Rao' })
     await waitFor(() => expect(heading).toHaveFocus())
     expect(screen.getByText('Thank you!')).toBeInTheDocument()
-    expect(screen.queryByText('Needs a reply')).not.toBeInTheDocument()
-    expect(screen.getByText(/all caught up/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument()
 
     release()
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Your reviews' })).toHaveFocus())

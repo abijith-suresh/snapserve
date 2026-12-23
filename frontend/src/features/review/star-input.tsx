@@ -71,7 +71,7 @@ export function StarInput({
           })}
         </div>
         <span aria-hidden="true" className="font-semibold text-muted-foreground text-sm">
-          {shown ? WORDS[shown - 1] : 'Tap a star'}
+          {shown ? WORDS[shown - 1] : null}
         </span>
       </div>
       {error ? (

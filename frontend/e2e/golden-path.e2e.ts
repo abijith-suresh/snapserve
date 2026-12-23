@@ -46,6 +46,7 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
   await test.step('the admin approves them', async () => {
     await logIn(admin, DEMO.admin.email)
     await admin.goto('/admin/pros')
+    await admin.getByRole('button', { name: `Review ${proName}` }).click()
     const approve = admin.getByRole('button', { name: `Approve ${proName}` })
     await approve.click()
     await expect(approve).toHaveCount(0)

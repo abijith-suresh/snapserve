@@ -167,11 +167,10 @@ public class PasswordResetService {
         "password-reset",
         account.email(),
         "Reset your SnapServe password",
-        "Choose a new password",
+        "Reset your password",
         List.of(
             "Hi " + account.displayName() + ",",
-            "Someone asked to reset the password for your SnapServe account. If that was you,"
-                + " choose a new one with the button below."),
+            "Someone asked to reset the password for your SnapServe account."),
         new Email.Action("Choose a new password", link),
         "The link works once, for "
             + minutes

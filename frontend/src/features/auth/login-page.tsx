@@ -50,9 +50,6 @@ export function LoginPage() {
     <AuthLayout>
       <title>Log in | SnapServe</title>
       <h1 className="font-bold text-headline">Log in</h1>
-      <p className="mt-3 text-lead text-muted-foreground">
-        {returnTo ? 'Log in to carry on where you were.' : 'Welcome back to SnapServe.'}
-      </p>
 
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="mt-8 grid gap-5">
         {expired && !formError ? (

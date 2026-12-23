@@ -67,12 +67,7 @@ describe('who gets in', () => {
     ['PROVIDER', '/pro/dashboard'],
   ] as const)('sends a %s to their own home', async (role, home) => {
     startSession(authResponse({ role }))
-    server.use(
-      http.get('*/api/v1/bookings', () => HttpResponse.json(page([]))),
-      http.get('*/api/v1/bookings/counts', () =>
-        HttpResponse.json({ requested: 0, upcoming: 0, awaitingCompletion: 0 })
-      )
-    )
+    server.use(http.get('*/api/v1/bookings', () => HttpResponse.json(page([]))))
     const { router } = renderApp('/admin/people')
     await waitFor(() => expect(router.state.location.pathname).toBe(home))
   })
@@ -106,15 +101,18 @@ describe('the overview', () => {
     server.use(http.get('*/api/v1/admin/overview', () => HttpResponse.json(overview)))
     renderApp('/admin')
 
-    expect(await screen.findByRole('link', { name: /5\s*Pros to approve/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: /Pros to approve\s*5/ })).toHaveAttribute(
       'href',
       '/admin/pros'
     )
-    expect(screen.getByRole('link', { name: /3\s*Suspended accounts/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Suspended accounts' })).toHaveAttribute(
       'href',
       '/admin/people?status=SUSPENDED'
     )
-    expect(screen.getByText('2 suspended')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Hidden reviews' })).toHaveAttribute(
+      'href',
+      '/admin/reviews?visibility=HIDDEN'
+    )
     expect(screen.getByText('Completed')).toBeInTheDocument()
     expect(screen.getByText('18')).toBeInTheDocument()
   })
@@ -147,8 +145,9 @@ describe('approving pros', () => {
     const { user, queryClient } = renderApp('/admin/pros')
     queryClient.setQueryData(discoveryKeys.provider('p1'), {})
 
-    expect(await screen.findByText('Ten years of fixing leaks.')).toBeInTheDocument()
-    expect(screen.getByText('₹499, 1 hour')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Review Ravi Kumar' }))
+    expect(screen.getByText('Ten years of fixing leaks.')).toBeVisible()
+    expect(screen.getByText('₹499, 1 hour')).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Approve Ravi Kumar' }))
 
     expect(await screen.findByText('Nobody is waiting')).toBeInTheDocument()
@@ -172,7 +171,8 @@ describe('approving pros', () => {
     )
     const { user } = renderApp('/admin/pros')
 
-    const open = await screen.findByRole('button', { name: 'Send Ravi Kumar back' })
+    await user.click(await screen.findByRole('button', { name: 'Review Ravi Kumar' }))
+    const open = screen.getByRole('button', { name: 'Send Ravi Kumar back' })
     await user.click(open)
     const reason = screen.getByRole('textbox', { name: 'What should they change?' })
     expect(reason).toHaveFocus()
@@ -204,7 +204,8 @@ describe('approving pros', () => {
     )
     const { user } = renderApp('/admin/pros')
 
-    await user.click(await screen.findByRole('button', { name: 'Approve Ravi Kumar' }))
+    await user.click(await screen.findByRole('button', { name: 'Review Ravi Kumar' }))
+    await user.click(screen.getByRole('button', { name: 'Approve Ravi Kumar' }))
 
     expect(await screen.findByText(/This pro was sent back/)).toBeInTheDocument()
   })
@@ -319,7 +320,7 @@ describe('accounts', () => {
       )
     )
     renderApp('/admin/people')
-    expect(await screen.findByText('Admins can’t be suspended')).toBeInTheDocument()
+    expect(await screen.findByText(ACCOUNT.displayName)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Suspend/ })).not.toBeInTheDocument()
   })
 })
@@ -344,7 +345,7 @@ describe('reviews', () => {
       await screen.findByRole('button', { name: 'Hide Asha Rao’s review of Ravi Kumar' })
     )
     const dialog = screen.getByRole('dialog')
-    expect(dialog).toHaveTextContent('stops counting towards their rating')
+    expect(dialog).toHaveTextContent('leaves Ravi Kumar’s page and rating')
     await user.click(within(dialog).getByRole('button', { name: 'Hide review' }))
 
     expect(await screen.findByText(/by Admin One on 22 Dec 2026/)).toBeInTheDocument()
@@ -438,12 +439,15 @@ describe('categories', () => {
     )
     const { user } = renderApp('/admin/categories')
 
-    await user.click(await screen.findByRole('button', { name: 'Deactivate Plumbing' }))
-    const dialog = screen.getByRole('dialog')
-    expect(dialog).toHaveTextContent('1 service uses it now')
-    expect(dialog).toHaveTextContent('paused ones can’t be resumed until the category is active')
+    await user.click(await screen.findByRole('button', { name: 'Edit Plumbing' }))
+    await user.click(screen.getByRole('button', { name: 'Deactivate' }))
+    const dialog = screen.getByRole('dialog', { name: 'Deactivate Plumbing?' })
+    expect(dialog).toHaveTextContent('1 service uses it')
+    expect(dialog).toHaveTextContent('paused ones can’t be resumed')
     await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Edit Plumbing' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Edit Painting' }))
     await user.click(screen.getByRole('button', { name: 'Activate Painting' }))
 
     await waitFor(() =>

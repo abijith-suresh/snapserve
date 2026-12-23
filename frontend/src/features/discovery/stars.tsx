@@ -35,8 +35,8 @@ export function Stars({ value, className }: { value: number; className?: string 
 }
 
 /**
- * The compact rating line used on cards: "★ 4.8 (12 reviews)", or a "New" marker for pros nobody
- * has reviewed yet, so a lack of reviews never reads as a bad score.
+ * The compact rating line used on cards: "★ 4.8 (12 reviews)", or "No reviews yet" for a pro nobody
+ * has reviewed, so a lack of reviews never reads as a bad score.
  */
 export function RatingLine({
   average,
@@ -48,17 +48,10 @@ export function RatingLine({
   className?: string
 }) {
   if (count === 0 || average === undefined || average === null) {
-    return (
-      <span className={cn('inline-flex items-center gap-1.5 text-muted-foreground', className)}>
-        <span className="rounded-full bg-signal-soft px-2 py-0.5 font-semibold text-signal-foreground text-xs">
-          New
-        </span>
-        No reviews yet
-      </span>
-    )
+    return <span className={cn('block text-muted-foreground', className)}>No reviews yet</span>
   }
   return (
-    <span className={cn('inline-flex items-center gap-1.5', className)}>
+    <span className={cn('flex items-center gap-1.5', className)}>
       <Star aria-hidden="true" className="size-4 text-signal" fill="currentColor" strokeWidth={0} />
       <span className="font-semibold tabular-nums">
         <span className="sr-only">Rated </span>
