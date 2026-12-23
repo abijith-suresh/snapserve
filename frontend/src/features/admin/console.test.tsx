@@ -476,10 +476,9 @@ describe('what customers and pros see', () => {
     server.use(http.get('*/api/v1/categories', () => problem(400, 'No')))
     renderApp('/')
     const footer = await screen.findByRole('navigation', { name: 'Services' })
-    expect(within(footer).getByRole('link', { name: 'Browse all services' })).toHaveAttribute(
-      'href',
-      '/pros'
-    )
+    expect(
+      await within(footer).findByRole('link', { name: 'Browse all services' })
+    ).toHaveAttribute('href', '/pros')
   })
 
   it('says so on the home page when no services are listed', async () => {
