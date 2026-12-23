@@ -60,7 +60,7 @@ export function SignupPage({ defaultRole }: { defaultRole?: SignupRole }) {
         {formError ? <FormAlert>{formError}</FormAlert> : null}
 
         <fieldset aria-describedby={errors.role ? 'signup-role-error' : undefined}>
-          <legend className="mb-3 font-medium text-sm">I’m signing up as</legend>
+          <legend className="mb-2 font-medium text-sm">I’m signing up as</legend>
           <div className="grid grid-cols-2 gap-3">
             {ROLE_OPTIONS.map((option) => (
               <ChoiceTile

@@ -6,15 +6,16 @@ import { Button } from '@/components/ui/button'
 import { Status } from '@/components/ui/status'
 import { Pagination } from '@/features/discovery/pagination'
 import { Stars } from '@/features/discovery/stars'
+import { ReviewRow } from '@/features/review/review-row'
 import { type AdminReview, type ReviewVisibility, reviewHidden, useAdminReviews } from './api'
 import { day } from './format'
 import {
   ActionButton,
   type Confirmation,
   ConfirmDialog,
+  ConsoleHeading,
   FilterLinks,
   ListState,
-  PageHeading,
   useFilterHref,
   usePageNumber,
 } from './parts'
@@ -46,7 +47,7 @@ export function ReviewsPage() {
 
   return (
     <>
-      <PageHeading title="Reviews" />
+      <ConsoleHeading title="Reviews" />
       <div className="mt-6">
         <FilterLinks
           label="Which reviews"
@@ -71,7 +72,7 @@ export function ReviewsPage() {
                 <ul className="divide-y border-y">
                   {data.items.map((review) => (
                     <li key={review.id}>
-                      <ReviewRow review={review} onHide={() => askHide(review)} />
+                      <ModeratedReview review={review} onHide={() => askHide(review)} />
                     </li>
                   ))}
                 </ul>
@@ -90,33 +91,38 @@ export function ReviewsPage() {
   )
 }
 
-function ReviewRow({ review, onHide }: { review: AdminReview; onHide: () => void }) {
+function ModeratedReview({ review, onHide }: { review: AdminReview; onHide: () => void }) {
   return (
-    <article className="py-4">
-      <h2 className="font-semibold leading-tight">
-        {review.customerName} on {review.proName}
-      </h2>
-      <p className="mt-1 flex items-center gap-3 text-muted-foreground text-sm">
-        <Stars value={review.rating} />
-        <span className="sr-only">Rated {review.rating} of 5</span>
-        {day(review.createdAt)}
-      </p>
+    <ReviewRow
+      who={
+        <>
+          <h2 className="break-words font-semibold leading-tight">
+            {review.customerName} on {review.proName}
+          </h2>
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-sm">
+            <Stars value={review.rating} />
+            <span className="sr-only">Rated {review.rating} of 5</span>
+            {day(review.createdAt)}
+          </p>
+          {review.hiddenAt ? (
+            <p className="mt-2">
+              <Status tone="danger">
+                Hidden{review.hiddenByName ? ` by ${review.hiddenByName}` : ''} on{' '}
+                {day(review.hiddenAt)}
+              </Status>
+            </p>
+          ) : null}
+        </>
+      }
+    >
       {review.comment ? (
-        <p className="mt-2 whitespace-pre-line break-words leading-relaxed">{review.comment}</p>
+        <p className="whitespace-pre-line break-words leading-relaxed">{review.comment}</p>
       ) : null}
       {review.reply ? (
         <div className="mt-3 border-l-2 pl-3 text-sm">
           <p className="font-semibold">Reply from {review.proName}</p>
           <p className="mt-0.5 whitespace-pre-line text-muted-foreground">{review.reply}</p>
         </div>
-      ) : null}
-      {review.hiddenAt ? (
-        <p className="mt-2">
-          <Status tone="danger">
-            Hidden{review.hiddenByName ? ` by ${review.hiddenByName}` : ''} on{' '}
-            {day(review.hiddenAt)}
-          </Status>
-        </p>
       ) : null}
       {review.hiddenAt ? (
         <ActionButton
@@ -138,6 +144,6 @@ function ReviewRow({ review, onHide }: { review: AdminReview; onHide: () => void
           Hide
         </Button>
       )}
-    </article>
+    </ReviewRow>
   )
 }

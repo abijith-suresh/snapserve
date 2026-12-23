@@ -15,30 +15,36 @@ export function PreferencesPage() {
   return (
     <SettingsSection title="Preferences">
       <fieldset>
-        <legend className="mb-3 font-medium text-sm">Theme</legend>
-        <div className="grid max-w-sm grid-cols-3 gap-1 rounded-xl border bg-card p-1">
-          {THEMES.map(({ value, label }) => (
-            <label
-              key={value}
-              className={cn(
-                'grid min-h-11 cursor-pointer place-items-center rounded-lg font-semibold text-sm transition-colors',
-                'has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50',
-                theme === value
-                  ? 'bg-accent text-accent-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              <input
-                type="radio"
-                name="theme"
-                value={value}
-                checked={theme === value}
-                onChange={() => setTheme(value)}
-                className="sr-only"
-              />
-              {label}
-            </label>
-          ))}
+        <legend className="sr-only">Theme</legend>
+        {/* One row across the column: what it is on the left, the choice on the right. */}
+        <div className="flex @lg:flex-row flex-col @lg:items-center @lg:justify-between gap-3 rounded-xl border bg-card p-4">
+          <span aria-hidden="true" className="font-semibold">
+            Theme
+          </span>
+          <div className="grid @lg:w-80 grid-cols-3 gap-1 rounded-xl border bg-background p-1">
+            {THEMES.map(({ value, label }) => (
+              <label
+                key={value}
+                className={cn(
+                  'grid min-h-11 cursor-pointer place-items-center rounded-lg font-semibold text-sm transition-colors',
+                  'has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50',
+                  theme === value
+                    ? 'bg-accent text-accent-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <input
+                  type="radio"
+                  name="theme"
+                  value={value}
+                  checked={theme === value}
+                  onChange={() => setTheme(value)}
+                  className="sr-only"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
         </div>
       </fieldset>
     </SettingsSection>

@@ -1,6 +1,7 @@
 import { Inbox, Search, Settings, Trash2, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
+import { Page } from '@/components/layout/page'
 import { EmptyState, ErrorState, PageLoading } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import {
@@ -41,7 +42,7 @@ import { cn } from '@/lib/utils'
  */
 export function StyleGuidePage() {
   return (
-    <div className="mx-auto w-full max-w-[90rem] px-5 py-12 sm:px-8">
+    <Page>
       <title>Style guide | SnapServe</title>
       <h1 className="font-bold text-headline">Style guide</h1>
       <p className="mt-3 max-w-2xl text-lead text-muted-foreground">
@@ -52,7 +53,7 @@ export function StyleGuidePage() {
         <ThemePanel theme="light" />
         <ThemePanel theme="dark" />
       </div>
-    </div>
+    </Page>
   )
 }
 
@@ -376,7 +377,7 @@ function States() {
           title="Bookings didn’t load"
           actions={<Button variant="outline">Try again</Button>}
         />
-        <div className="overflow-hidden rounded-2xl border">
+        <div className="overflow-hidden rounded-2xl border p-5">
           <PageLoading label="Loading example" />
         </div>
       </div>

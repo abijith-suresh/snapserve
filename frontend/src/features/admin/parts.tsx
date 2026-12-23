@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
+import { PageHeading } from '@/components/layout/page'
 import { ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -11,16 +12,14 @@ import { failureMessage, useAdminAction } from './api'
 
 export const HEADING_ID = 'console-heading'
 
-export function PageHeading({ title, action }: { title: string; action?: ReactNode }) {
+/** A console section's heading, with the tab's title. */
+export function ConsoleHeading({ title, action }: { title: string; action?: ReactNode }) {
   return (
-    <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-3">
+    <>
       <title>{`${title} | Admin | SnapServe`}</title>
       {/* Focusable so focus has somewhere to go when the row it was on leaves the list. */}
-      <h1 id={HEADING_ID} tabIndex={-1} className="font-bold text-headline outline-none">
-        {title}
-      </h1>
-      {action}
-    </header>
+      <PageHeading title={title} action={action} id={HEADING_ID} tabIndex={-1} />
+    </>
   )
 }
 

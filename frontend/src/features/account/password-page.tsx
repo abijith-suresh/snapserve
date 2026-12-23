@@ -57,8 +57,16 @@ export function PasswordPage() {
   return (
     <SettingsSection title="Password">
       {unsaved.dialog}
-      <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid max-w-md gap-5">
-        {formError ? <FormAlert>{formError}</FormAlert> : null}
+      <form
+        noValidate
+        onSubmit={handleSubmit(onSubmit)}
+        className="grid @lg:grid-cols-2 gap-x-6 gap-y-5"
+      >
+        {formError ? (
+          <div className="@lg:col-span-2">
+            <FormAlert>{formError}</FormAlert>
+          </div>
+        ) : null}
         <PasswordField
           id="account-current-password"
           label="Current password"
@@ -68,6 +76,7 @@ export function PasswordPage() {
         />
         <PasswordField
           id="account-new-password"
+          className="@lg:col-start-1"
           label="New password"
           autoComplete="new-password"
           hint={errors.newPassword ? undefined : 'At least 10 characters.'}
@@ -85,7 +94,7 @@ export function PasswordPage() {
         <Button
           type="submit"
           disabled={isSubmitting}
-          className="w-full sm:w-auto sm:justify-self-start"
+          className="@lg:col-span-2 w-full sm:w-auto sm:justify-self-start"
         >
           {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
           {isSubmitting ? 'Changing…' : 'Change password'}

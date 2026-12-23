@@ -105,11 +105,11 @@ describe('the overview', () => {
       'href',
       '/admin/pros'
     )
-    expect(screen.getByRole('link', { name: 'Suspended accounts' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Suspended accounts\s*3/ })).toHaveAttribute(
       'href',
       '/admin/people?status=SUSPENDED'
     )
-    expect(screen.getByRole('link', { name: 'Hidden reviews' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Hidden reviews\s*2/ })).toHaveAttribute(
       'href',
       '/admin/reviews?visibility=HIDDEN'
     )
@@ -473,7 +473,7 @@ it('lists cities with how many pros work there', async () => {
 })
 
 describe('what customers and pros see', () => {
-  it('lists only the categories the catalog offers on the home page and footer', async () => {
+  it('lists only the categories the catalog offers on the home page', async () => {
     endSession()
     server.use(
       http.get('*/api/v1/categories', () =>
@@ -482,19 +482,9 @@ describe('what customers and pros see', () => {
     )
     renderApp('/')
     await waitFor(() =>
-      expect(screen.getAllByRole('link', { name: /Pipes and taps/ })).toHaveLength(2)
+      expect(screen.getAllByRole('link', { name: /Pipes and taps/ })).toHaveLength(1)
     )
     expect(screen.queryByRole('link', { name: /Electrical/ })).not.toBeInTheDocument()
-  })
-
-  it('offers every service from the footer when the catalog can’t be loaded', async () => {
-    endSession()
-    server.use(http.get('*/api/v1/categories', () => problem(400, 'No')))
-    renderApp('/')
-    const footer = await screen.findByRole('navigation', { name: 'Services' })
-    expect(
-      await within(footer).findByRole('link', { name: 'Browse all services' })
-    ).toHaveAttribute('href', '/pros')
   })
 
   it('says so on the home page when no services are listed', async () => {

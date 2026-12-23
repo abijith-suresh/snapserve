@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Page } from '@/components/layout/page'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
@@ -67,9 +68,15 @@ export function ErrorState({
 }
 
 /** Placeholder while a page's data loads: a heading bar and a few content rows. */
-export function PageLoading({ label = 'Loading' }: { label?: string }) {
+export function PageLoading({
+  label = 'Loading',
+  width,
+}: {
+  label?: string
+  width?: 'full' | 'narrow'
+}) {
   return (
-    <div role="status" aria-live="polite" className="mx-auto w-full max-w-6xl px-5 py-12 sm:px-8">
+    <Page width={width} role="status" aria-live="polite">
       <span className="sr-only">{label}</span>
       <Skeleton className="h-10 w-2/3 max-w-md" />
       <Skeleton className="mt-4 h-5 w-1/2 max-w-sm" />
@@ -88,6 +95,6 @@ export function PageLoading({ label = 'Loading' }: { label?: string }) {
           </div>
         ))}
       </div>
-    </div>
+    </Page>
   )
 }

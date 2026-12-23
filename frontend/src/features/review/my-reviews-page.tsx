@@ -2,13 +2,15 @@ import { MessageSquareQuote } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
+import { Page, PageHeading } from '@/components/layout/page'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { type MyReview, useMyReviews } from './api'
 import { ReplyForm } from './reply-form'
-import { ReviewBody } from './review-body'
+import { ReviewRating, ReviewWords } from './review-body'
+import { ReviewRow } from './review-row'
 
 /** Every review a pro has received, with those still waiting for a reply on top. */
 export function MyReviewsPage() {
@@ -32,15 +34,9 @@ export function MyReviewsPage() {
   }, [answered, query.dataUpdatedAt, query.isFetching])
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-5 py-10 sm:px-8 lg:py-14">
+    <Page>
       <title>Your reviews | SnapServe</title>
-      <h1
-        ref={title}
-        tabIndex={-1}
-        className="rounded-sm font-bold text-headline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        Your reviews
-      </h1>
+      <PageHeading title="Your reviews" ref={title} tabIndex={-1} />
       <div className="mt-8">
         {query.isPending ? (
           <div role="status" className="grid gap-4">
@@ -82,7 +78,7 @@ export function MyReviewsPage() {
           </>
         )}
       </div>
-    </div>
+    </Page>
   )
 }
 
@@ -104,20 +100,25 @@ function ReceivedReview({ item, onAnswered }: { item: MyReview; onAnswered: () =
   }
 
   return (
-    <article aria-labelledby={titleId} className="py-5">
-      <div className="min-w-0">
-        <h2
-          id={titleId}
-          tabIndex={-1}
-          className="break-words rounded-sm font-semibold text-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          {item.customerName}
-        </h2>
-        <p className="break-words text-muted-foreground text-sm">{item.serviceTitle}</p>
-      </div>
-      <ReviewBody review={review} timeZone={item.timeZone} replyTitle="Your reply" />
+    <ReviewRow
+      labelledBy={titleId}
+      who={
+        <>
+          <h2
+            id={titleId}
+            tabIndex={-1}
+            className="break-words rounded-sm font-semibold text-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            {item.customerName}
+          </h2>
+          <p className="break-words text-muted-foreground text-sm">{item.serviceTitle}</p>
+          <ReviewRating review={review} timeZone={item.timeZone} />
+        </>
+      }
+    >
+      <ReviewWords review={review} replyTitle="Your reply" />
       {replying && needsReply ? (
-        <div className="mt-5 border-t pt-5">
+        <div className="mt-5">
           <ReplyForm
             bookingId={item.bookingId}
             proId={proId}
@@ -153,6 +154,6 @@ function ReceivedReview({ item, onAnswered }: { item: MyReview; onAnswered: () =
           </Link>
         </Button>
       </div>
-    </article>
+    </ReviewRow>
   )
 }

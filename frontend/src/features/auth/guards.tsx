@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router'
+import { Page } from '@/components/layout/page'
 import { ErrorState, PageLoading } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { restoreSession } from '@/shared/api/client'
@@ -56,7 +57,9 @@ export function GuestOnly() {
   const session = useSession()
   const [params] = useSearchParams()
 
-  if (session.status === 'loading') return <PageLoading label="Checking your session" />
+  if (session.status === 'loading') {
+    return <PageLoading label="Checking your session" width="narrow" />
+  }
   if (session.status === 'authenticated') {
     const target = safeReturnTo(params.get('returnTo')) ?? homeFor(session.account.role)
     return <Navigate to={target} replace />
@@ -66,12 +69,12 @@ export function GuestOnly() {
 
 function SessionUnreachable() {
   return (
-    <div className="mx-auto w-full max-w-2xl px-5 py-16 sm:px-8">
+    <Page>
       <ErrorState
         titleAs="h1"
         title="SnapServe couldn’t be reached"
         actions={<Button onClick={() => void restoreSession()}>Try again</Button>}
       />
-    </div>
+    </Page>
   )
 }

@@ -1,6 +1,7 @@
-import { ArrowLeft, UserX } from 'lucide-react'
+import { UserX } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import { BackLink, Page } from '@/components/layout/page'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -29,7 +30,7 @@ function ProPageFor({ proId }: { proId: string }) {
   if (pro.data) return <Loaded pro={pro.data} />
   if (pro.isError) {
     return (
-      <div className="mx-auto w-full max-w-2xl px-5 py-16 sm:px-8">
+      <Page>
         <title>Pro | SnapServe</title>
         <ErrorState
           titleAs="h1"
@@ -40,23 +41,19 @@ function ProPageFor({ proId }: { proId: string }) {
             </Button>
           }
         />
-      </div>
+      </Page>
     )
   }
   return <ProPageSkeleton />
 }
 
-function BackLink() {
+function BackToResults() {
   const location = useLocation()
   const from = (location.state as Partial<FromSearch> | null)?.fromSearch
   return (
-    <Link
-      to={from !== undefined ? `/pros${from}` : '/pros'}
-      className="inline-flex items-center gap-1.5 rounded-sm font-medium text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-    >
-      <ArrowLeft aria-hidden="true" className="size-4" />
+    <BackLink to={from !== undefined ? `/pros${from}` : '/pros'}>
       {from !== undefined ? 'Back to results' : 'All pros'}
-    </Link>
+    </BackLink>
   )
 }
 
@@ -64,11 +61,11 @@ function Loaded({ pro }: { pro: PublicProvider }) {
   const name = firstName(pro.displayName)
   const manyTrades = new Set(pro.offerings.map((offering) => offering.category.id)).size > 1
   return (
-    <div className="mx-auto w-full max-w-6xl px-5 pt-6 pb-16 sm:px-8 lg:pt-10 lg:pb-24">
+    <Page>
       <title>{`${pro.displayName}, ${pro.headline} | SnapServe`}</title>
-      <BackLink />
+      <BackToResults />
 
-      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-14">
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-14">
         <header className="lg:col-start-1">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
             <UserAvatar
@@ -138,7 +135,7 @@ function Loaded({ pro }: { pro: PublicProvider }) {
           <ReviewsSection pro={pro} />
         </div>
       </div>
-    </div>
+    </Page>
   )
 }
 
@@ -180,7 +177,7 @@ function OfferingRow({ offering, category }: { offering: PublicOffering; categor
 
 function NotListed() {
   return (
-    <div className="mx-auto w-full max-w-2xl px-5 py-16 sm:px-8">
+    <Page>
       <title>Pro not found | SnapServe</title>
       <EmptyState
         titleAs="h1"
@@ -192,13 +189,13 @@ function NotListed() {
           </Button>
         }
       />
-    </div>
+    </Page>
   )
 }
 
 function ProPageSkeleton() {
   return (
-    <div role="status" className="mx-auto w-full max-w-6xl px-5 pt-6 pb-16 sm:px-8 lg:pt-10">
+    <Page role="status">
       <span className="sr-only">Loading the pro’s page</span>
       <Skeleton className="h-4 w-24" />
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-14">
@@ -219,6 +216,6 @@ function ProPageSkeleton() {
         </div>
         <Skeleton className="h-96 w-full rounded-2xl" />
       </div>
-    </div>
+    </Page>
   )
 }

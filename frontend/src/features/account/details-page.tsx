@@ -25,7 +25,7 @@ export function DetailsPage() {
 
   return (
     <SettingsSection title="Details">
-      <div className="grid max-w-md gap-6">
+      <div className="grid gap-10">
         {account.role === 'PROVIDER' ? null : <PhotoField account={account} />}
         <DetailsForm account={account} />
       </div>
@@ -79,9 +79,17 @@ function DetailsForm({ account }: { account: Account }) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid gap-5">
+    <form
+      noValidate
+      onSubmit={handleSubmit(onSubmit)}
+      className="grid @lg:grid-cols-2 gap-x-6 gap-y-5"
+    >
       {unsaved.dialog}
-      {formError ? <FormAlert>{formError}</FormAlert> : null}
+      {formError ? (
+        <div className="@lg:col-span-2">
+          <FormAlert>{formError}</FormAlert>
+        </div>
+      ) : null}
       {isPro ? null : (
         <TextField
           id="account-name"
@@ -101,15 +109,19 @@ function DetailsForm({ account }: { account: Account }) {
         error={errors.phone?.message}
         {...register('phone')}
       />
-      <div className="grid gap-1.5">
+      <div className="grid content-start gap-2">
         <p className="font-medium text-sm leading-none">Email</p>
-        <p className="break-all text-base">{account.email}</p>
-        <p className="text-muted-foreground text-sm">You log in with this. It can’t be changed.</p>
+        <div className="grid gap-1.5">
+          <p className="flex min-h-11 items-center break-all">{account.email}</p>
+          <p className="text-muted-foreground text-sm">
+            You log in with this. It can’t be changed.
+          </p>
+        </div>
       </div>
       <Button
         type="submit"
         disabled={isSubmitting || !isDirty}
-        className="w-full sm:w-auto sm:justify-self-start"
+        className="@lg:col-span-2 w-full sm:w-auto sm:justify-self-start"
       >
         {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
         {isSubmitting ? 'Saving…' : 'Save changes'}

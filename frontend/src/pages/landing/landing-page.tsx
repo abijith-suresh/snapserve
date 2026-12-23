@@ -1,6 +1,7 @@
 import { Search, Wrench } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { Page } from '@/components/layout/page'
 import { EmptyState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -42,7 +43,10 @@ function Hero() {
 
   return (
     <section className="overflow-hidden">
-      <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 pt-12 pb-16 sm:px-8 md:pt-16 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16 lg:pt-24 lg:pb-24">
+      <Page
+        spacing="none"
+        className="grid items-center gap-14 pt-12 pb-16 md:pt-16 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16 lg:pt-24 lg:pb-24"
+      >
         <div>
           <h1 className="max-w-[13ch] font-bold text-display">The right pro for the job at home</h1>
           <p className="mt-6 max-w-xl text-lead text-muted-foreground">
@@ -82,7 +86,7 @@ function Hero() {
         </div>
 
         <RequestTicket className="mx-auto w-full max-w-md lg:mr-0" />
-      </div>
+      </Page>
     </section>
   )
 }
@@ -91,7 +95,7 @@ function Categories() {
   const categories = useCategories()
   return (
     <section id="services" aria-labelledby="services-heading" className="scroll-mt-20 bg-muted/60">
-      <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 lg:py-24">
+      <Page spacing="none" className="py-16 lg:py-24">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 id="services-heading" className="font-bold text-headline">
             What needs doing?
@@ -152,31 +156,34 @@ function Categories() {
                 ))}
           </ul>
         )}
-      </div>
+      </Page>
     </section>
   )
 }
 
 function ProInvite() {
   return (
-    <section aria-labelledby="pro-heading" className="px-5 pb-16 sm:px-8 lg:pb-24">
-      <div className="mx-auto grid max-w-6xl gap-8 rounded-2xl bg-feature px-6 py-12 text-feature-foreground sm:px-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-end lg:px-14 lg:py-16">
-        <div>
-          <h2 id="pro-heading" className="max-w-[18ch] font-bold text-headline">
-            Do this kind of work? Get booked for it.
-          </h2>
-          <p className="mt-4 max-w-xl text-lead opacity-90">
-            You set the prices and hours, and take the jobs you want.
-          </p>
+    <section aria-labelledby="pro-heading">
+      <Page spacing="none" className="pb-16 lg:pb-24">
+        {/* The band's own edges line up with the page's content, its words sit inside them. */}
+        <div className="grid gap-8 rounded-2xl bg-feature px-6 py-12 text-feature-foreground sm:px-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-end lg:px-14 lg:py-16">
+          <div>
+            <h2 id="pro-heading" className="max-w-[18ch] font-bold text-headline">
+              Do this kind of work? Get booked for it.
+            </h2>
+            <p className="mt-4 max-w-xl text-lead opacity-90">
+              You set the prices and hours, and take the jobs you want.
+            </p>
+          </div>
+          <Button
+            asChild
+            size="lg"
+            className="bg-feature-foreground text-feature hover:bg-feature-foreground/90"
+          >
+            <Link to="/become-a-pro">Become a pro</Link>
+          </Button>
         </div>
-        <Button
-          asChild
-          size="lg"
-          className="bg-feature-foreground text-feature hover:bg-feature-foreground/90"
-        >
-          <Link to="/become-a-pro">Become a pro</Link>
-        </Button>
-      </div>
+      </Page>
     </section>
   )
 }

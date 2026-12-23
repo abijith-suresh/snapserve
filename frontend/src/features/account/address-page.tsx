@@ -91,9 +91,17 @@ function AddressForm({ saved, cities }: AddressFormProps) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid max-w-md gap-5">
+    <form
+      noValidate
+      onSubmit={handleSubmit(onSubmit)}
+      className="grid @lg:grid-cols-2 gap-x-6 gap-y-5"
+    >
       {unsaved.dialog}
-      {formError ? <FormAlert>{formError}</FormAlert> : null}
+      {formError ? (
+        <div className="@lg:col-span-2">
+          <FormAlert>{formError}</FormAlert>
+        </div>
+      ) : null}
       <TextField
         id="address-line1"
         label="House or flat, and street"
@@ -136,7 +144,7 @@ function AddressForm({ saved, cities }: AddressFormProps) {
       <Button
         type="submit"
         disabled={isSubmitting || !isDirty}
-        className="w-full sm:w-auto sm:justify-self-start"
+        className="@lg:col-span-2 w-full sm:w-auto sm:justify-self-start"
       >
         {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
         {isSubmitting ? 'Saving…' : 'Save changes'}
