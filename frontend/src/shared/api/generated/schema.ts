@@ -614,10 +614,14 @@ export interface paths {
         };
         /**
          * The signed-in customer's saved service address
-         * @description Customers only. Saved when they book with saveAddress set; every field is unset until then. Bookings keep their own copy, so changing it never changes a booking.
+         * @description Customers only. Saved here or when they book with saveAddress set; every field is unset until then. Bookings keep their own copy, so changing it never changes a booking.
          */
         get: operations["getMyAddress"];
-        put?: never;
+        /**
+         * Replace the signed-in customer's saved service address
+         * @description Customers only. Bookings already made keep their own copy.
+         */
+        put: operations["saveMyAddress"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2087,6 +2091,23 @@ export interface components {
              * @example 800
              */
             unitPrice: number;
+        };
+        /** @description The customer's saved service address, replaced as a whole */
+        SaveAddressRequest: {
+            /**
+             * @description An active city, by slug
+             * @example kochi
+             */
+            citySlug: string;
+            /** @example Flat 4B, Lake View Apartments */
+            line1: string;
+            /** @example Near the metro station */
+            line2?: string;
+            /**
+             * @description 6-digit PIN code
+             * @example 682001
+             */
+            postalCode: string;
         };
         /** @description A customer's saved service address */
         SavedAddress: {
@@ -4364,6 +4385,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedAddress"];
+                };
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description The account is suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    saveMyAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved address */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedAddress"];
+                };
+            };
+            /** @description Invalid input, or a city that isn't listed; see fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
                 };
             };
             /** @description Missing, invalid or expired access token */

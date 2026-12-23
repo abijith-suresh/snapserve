@@ -1,6 +1,7 @@
 import { api } from '@/shared/api/client'
 import type { components } from '@/shared/api/generated/schema'
 
+export type SaveAddressRequest = components['schemas']['SaveAddressRequest']
 export type UpdateMeRequest = components['schemas']['UpdateMeRequest']
 export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest']
 
@@ -26,4 +27,8 @@ export function removePhoto() {
 
 export function changePassword(body: ChangePasswordRequest) {
   return api.POST('/api/v1/me/password', { body })
+}
+
+export function saveAddress(body: SaveAddressRequest) {
+  return api.PUT('/api/v1/me/address', { body })
 }

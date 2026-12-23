@@ -2621,7 +2621,7 @@
     },
     "/api/v1/me/address" : {
       "get" : {
-        "description" : "Customers only. Saved when they book with saveAddress set; every field is unset until then. Bookings keep their own copy, so changing it never changes a booking.",
+        "description" : "Customers only. Saved here or when they book with saveAddress set; every field is unset until then. Bookings keep their own copy, so changing it never changes a booking.",
         "operationId" : "getMyAddress",
         "responses" : {
           "200" : {
@@ -2659,6 +2659,67 @@
           "bearerAuth" : [ ]
         } ],
         "summary" : "The signed-in customer's saved service address",
+        "tags" : [ "Account" ]
+      },
+      "put" : {
+        "description" : "Customers only. Bookings already made keep their own copy.",
+        "operationId" : "saveMyAddress",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SaveAddressRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SavedAddress"
+                }
+              }
+            },
+            "description" : "The saved address"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Invalid input, or a city that isn't listed; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "The account is suspended"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Replace the signed-in customer's saved service address",
         "tags" : [ "Account" ]
       }
     },
@@ -5930,6 +5991,39 @@
           }
         },
         "required" : [ "agreedPrice", "bookedMinutes", "currency", "estimate", "pricingType", "title", "unitPrice" ]
+      },
+      "SaveAddressRequest" : {
+        "type" : "object",
+        "description" : "The customer's saved service address, replaced as a whole",
+        "properties" : {
+          "citySlug" : {
+            "type" : "string",
+            "description" : "An active city, by slug",
+            "example" : "kochi",
+            "maxLength" : 80,
+            "minLength" : 0
+          },
+          "line1" : {
+            "type" : "string",
+            "example" : "Flat 4B, Lake View Apartments",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "line2" : {
+            "type" : "string",
+            "example" : "Near the metro station",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "postalCode" : {
+            "type" : "string",
+            "description" : "6-digit PIN code",
+            "example" : "682001",
+            "minLength" : 1,
+            "pattern" : "^\\s*[1-9][0-9]{5}\\s*$"
+          }
+        },
+        "required" : [ "citySlug", "line1", "postalCode" ]
       },
       "SavedAddress" : {
         "type" : "object",

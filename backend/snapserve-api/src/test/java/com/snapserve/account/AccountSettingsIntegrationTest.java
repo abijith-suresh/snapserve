@@ -69,6 +69,71 @@ class AccountSettingsIntegrationTest {
   @Autowired MediaProperties mediaProperties;
 
   @Nested
+  class Address {
+
+    @Test
+    void aCustomerSavesAndReplacesTheirAddress() throws Exception {
+      var customer = TestAccounts.customer(mockMvc);
+
+      saveAddress(customer, "  12, 1st Main Road ", "  ", "kochi", " 682001 ")
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.line1").value("12, 1st Main Road"))
+          .andExpect(jsonPath("$.line2").value(nullValue()))
+          .andExpect(jsonPath("$.city").value("Kochi"))
+          .andExpect(jsonPath("$.postalCode").value("682001"));
+      saveAddress(customer, "Flat 4B", "Near the metro", "chennai", "600001")
+          .andExpect(status().isOk());
+
+      mockMvc
+          .perform(get("/api/v1/me/address").header(HttpHeaders.AUTHORIZATION, customer.bearer()))
+          .andExpect(jsonPath("$.line1").value("Flat 4B"))
+          .andExpect(jsonPath("$.line2").value("Near the metro"))
+          .andExpect(jsonPath("$.city").value("Chennai"));
+    }
+
+    @Test
+    void anInvalidAddressSavesNothing() throws Exception {
+      var customer = TestAccounts.customer(mockMvc);
+
+      saveAddress(customer, " ", "", "kochi", "12")
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.fieldErrors.line1").exists())
+          .andExpect(jsonPath("$.fieldErrors.postalCode").value("Enter a 6-digit PIN code"));
+      saveAddress(customer, "Flat 4B", "", "atlantis", "682001")
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.fieldErrors.citySlug").value("Choose from the listed cities"));
+
+      mockMvc
+          .perform(get("/api/v1/me/address").header(HttpHeaders.AUTHORIZATION, customer.bearer()))
+          .andExpect(jsonPath("$.line1").value(nullValue()));
+    }
+
+    @Test
+    void onlyASignedInCustomerMaySaveOne() throws Exception {
+      var pro = TestAccounts.pro(mockMvc, "Ravi Kumar");
+
+      saveAddress(pro, "Flat 4B", "", "kochi", "682001").andExpect(status().isForbidden());
+      mockMvc
+          .perform(put("/api/v1/me/address").contentType(MediaType.APPLICATION_JSON).content("{}"))
+          .andExpect(status().isUnauthorized());
+    }
+
+    private ResultActions saveAddress(
+        SignedIn who, String line1, String line2, String citySlug, String postalCode)
+        throws Exception {
+      return mockMvc.perform(
+          put("/api/v1/me/address")
+              .header(HttpHeaders.AUTHORIZATION, who.bearer())
+              .contentType(MediaType.APPLICATION_JSON)
+              .content(
+                  """
+                  {"line1": "%s", "line2": "%s", "citySlug": "%s", "postalCode": "%s"}
+                  """
+                      .formatted(line1, line2, citySlug, postalCode)));
+    }
+  }
+
+  @Nested
   class Contact {
 
     @Test
