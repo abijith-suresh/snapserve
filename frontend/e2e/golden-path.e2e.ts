@@ -75,8 +75,9 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
     proPath = new URL(customer.url()).pathname
 
     await customer.getByRole('link', { name: 'Book Asha', exact: true }).click()
+    await expect(customer.getByRole('heading', { name: /Service and time/ })).toBeVisible()
     // Their only service is already chosen.
-    await expect(customer.getByText('Switchboard repair')).toBeVisible()
+    await expect(customer.getByText('Switchboard repair', { exact: true })).toBeVisible()
     // The time radios are visually hidden inside their labels, so choose with the keyboard.
     const time = customer
       .getByRole('group', { name: /^Start time/ })
