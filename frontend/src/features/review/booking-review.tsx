@@ -7,7 +7,7 @@ import { ReviewForm } from './review-form'
 
 /**
  * The review part of a completed booking: the form for a customer who hasn't reviewed it, else the
- * review and reply, with the reply form for its pro.
+ * review and reply, if there is one,, with the reply form for its pro.
  */
 export function BookingReviewSection({
   booking,
@@ -37,14 +37,7 @@ export function BookingReviewSection({
   if (booking.canReview) {
     return <ReviewForm booking={booking} onPosted={onPosted} onStale={onStale} />
   }
-  if (!review) {
-    return isPro ? (
-      <p className="rounded-2xl border border-dashed px-5 py-4 text-muted-foreground text-sm">
-        {firstName(booking.customer.displayName)} hasn’t left a review yet. It will show here when
-        they do.
-      </p>
-    ) : null
-  }
+  if (!review) return null
   return (
     <section
       aria-labelledby={headingId}

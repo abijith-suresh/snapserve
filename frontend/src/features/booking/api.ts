@@ -85,17 +85,6 @@ export function useBookingGroup(group: BookingGroup) {
   })
 }
 
-/** How many bookings are open. Filed under the lists, so whatever refreshes them refreshes it. */
-export function useBookingCounts() {
-  const account = useSignedInAccount()
-  return useQuery({
-    queryKey: [...bookingKeys.list(account.id), 'counts'],
-    queryFn: () => unwrap(api.GET('/api/v1/bookings/counts')),
-    staleTime: 0,
-    refetchInterval: BOOKING_REFRESH_MS,
-  })
-}
-
 export type BookingChange =
   | { action: 'ACCEPT' }
   | { action: 'COMPLETE' }

@@ -310,6 +310,6 @@ describe('pro onboarding', () => {
     const { router } = renderApp('/pro/onboarding')
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/pro/dashboard'))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hi Ravi Kumar' })).toBeVisible()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
   })
 })

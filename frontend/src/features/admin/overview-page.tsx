@@ -57,7 +57,7 @@ function Numbers({ data }: { data: AdminOverview }) {
           empty={bookings === 0 ? 'No bookings yet.' : undefined}
           rows={data.bookings.map((item) => ({
             key: item.status,
-            label: describeStatus(item.status, '').label,
+            label: describeStatus(item.status).label,
             value: item.count,
           }))}
         />

@@ -49,9 +49,7 @@ describe('route guards', () => {
     renderApp('/pro/dashboard')
     await restoreSession()
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Hi Ravi Kumar' })
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
   })
 
   it('offers a retry when the session check gets no answer', async () => {

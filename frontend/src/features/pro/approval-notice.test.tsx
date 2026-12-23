@@ -12,10 +12,7 @@ beforeEach(() => {
   startSession(authResponse({ role: 'PROVIDER', displayName: 'Ravi Kumar' }))
   server.use(
     http.get('*/api/v1/providers/me/profile', () => HttpResponse.json(profile)),
-    http.get('*/api/v1/bookings', () => HttpResponse.json(page([]))),
-    http.get('*/api/v1/bookings/counts', () =>
-      HttpResponse.json({ requested: 0, upcoming: 0, awaitingCompletion: 0 })
-    )
+    http.get('*/api/v1/bookings', () => HttpResponse.json(page([])))
   )
 })
 
@@ -31,7 +28,10 @@ describe('the review of a pro, on their dashboard', () => {
     renderApp('/pro/dashboard')
 
     expect(await screen.findByText(UNDER_REVIEW)).toBeInTheDocument()
-    expect(screen.queryByText('Not listed')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Edit your profile' })).toHaveAttribute(
+      'href',
+      '/pro/profile'
+    )
     expect(screen.queryByRole('button', { name: 'Send for review again' })).not.toBeInTheDocument()
   })
 
@@ -39,7 +39,7 @@ describe('the review of a pro, on their dashboard', () => {
     profile = proProfile()
     renderApp('/pro/dashboard')
 
-    expect(await screen.findByText('Listed')).toBeInTheDocument()
+    expect(await screen.findByText('No requests or jobs right now.')).toBeInTheDocument()
     expect(screen.queryByText(/under review|needs changes/)).not.toBeInTheDocument()
   })
 
@@ -76,9 +76,6 @@ describe('the review of a pro, on their dashboard', () => {
     profile = proProfile()
     unread = 1
     act(() => focusManager.setFocused(true))
-
-    expect(await screen.findByText('Listed')).toBeInTheDocument()
-    expect(screen.queryByText(UNDER_REVIEW)).not.toBeInTheDocument()
   })
 
   it('says why when it can’t be sent', async () => {

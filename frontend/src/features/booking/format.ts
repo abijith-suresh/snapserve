@@ -13,89 +13,58 @@ export function timeRange(start: string, end: string, timeZone: string): string 
 
 export type StatusTone = 'signal' | 'success' | 'muted' | 'done'
 
-/** How each status reads to the viewer, given the other person's first name. */
-export function describeStatus(
-  status: BookingStatus,
-  otherName: string,
-  viewer: BookingViewer = 'CUSTOMER'
-): { label: string; tone: StatusTone; explanation: string } {
-  const pro = viewer === 'PROVIDER'
-  switch (status) {
-    case 'REQUESTED':
-      return {
-        label: 'Requested',
-        tone: 'signal',
-        explanation: pro
-          ? `${otherName} is waiting for your answer. If you don’t give one before the start time, the request expires.`
-          : `Waiting for ${otherName} to accept. If they don’t answer before the start time, the request expires.`,
-      }
-    case 'CONFIRMED':
-      return {
-        label: 'Confirmed',
-        tone: 'success',
-        explanation: pro
-          ? `You accepted. ${otherName} is expecting you at the address below.`
-          : `${otherName} accepted. They’ll come to the address below at the time booked.`,
-      }
-    case 'DECLINED':
-      return {
-        label: 'Declined',
-        tone: 'muted',
-        explanation: pro
-          ? 'You declined this request. The time is open again.'
-          : `${otherName} couldn’t take this one. Try another time or another pro.`,
-      }
-    case 'CANCELLED':
-      return { label: 'Cancelled', tone: 'muted', explanation: 'This booking was cancelled.' }
-    case 'EXPIRED':
-      return {
-        label: 'Expired',
-        tone: 'muted',
-        explanation: pro
-          ? 'This request wasn’t answered before its start time, so it lapsed.'
-          : `${otherName} didn’t answer before the start time, so the request lapsed.`,
-      }
-    case 'COMPLETED':
-      return {
-        label: 'Completed',
-        tone: 'done',
-        explanation: pro ? 'You marked this job completed.' : `${otherName} finished the job.`,
-      }
-  }
+const STATUS: Record<BookingStatus, { label: string; tone: StatusTone }> = {
+  REQUESTED: { label: 'Requested', tone: 'signal' },
+  CONFIRMED: { label: 'Confirmed', tone: 'success' },
+  DECLINED: { label: 'Declined', tone: 'muted' },
+  CANCELLED: { label: 'Cancelled', tone: 'muted' },
+  EXPIRED: { label: 'Expired', tone: 'muted' },
+  COMPLETED: { label: 'Completed', tone: 'done' },
 }
 
-/** What a timeline step is called, from where the viewer stands. */
-export function timelineLabel(
-  status: BookingStatus,
-  booking: Booking,
-  viewer: BookingViewer
-): string {
-  switch (status) {
-    case 'REQUESTED':
-      return 'Request sent'
-    case 'CONFIRMED':
-      return 'Accepted'
-    case 'DECLINED':
-      return 'Declined'
-    case 'EXPIRED':
-      return 'Expired'
-    case 'COMPLETED':
-      return 'Completed'
-    case 'CANCELLED': {
-      const by = booking.cancellation?.by
-      if (by === viewer) return 'Cancelled by you'
-      return `Cancelled by ${(by === 'PROVIDER' ? booking.pro : booking.customer).displayName}`
-    }
-  }
+export function describeStatus(status: BookingStatus): { label: string; tone: StatusTone } {
+  return STATUS[status]
 }
 
-/** "Mon 15 Dec, 10:00 am", for when something happened. */
-export function momentLabel(instant: string, timeZone: string): string {
-  const day = new Intl.DateTimeFormat('en-GB', {
-    weekday: 'short',
+/** Accepted, and its time has gone by: it stays so until the pro marks it completed. */
+export function awaitingCompletion(booking: Booking, now: number = Date.now()): boolean {
+  return booking.status === 'CONFIRMED' && Date.parse(booking.scheduledEnd) <= now
+}
+
+/** The status in the viewer's words: who cancelled, and a passed job that isn't wrapped up. */
+export function statusLabel(booking: Booking, viewer: BookingViewer): string {
+  if (awaitingCompletion(booking)) return 'Awaiting completion'
+  const by = booking.cancellation?.by
+  if (booking.status !== 'CANCELLED' || !by) return describeStatus(booking.status).label
+  if (by === viewer) return 'Cancelled by you'
+  return `Cancelled by ${(by === 'PROVIDER' ? booking.pro : booking.customer).displayName}`
+}
+
+/** "Today" or "Tomorrow", else "Monday 28 December", to head a day's jobs. */
+export function dayHeading(instant: string, timeZone: string, now: Date = new Date()): string {
+  const day = dayLabel(localDate(new Date(instant), timeZone), timeZone, now).short
+  if (day === 'Today' || day === 'Tomorrow') return day
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'long',
     day: 'numeric',
-    month: 'short',
+    month: 'long',
     timeZone,
   }).format(new Date(instant))
+}
+
+/** "Sat 26 Dec, 10:00 am" for a row, with "Today" or "Tomorrow", and the year if it isn't this one. */
+export function rowTime(instant: string, timeZone: string, now: Date = new Date()): string {
+  const date = localDate(new Date(instant), timeZone)
+  const relative = dayLabel(date, timeZone, now).short
+  const day =
+    relative === 'Today' || relative === 'Tomorrow'
+      ? relative
+      : new Intl.DateTimeFormat('en-GB', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: date.slice(0, 4) === localDate(now, timeZone).slice(0, 4) ? undefined : 'numeric',
+          timeZone,
+        }).format(new Date(instant))
   return `${day}, ${slotTime(instant, timeZone)}`
 }

@@ -934,9 +934,8 @@ describe('my bookings', () => {
     )
     renderApp('/bookings')
 
-    const row = await screen.findByRole('link', { name: /Fix a leaking tap/ })
-    expect(within(row).getByText('Requested')).toBeInTheDocument()
+    const row = await screen.findByRole('article', { name: 'Fix a leaking tap' })
     expect(within(row).getByText(/with Ravi Kumar/)).toBeInTheDocument()
-    expect(row).toHaveAttribute('href', `/bookings/${BOOKING_ID}`)
+    expect(within(row).getByRole('link')).toHaveAttribute('href', `/bookings/${BOOKING_ID}`)
   })
 })

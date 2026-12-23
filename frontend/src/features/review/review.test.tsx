@@ -165,12 +165,15 @@ describe('reviewing a completed job', () => {
     expect(post()).toBeEnabled()
   })
 
-  it('prompts from the bookings list only while unreviewed', async () => {
+  it('prompts from the past list only while unreviewed', async () => {
     store(completed({ canReview: true }))
-    renderApp('/bookings')
+    renderApp('/bookings?tab=past')
 
-    const row = await screen.findByRole('link', { name: /Fix a leaking tap/ })
-    expect(within(row).getByText('Leave a review')).toBeInTheDocument()
+    const row = await screen.findByRole('article', { name: 'Fix a leaking tap' })
+    expect(within(row).getByRole('link', { name: 'Leave a review' })).toHaveAttribute(
+      'href',
+      `/bookings/${ID}`
+    )
   })
 
   it('shows a hidden review as hidden', async () => {
@@ -320,10 +323,8 @@ describe('replying to a review', () => {
     )
     renderApp('/pro/dashboard')
 
-    expect(await screen.findByText('2 reviews are waiting for your reply.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Reply to reviews' })).toHaveAttribute(
-      'href',
-      '/pro/reviews'
-    )
+    expect(
+      await screen.findByRole('link', { name: '2 reviews are waiting for your reply' })
+    ).toHaveAttribute('href', '/pro/reviews')
   })
 })
