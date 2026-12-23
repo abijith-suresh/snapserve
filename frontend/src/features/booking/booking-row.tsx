@@ -61,7 +61,11 @@ export function BookingRow({ booking, viewer, as: Heading = 'h3', actions }: Row
               id={titleId}
               to={path}
               aria-describedby={`${whenId} ${statusId} ${priceId}`}
-              className="outline-none after:absolute after:inset-0 after:rounded-t-2xl after:ring-inset focus-visible:after:ring-[3px] focus-visible:after:ring-ring"
+              className={cn(
+                'outline-none after:absolute after:inset-0 after:rounded-t-2xl after:ring-inset focus-visible:after:ring-[3px] focus-visible:after:ring-ring',
+                // Follows the card's corners when there are no buttons under it.
+                !inRow && 'after:rounded-b-2xl'
+              )}
             >
               {booking.service.title}
             </Link>
