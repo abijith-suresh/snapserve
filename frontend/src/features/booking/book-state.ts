@@ -1,7 +1,7 @@
 /**
- * The booking flow's choices, kept in the URL so a reload, a shared link or a detour through login
- * lands on the same step. The address and note stay out of it: they are personal, and the address
- * is prefilled from the customer's profile anyway.
+ * The booking flow's choices, kept in the URL with the step, so a reload, a shared link or a detour
+ * through login lands on the same place. The address and note stay out of it: they are personal
+ * (see draft.ts).
  */
 export interface BookState {
   /** The chosen service's id. */
@@ -51,6 +51,21 @@ export function bookSearch(state: BookState): string {
   if (state.start) params.set('start', state.start)
   const query = params.toString()
   return query ? `?${query}` : ''
+}
+
+/** The flow's steps: service and time, address and note, then check and send. */
+export type BookStep = 1 | 2 | 3
+
+export function parseBookStep(params: URLSearchParams): BookStep | null {
+  const step = params.get('step')
+  return step === '1' ? 1 : step === '2' ? 2 : step === '3' ? 3 : null
+}
+
+/** The query string of one step of the flow, without the leading "?". */
+export function stepSearch(state: BookState, step: BookStep | null): string {
+  const params = new URLSearchParams(bookSearch(state))
+  if (step) params.set('step', String(step))
+  return params.toString()
 }
 
 /** Where the booking flow for a pro starts, optionally with choices already made. */

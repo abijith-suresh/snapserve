@@ -75,7 +75,9 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
     proPath = new URL(customer.url()).pathname
 
     await customer.getByRole('link', { name: 'Book Asha', exact: true }).click()
-    await customer.getByRole('radio', { name: /Switchboard repair/ }).check()
+    await expect(customer.getByRole('heading', { name: /Service and time/ })).toBeVisible()
+    // Their only service is already chosen.
+    await expect(customer.getByText('Switchboard repair', { exact: true })).toBeVisible()
     // The time radios are visually hidden inside their labels, so choose with the keyboard.
     const time = customer
       .getByRole('group', { name: /^Start time/ })
@@ -83,9 +85,14 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
       .first()
     await time.press('Space')
     await expect(time).toBeChecked()
+    await customer.getByRole('button', { name: 'Continue' }).click()
     await customer.getByLabel('House or flat, and street').fill('12, 1st Main Road')
     await customer.getByLabel('City').selectOption('bengaluru')
     await customer.getByLabel('PIN code').fill('560038')
+    await customer.getByRole('button', { name: 'Continue' }).click()
+    await expect(customer.getByRole('heading', { name: /Check and send/ })).toBeVisible()
+    // The review ignores a press for half a second, so a double tap can't send it unread.
+    await customer.waitForTimeout(600)
     await customer.getByRole('button', { name: 'Send request' }).click()
 
     await expect(customer).toHaveURL(/\/bookings\/[0-9a-f-]{36}$/)
