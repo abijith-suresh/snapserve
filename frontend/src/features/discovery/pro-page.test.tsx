@@ -107,7 +107,7 @@ describe('a pro’s public page', () => {
     expect(within(card).getByText('9:30 am')).toBeInTheDocument()
     expect(durations).toEqual([60])
 
-    await user.selectOptions(within(card).getByLabelText('For'), 'Deep clean a kitchen (2 hours)')
+    await user.click(within(card).getByRole('radio', { name: 'Deep clean a kitchen' }))
     await waitFor(() => expect(durations).toContain(120))
 
     const later = within(card).getAllByRole('tab')[1] as HTMLElement
@@ -150,7 +150,7 @@ describe('a pro’s public page', () => {
 
     const card = await screen.findByRole('region', { name: 'Next available' })
     await within(card).findByRole('tab', { name: /^Tomorrow/ })
-    expect(within(card).getByLabelText('For')).toHaveDisplayValue('Fix a leaking tap (1 hour)')
+    expect(within(card).getByRole('radio', { name: 'Fix a leaking tap' })).toBeChecked()
     expect(durations).toEqual([60])
   })
 
@@ -167,7 +167,7 @@ describe('a pro’s public page', () => {
     const card = await screen.findByRole('region', { name: 'Next available' })
     expect(await within(card).findByText('Fully booked for the next 30 days.')).toBeInTheDocument()
 
-    await user.selectOptions(within(card).getByLabelText('For'), 'Deep clean a kitchen (2 hours)')
+    await user.click(within(card).getByRole('radio', { name: 'Deep clean a kitchen' }))
     expect(await within(card).findByText('Too long for one visit.')).toBeInTheDocument()
     expect(within(card).getByText(/works at most 1 hr 30 min in one go/)).toBeInTheDocument()
     expect(within(card).getByRole('status')).toHaveTextContent('No working stretch is long enough')
@@ -188,7 +188,7 @@ describe('a pro’s public page', () => {
     await within(card).findByRole('tab', { name: /^Tomorrow/ })
     expect(within(card).getAllByRole('tab')).toHaveLength(7)
 
-    await user.click(within(card).getByRole('button', { name: '3 more days with free times' }))
+    await user.click(within(card).getByRole('button', { name: '3 more days' }))
     expect(within(card).getAllByRole('tab')).toHaveLength(10)
     await user.click(within(card).getByRole('button', { name: 'Show fewer days' }))
     expect(within(card).getAllByRole('tab')).toHaveLength(7)

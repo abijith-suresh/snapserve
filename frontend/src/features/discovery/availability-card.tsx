@@ -1,15 +1,14 @@
-import { ArrowRight, CalendarClock, CalendarOff, Clock } from 'lucide-react'
+import { ArrowRight, CalendarClock, CalendarOff } from 'lucide-react'
 import { type KeyboardEvent, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { useViewerRole } from '@/app/navigation'
 import { Button } from '@/components/ui/button'
-import { Perforation } from '@/components/ui/perforation'
 import { Skeleton } from '@/components/ui/skeleton'
 import { bookPath } from '@/features/booking/book-state'
 import { formatDuration } from '@/features/pro/format'
 import { cn } from '@/lib/utils'
 import { type PublicOffering, type PublicProvider, useProviderSlots } from './api'
-import { dayLabel, firstName, slotTime, zoneName } from './format'
+import { dayLabel, firstName, slotTime } from './format'
 
 /** How many days of slots to offer as tabs; more would crowd a phone. */
 const DAYS_SHOWN = 7
@@ -114,41 +113,43 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
               className="mt-0.5 size-5 shrink-0 text-muted-foreground"
             />
             <p>
-              <span className="font-semibold">Not taking bookings right now.</span>{' '}
-              <span className="text-muted-foreground">
-                {name} hasn’t set working hours yet, so there are no times to show.
-              </span>
+              <span className="font-semibold">Not taking bookings right now.</span>
             </p>
           </div>
         ) : (
           <>
             {pro.offerings.length > 1 ? (
-              <div className="mt-4 grid gap-2">
-                <label htmlFor={`${ids}-service`} className="font-medium text-sm">
-                  For
-                </label>
-                <select
-                  id={`${ids}-service`}
-                  value={offering?.id}
-                  onChange={(event) => {
-                    setOfferingId(event.target.value)
-                    setChosenDay(null)
-                    setShowAll(false)
-                    setAllDays(false)
-                  }}
-                  className="h-11 w-full rounded-lg border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
-                >
+              <fieldset className="mt-4 min-w-0">
+                <legend className="sr-only">Service</legend>
+                <div className="flex flex-wrap gap-2">
                   {pro.offerings.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.title} ({formatDuration(jobMinutes(item))})
-                    </option>
+                    <label
+                      key={item.id}
+                      className={cn(
+                        'flex min-h-11 cursor-pointer items-center rounded-full border px-4 py-2 text-sm transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50',
+                        item.id === offering?.id
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'bg-card hover:border-foreground/40'
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name={`${ids}-service`}
+                        value={item.id}
+                        checked={item.id === offering?.id}
+                        onChange={() => {
+                          setOfferingId(item.id)
+                          setChosenDay(null)
+                          setShowAll(false)
+                          setAllDays(false)
+                        }}
+                        className="sr-only"
+                      />
+                      {item.title}
+                    </label>
                   ))}
-                </select>
-              </div>
-            ) : offering ? (
-              <p className="mt-2 text-muted-foreground text-sm">
-                For {offering.title}, about {formatDuration(jobMinutes(offering))}
-              </p>
+                </div>
+              </fieldset>
             ) : null}
 
             <p role="status" className="sr-only">
@@ -188,9 +189,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                   ) : (
                     <p>
                       <span className="font-semibold">Fully booked for the next 30 days.</span>{' '}
-                      <span className="text-muted-foreground">
-                        Try a shorter service, or check back later as times free up.
-                      </span>
+                      <span className="text-muted-foreground">Try a shorter service.</span>
                     </p>
                   )}
                 </div>
@@ -248,7 +247,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                     >
                       {allDays
                         ? 'Show fewer days'
-                        : `${hiddenDays} more ${hiddenDays === 1 ? 'day' : 'days'} with free times`}
+                        : `${hiddenDays} more ${hiddenDays === 1 ? 'day' : 'days'}`}
                     </Button>
                   ) : null}
 
@@ -266,6 +265,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                         <li key={start} className="text-sm tabular-nums">
                           {canBook ? (
                             <Link
+                              // Everything the first step asks: the flow opens at the next.
                               to={bookPath(pro.id, {
                                 service: offering?.id ?? null,
                                 date: day.date,
@@ -314,31 +314,17 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
         <div className="px-5 pb-5 sm:px-6 sm:pb-6">
           {canBook ? (
             <Button asChild size="lg" className="w-full">
-              <Link to={bookPath(pro.id, { service: offering.id })}>
+              <Link to={bookPath(pro.id, { service: offering.id, date: chosenDay })}>
                 Book {name}
                 <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
           ) : (
             <p className="rounded-xl bg-muted p-4 text-muted-foreground text-sm">
-              Booking is for customer accounts. You’re signed in as a{' '}
-              {viewer === 'provider' ? 'pro' : 'admin'}.
+              Booking is for customer accounts.
             </p>
           )}
         </div>
-      ) : null}
-
-      {pro.bookable ? (
-        <>
-          <Perforation />
-          <p className="flex gap-2.5 p-5 text-muted-foreground text-sm leading-relaxed sm:p-6">
-            <Clock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            <span>
-              Times are in {zoneName(pro.timeZone)} and free right now. A booking is a request until{' '}
-              {name} accepts it.
-            </span>
-          </p>
-        </>
       ) : null}
     </section>
   )
