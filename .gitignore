@@ -100,3 +100,6 @@ backend/snapserve-api/data/
 # Playwright output
 playwright-report/
 test-results/
+
+# Flyway migrations are source. A global ignore of *.sql would otherwise drop them silently.
+!backend/snapserve-api/src/main/resources/db/migration/*.sql
