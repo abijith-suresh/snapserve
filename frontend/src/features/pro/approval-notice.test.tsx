@@ -1,5 +1,6 @@
-import { screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { focusManager } from '@tanstack/react-query'
+import { act, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startSession } from '@/shared/api/session'
 import { renderApp } from '@/test/render'
 import { authResponse, HttpResponse, http, page, problem, proProfile, server } from '@/test/server'
@@ -17,6 +18,8 @@ beforeEach(() => {
     )
   )
 })
+
+afterEach(() => focusManager.setFocused(undefined))
 
 const UNDER_REVIEW = 'Your profile is under review. Customers can’t see it yet.'
 const sentBack = () =>
@@ -59,6 +62,23 @@ describe('the review of a pro, on their dashboard', () => {
 
     expect(await screen.findByText(UNDER_REVIEW)).toHaveFocus()
     expect(screen.queryByText('Add a photo.')).not.toBeInTheDocument()
+  })
+
+  it('catches up when the bell hears of a decision', async () => {
+    profile = proProfile({ approval: 'UNDER_REVIEW', publiclyVisible: false })
+    let unread = 0
+    server.use(http.get('*/api/v1/notifications/unread-count', () => HttpResponse.json({ unread })))
+    const { queryClient } = renderApp('/pro/dashboard')
+    expect(await screen.findByText(UNDER_REVIEW)).toBeInTheDocument()
+    await screen.findByRole('button', { name: 'Notifications' })
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+    profile = proProfile()
+    unread = 1
+    act(() => focusManager.setFocused(true))
+
+    expect(await screen.findByText('Listed')).toBeInTheDocument()
+    expect(screen.queryByText(UNDER_REVIEW)).not.toBeInTheDocument()
   })
 
   it('says why when it can’t be sent', async () => {

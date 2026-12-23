@@ -5104,7 +5104,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ApiProblem"];
                 };
             };
-            /** @description Already approved, not set up yet, or no active service; see detail */
+            /** @description Already approved, not set up, suspended or no active service; see detail */
             409: {
                 headers: {
                     [name: string]: unknown;
