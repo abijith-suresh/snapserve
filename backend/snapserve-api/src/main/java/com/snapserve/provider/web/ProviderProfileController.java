@@ -81,7 +81,7 @@ class ProviderProfileController {
   @ApiResponse(responseCode = "204", description = "The profile is under review")
   @ApiResponse(
       responseCode = "409",
-      description = "Already approved, not set up yet, or no active service; see detail",
+      description = "Already approved, not set up, suspended or no active service; see detail",
       content =
           @Content(
               mediaType = ApiProblem.MEDIA_TYPE,

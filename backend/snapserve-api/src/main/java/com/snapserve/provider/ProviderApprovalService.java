@@ -1,5 +1,6 @@
 package com.snapserve.provider;
 
+import com.snapserve.account.AccountService;
 import com.snapserve.catalog.CatalogService;
 import com.snapserve.catalog.CategorySummary;
 import com.snapserve.catalog.CitySummary;
@@ -30,7 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
  * a pro is taken off), and an approved pro stays approved whatever they edit.
  *
  * <p>Every change locks the pro's row, the lock a booking takes, so two decisions on one pro run
- * one after the other and the second is judged by what the first left behind.
+ * one after the other and the second is judged by what the first left behind. Suspending takes it
+ * too, and a suspended pro's state can't be changed.
  *
  * <p>The queue is a read-model query like {@link ProviderDirectory}: it pages pros on the account's
  * name and suspension together with their profile and ratings.
@@ -48,6 +50,7 @@ public class ProviderApprovalService {
       "This pro is already approved. Suspend the account to take them off.";
   static final String NOTHING_TO_SEND = "Your profile isn’t waiting to be sent again";
   static final String NO_SERVICE = "Turn on at least one service first";
+  static final String SUSPENDED = "This account is suspended. An admin has to reinstate it first.";
 
   /**
    * Pros under review: set-up finished, no decision yet, and not suspended (a suspended pro has
@@ -64,6 +67,7 @@ public class ProviderApprovalService {
   private final ProviderProfileRepository profiles;
   private final ServiceOfferingRepository offerings;
   private final CatalogService catalog;
+  private final AccountService accounts;
   private final ApplicationEventPublisher events;
   private final Clock clock;
 
@@ -72,12 +76,14 @@ public class ProviderApprovalService {
       ProviderProfileRepository profiles,
       ServiceOfferingRepository offerings,
       CatalogService catalog,
+      AccountService accounts,
       ApplicationEventPublisher events,
       Clock clock) {
     this.jdbc = jdbc;
     this.profiles = profiles;
     this.offerings = offerings;
     this.catalog = catalog;
+    this.accounts = accounts;
     this.events = events;
     this.clock = clock;
   }
@@ -282,9 +288,15 @@ public class ProviderApprovalService {
   }
 
   private ProviderProfile lock(UUID providerId) {
-    return profiles
-        .findByIdForUpdate(providerId)
-        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, NOT_FOUND));
+    var profile =
+        profiles
+            .findByIdForUpdate(providerId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, NOT_FOUND));
+    // Read under the lock: a suspension takes it too, so it is either seen here or waits.
+    if (accounts.find(providerId).orElseThrow().suspended()) {
+      throw conflict(SUSPENDED);
+    }
+    return profile;
   }
 
   private ProviderProfile lockOnboarded(UUID providerId) {

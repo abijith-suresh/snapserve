@@ -175,7 +175,8 @@ Everything under `/api/v1/admin` needs the `ADMIN` role.
   review: left out of search, their page a 404 and not bookable. The admin approves them, or sends
   them back with a reason; the pro fixes it and sends the profile for review again. Either decision
   is emailed to them. Approval survives later edits and is never taken away; suspension is the tool
-  for that. Approving twice is harmless, while a decision that doesn't fit the pro's state is a 409.
+  for that. Approving twice is harmless, while a decision that doesn't fit the pro's state, or any
+  change to a suspended pro's, is a 409.
 - **Suspension** revokes every refresh-token family in the same transaction, so the person can't
   log in or refresh. An access token issued before it lasts up to 15 minutes, but cannot buy a new
   session, create a booking or change the pro set-up. A suspended pro is left out of search, their

@@ -15,6 +15,8 @@ import com.snapserve.support.PostgresTestConfig;
 import com.snapserve.support.TestAccounts;
 import com.snapserve.support.TestAccounts.SignedIn;
 import com.snapserve.support.TestMarketplace;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,8 @@ class AdminApprovalIntegrationTest {
 
   private static final String PROS = "/api/v1/admin/pros";
   private static final String MY_PROFILE = "/api/v1/providers/me/profile";
+  private static final String SUSPENDED =
+      "This account is suspended. An admin has to reinstate it first.";
 
   @Autowired MockMvc mockMvc;
   @Autowired JdbcTemplate jdbc;
@@ -235,12 +239,7 @@ class AdminApprovalIntegrationTest {
     try (var pool = Executors.newFixedThreadPool(2);
         var gate = dataSource.getConnection()) {
       gate.setAutoCommit(false);
-      try (var lock =
-          gate.prepareStatement(
-              "SELECT 1 FROM provider_profiles WHERE account_id = ? FOR UPDATE")) {
-        lock.setObject(1, pro.id());
-        lock.executeQuery().close();
-      }
+      lockRow(gate, pro);
       Callable<Integer> approving = () -> code(approve(pro));
       Callable<Integer> sendingBack = () -> code(sendBack(pro, "Add a photo"));
       var approval = pool.submit(approving);
@@ -258,7 +257,67 @@ class AdminApprovalIntegrationTest {
     }
   }
 
+  @Test
+  void aSuspendedProCantBeApproved() throws Exception {
+    var pro = waiting("Ravi Kumar");
+    market.suspend(pro);
+
+    approve(pro).andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value(SUSPENDED));
+
+    assertThat(row(pro).get("approved_at")).isNull();
+  }
+
+  @Test
+  void aSuspendedProCantBeSentBack() throws Exception {
+    var pro = waiting("Ravi Kumar");
+    market.suspend(pro);
+
+    sendBack(pro, "Add a photo")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.detail").value(SUSPENDED));
+
+    assertThat(row(pro).get("sent_back_at")).isNull();
+  }
+
+  /**
+   * The request is let in while the account is active and then waits for the pro's row, so only a
+   * check made after taking the lock can see the suspension.
+   */
+  @Test
+  void aProSuspendedWhileSendingInAgainIsRefused() throws Exception {
+    var pro = waiting("Ravi Kumar");
+    sendBack(pro, "Add a photo").andExpect(status().isNoContent());
+
+    try (var pool = Executors.newSingleThreadExecutor();
+        var gate = dataSource.getConnection()) {
+      gate.setAutoCommit(false);
+      lockRow(gate, pro);
+      var sending = pool.submit(() -> resubmit(pro).andReturn().getResponse());
+      awaitWaiting(1);
+      try (var suspend =
+          gate.prepareStatement("UPDATE accounts SET suspended_at = now() WHERE id = ?")) {
+        suspend.setObject(1, pro.id());
+        suspend.executeUpdate();
+      }
+      gate.commit();
+
+      var response = sending.get(30, TimeUnit.SECONDS);
+      assertThat(response.getStatus()).isEqualTo(409);
+      assertThat(JsonPath.<String>read(response.getContentAsString(), "$.detail"))
+          .isEqualTo(SUSPENDED);
+    }
+    assertThat(row(pro).get("sent_back_at")).isNotNull();
+  }
+
   // --- helpers --------------------------------------------------------------------------------
+
+  private static void lockRow(Connection gate, SignedIn pro) throws SQLException {
+    try (var lock =
+        gate.prepareStatement("SELECT 1 FROM provider_profiles WHERE account_id = ? FOR UPDATE")) {
+      lock.setObject(1, pro.id());
+      lock.executeQuery().close();
+    }
+  }
 
   private SignedIn waiting(String name) throws Exception {
     var pro = market.pro(name, "Licensed plumber", KOCHI);
