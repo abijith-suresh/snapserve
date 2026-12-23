@@ -399,23 +399,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/bookings/counts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** How many of the signed-in account's bookings are open */
-        get: operations["countMyBookings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/bookings/{bookingId}": {
         parameters: {
             query?: never;
@@ -1243,24 +1226,6 @@ export interface components {
             title: string;
             /** @example about:blank */
             type?: string;
-        };
-        /** @description How many of the account's bookings are open */
-        BookingCounts: {
-            /**
-             * Format: int64
-             * @description Confirmed and ended, waiting for the pro to mark them completed
-             */
-            awaitingCompletion: number;
-            /**
-             * Format: int64
-             * @description Waiting for the pro's answer
-             */
-            requested: number;
-            /**
-             * Format: int64
-             * @description Confirmed and not yet ended
-             */
-            upcoming: number;
         };
         BookingCustomer: {
             displayName: string;
@@ -3708,44 +3673,6 @@ export interface operations {
             };
             /** @description The pro is busy with other bookings right now; try again in a moment */
             503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ApiProblem"];
-                };
-            };
-        };
-    };
-    countMyBookings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The counts */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BookingCounts"];
-                };
-            };
-            /** @description Missing, invalid or expired access token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ApiProblem"];
-                };
-            };
-            /** @description The account is suspended */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

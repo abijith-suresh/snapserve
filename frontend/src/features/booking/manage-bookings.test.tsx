@@ -83,13 +83,6 @@ function store(initial: Booking) {
       const group = new URL(request.url).searchParams.get('group')
       return HttpResponse.json(page(inGroup(group) ? [state.current] : []))
     }),
-    http.get('*/api/v1/bookings/counts', () =>
-      HttpResponse.json({
-        requested: state.current.status === 'REQUESTED' ? 1 : 0,
-        upcoming: state.current.status === 'CONFIRMED' ? 1 : 0,
-        awaitingCompletion: 0,
-      })
-    ),
     http.get('*/api/v1/bookings/:id', () => HttpResponse.json(state.current))
   )
   return state

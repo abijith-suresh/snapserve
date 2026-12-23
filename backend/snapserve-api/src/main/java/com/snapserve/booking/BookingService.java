@@ -470,12 +470,6 @@ public class BookingService {
             Collectors.toMap(Snapshot::id, b -> new Job(b.service().title(), b.scheduledStart())));
   }
 
-  /** How many of the account's bookings sit in each open group, for tabs and the dashboard. */
-  @Transactional(readOnly = true)
-  public Counts counts(UUID accountId) {
-    return bookings.countOpenForParty(accountId, clock.instant());
-  }
-
   private static PageRequest pageOf(Paging paging, Sort sort) {
     return PageRequest.of(paging.page(), paging.size(), sort);
   }
@@ -612,13 +606,4 @@ public class BookingService {
       boolean canReply) {}
 
   public record Job(String serviceTitle, Instant scheduledStart) {}
-
-  /**
-   * How many of an account's bookings are open.
-   *
-   * @param requested waiting for the pro's answer
-   * @param upcoming confirmed and not yet ended
-   * @param awaitingCompletion confirmed and ended, for the pro to mark completed
-   */
-  public record Counts(long requested, long upcoming, long awaitingCompletion) {}
 }

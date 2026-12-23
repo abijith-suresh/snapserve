@@ -76,7 +76,7 @@ target for the next slices; rows marked built exist.
 | Professionals | `GET /providers` (search: `category`, `city`, `q`, `sort`, `page`, `size`), `GET /providers/{id}` | Public (built) |
 | Free slots | `GET /providers/{id}/slots?durationMinutes=` | Public (built) |
 | Availability | `GET/PUT /providers/me/availability` | Provider |
-| Bookings | `POST /bookings` (customers), `GET /bookings` (by `group`), `GET /bookings/counts`, `GET /bookings/{id}` (the booking's customer or pro), `GET /me/address` (customers) | Authenticated (built) |
+| Bookings | `POST /bookings` (customers), `GET /bookings` (by `group`), `GET /bookings/{id}` (the booking's customer or pro), `GET /me/address` (customers) | Authenticated (built) |
 | Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | The booking's customer or pro (built) |
 | Notifications | `GET /notifications` (newest first, paged), `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | The recipient only (built) |
 | Reviews | `POST /bookings/{id}/review` (the customer), `POST /bookings/{id}/review/reply` and `GET /providers/me/reviews` (the pro), `GET /providers/{id}/reviews` (public) | Role-dependent/public (built) |
