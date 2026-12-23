@@ -44,7 +44,7 @@ export function ServiceStep({
   startsRef,
 }: ServiceStepProps) {
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-10">
       <ServiceChoice
         offerings={pro.offerings}
         selected={offering}
@@ -118,7 +118,7 @@ function ServiceChoice({
 
   if (!expanded && selected) {
     return (
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start gap-6">
         <div className="min-w-0">
           <p className="break-words font-semibold text-lg leading-snug">{selected.title}</p>
           <p className="text-muted-foreground tabular-nums">{priceLine(selected)}</p>
@@ -148,13 +148,15 @@ function ServiceChoice({
       className="min-w-0"
     >
       <legend className="mb-2 font-medium text-sm">Service</legend>
-      <div ref={list} className="divide-y border-y">
+      <div ref={list} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {offerings.map((item) => (
           <label
             key={item.id}
             className={cn(
-              'flex min-h-14 cursor-pointer items-center gap-3 px-2 py-3 has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50',
-              item.id === selected?.id ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'
+              'flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2.5 transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50',
+              item.id === selected?.id
+                ? 'border-primary bg-accent text-accent-foreground'
+                : 'bg-card hover:border-foreground/40'
             )}
           >
             <input
@@ -165,8 +167,10 @@ function ServiceChoice({
               onChange={() => onSelect(item.id)}
               className="size-4 shrink-0 accent-primary"
             />
-            <span className="min-w-0 flex-1 break-words font-semibold">{item.title}</span>
-            <span className="shrink-0 text-sm tabular-nums">{priceLine(item)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block break-words font-semibold">{item.title}</span>
+              <span className="block text-sm tabular-nums">{priceLine(item)}</span>
+            </span>
           </label>
         ))}
       </div>

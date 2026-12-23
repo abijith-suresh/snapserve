@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { FormAlert } from '@/features/auth/form-fields'
 import { applyProblem, NETWORK_ERROR } from '@/features/auth/server-errors'
 import { discoveryKeys, type PublicProvider, useProviderSlots } from '@/features/discovery/api'
+import { cn } from '@/lib/utils'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { isProblem } from '@/shared/api/client'
 import { AddressStep } from './address-step'
@@ -425,7 +426,7 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
         <div role="status" className="mt-8 space-y-4">
           <span className="sr-only">Loading your booking</span>
           <Skeleton className="h-7 w-48" />
-          <Skeleton className="h-64 w-full rounded-2xl" />
+          <Skeleton className="h-96 w-full rounded-2xl" />
         </div>
       ) : (
         <form noValidate onSubmit={onSubmit} aria-labelledby="step-heading" className="mt-8">
@@ -451,7 +452,15 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
             </p>
           ) : null}
 
-          <div className="mt-6">
+          {/* One box around the step and its button, so the button can stick while the step
+              scrolls, and sit under the price on a wide screen. */}
+          <div
+            className={cn(
+              'mt-6',
+              step === 3 &&
+                'grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_auto_1fr] lg:gap-x-10'
+            )}
+          >
             {step === 1 ? (
               <ServiceStep
                 pro={pro}
@@ -511,28 +520,36 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
                 onEdit={(target) => goTo(target, { state: { edit: true } })}
               />
             ) : null}
-          </div>
 
-          {/* Stays within reach on a phone, however long the step is. */}
-          <div className="sticky bottom-0 z-10 -mx-5 mt-6 grid gap-3 border-t bg-background px-5 py-3 sm:static sm:mx-0 sm:border-0 sm:p-0">
-            {step === 3 ? formError : null}
-            <Button
-              type="submit"
-              size="lg"
-              className="w-full sm:w-auto sm:min-w-56 sm:justify-self-start"
-              disabled={waiting || (step === 2 && !address.ready)}
+            {/* Stays within reach on a phone, however long the step is. */}
+            <div
+              className={cn(
+                'sticky bottom-0 z-10 -mx-5 mt-6 grid gap-3 border-t bg-background px-5 py-3 sm:static sm:mx-0 sm:border-0 sm:p-0',
+                step === 3 && 'lg:col-start-2 lg:row-start-3 lg:mt-0'
+              )}
             >
-              {waiting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-              {isSubmitting
-                ? 'Sending your request…'
-                : waiting
-                  ? 'Checking your time…'
-                  : step < 3
-                    ? 'Continue'
-                    : revised
-                      ? 'Agree and send'
-                      : 'Send request'}
-            </Button>
+              {step === 3 ? formError : null}
+              <Button
+                type="submit"
+                size="lg"
+                className={cn(
+                  'w-full sm:w-auto sm:min-w-56 sm:justify-self-start',
+                  step === 3 && 'lg:w-full'
+                )}
+                disabled={waiting || (step === 2 && !address.ready)}
+              >
+                {waiting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+                {isSubmitting
+                  ? 'Sending your request…'
+                  : waiting
+                    ? 'Checking your time…'
+                    : step < 3
+                      ? 'Continue'
+                      : revised
+                        ? 'Agree and send'
+                        : 'Send request'}
+              </Button>
+            </div>
           </div>
         </form>
       )}

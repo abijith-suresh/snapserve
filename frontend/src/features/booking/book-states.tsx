@@ -81,7 +81,7 @@ export function BookSkeleton() {
         <span className="sr-only">Loading the booking page</span>
         <Skeleton className="h-10 w-2/3" />
         <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-64 w-full rounded-2xl" />
+        <Skeleton className="h-96 w-full rounded-2xl" />
       </div>
     </Shell>
   )
