@@ -185,8 +185,8 @@ public record BookingResponse(
           String photoUrl,
       @Schema(
               description =
-                  "Only for the customer, on a single CONFIRMED booking; absent otherwise and from"
-                      + " every list",
+                  "Only for the customer, on a single CONFIRMED booking until 7 days after its"
+                      + " scheduled end; absent otherwise and from every list",
               example = "+91 98765 43210")
           @JsonInclude(JsonInclude.Include.NON_NULL)
           String phone) {}
@@ -197,8 +197,9 @@ public record BookingResponse(
       @Schema(requiredMode = RequiredMode.REQUIRED) String displayName,
       @Schema(
               description =
-                  "Only for the pro, on a single CONFIRMED booking, and only if the customer gave"
-                      + " one; absent otherwise and from every list",
+                  "Only for the pro, on a single CONFIRMED booking until 7 days after its scheduled"
+                      + " end, and only if the customer gave one; absent otherwise and from every"
+                      + " list",
               example = "+91 98765 43210")
           @JsonInclude(JsonInclude.Include.NON_NULL)
           String phone) {}

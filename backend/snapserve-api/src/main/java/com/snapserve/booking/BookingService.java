@@ -8,6 +8,7 @@ import com.snapserve.provider.BookingTermsService;
 import com.snapserve.shared.Paging;
 import com.snapserve.shared.exception.ApiException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -48,6 +49,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class BookingService {
+
+  /** How long after a confirmed job's end each side still gets the other's phone number. */
+  static final Duration PHONES_SHARED_AFTER_END = Duration.ofDays(7);
 
   static final String NO_PRO = "There is no such pro";
   static final String NO_SERVICE = "This pro doesn’t offer that service";
@@ -482,7 +486,8 @@ public class BookingService {
   }
 
   /**
-   * @param sharePhones whether the other person's number goes with a CONFIRMED booking
+   * @param sharePhones whether the other person's number goes with a CONFIRMED booking, up to
+   *     {@link #PHONES_SHARED_AFTER_END} past its end
    */
   private List<BookingView> view(UUID viewerId, List<Snapshot> snapshots, boolean sharePhones) {
     var now = clock.instant();
@@ -503,8 +508,12 @@ public class BookingService {
         .map(b -> {
           var by = b.customerId().equals(viewerId) ? BookingParty.CUSTOMER : BookingParty.PROVIDER;
           var review = reviewed.get(b.id());
-          // Read from the account as it is now, and only while the job is on.
-          var shared = sharePhones && b.status() == BookingStatus.CONFIRMED;
+          // Read from the account as it is now, and only while the job is on or just over: a
+          // pro may never mark it completed.
+          var shared =
+              sharePhones
+                  && b.status() == BookingStatus.CONFIRMED
+                  && now.isBefore(b.scheduledEnd().plus(PHONES_SHARED_AFTER_END));
           var provider = contacts.get(b.providerId());
           var customer = contacts.get(b.customerId());
           return new BookingView(

@@ -48,7 +48,9 @@ export function BookingPage() {
 
 function BookingFor({ id }: { id: string }) {
   const booking = useBooking(id)
-  if (booking.data) return <Loaded booking={booking.data} />
+  // As of the last answer. A poll that brings nothing new still moves this, so a page left open
+  // notices that the job has started or ended.
+  if (booking.data) return <Loaded booking={booking.data} now={booking.dataUpdatedAt} />
   if (booking.isError) {
     if (booking.error instanceof ApiError && booking.error.status === 404) return <NotFound />
     return (
@@ -79,7 +81,7 @@ function BookingFor({ id }: { id: string }) {
   )
 }
 
-function Loaded({ booking }: { booking: Booking }) {
+function Loaded({ booking, now }: { booking: Booking; now: number }) {
   const location = useLocation()
   const navigate = useNavigate()
   // Show the banner for this visit only: clear the history state so a reload or Back doesn't
@@ -99,10 +101,18 @@ function Loaded({ booking }: { booking: Booking }) {
   const { controls, notice, dialog } = useBookingControls()
   // Says where things stand, so it takes the focus when an action has changed that.
   const headline = useRef<HTMLHeadingElement>(null)
+  // The status an action was taken on. Focus waits for the heading to say what came of it.
+  const [actedOn, setActedOn] = useState<Booking['status']>()
+  useEffect(() => {
+    if (actedOn && booking.status !== actedOn) {
+      headline.current?.focus()
+      setActedOn(undefined)
+    }
+  }, [actedOn, booking.status])
   const headlineId = useId()
   const noteId = useId()
   const zone = booking.timeZone
-  const summary = summaryOf(booking, viewer)
+  const summary = summaryOf(booking, viewer, now)
   // What the other person was told when it was turned down or called off.
   const said =
     booking.status === 'DECLINED'
@@ -110,7 +120,7 @@ function Loaded({ booking }: { booking: Booking }) {
       : booking.status === 'CANCELLED'
         ? booking.cancellation?.reason
         : undefined
-  // Sent only while the booking is confirmed; marking it done comes first when that is possible.
+  // Sent only while the job is on or just over; marking it done comes first when that is possible.
   const call = other.phone ? (
     <Button
       asChild
@@ -168,6 +178,7 @@ function Loaded({ booking }: { booking: Booking }) {
               viewer={viewer}
               controls={controls}
               focusAfter={headline}
+              onChanged={setActedOn}
               extra={call}
               className="mt-4 gap-x-4"
             />
@@ -179,7 +190,7 @@ function Loaded({ booking }: { booking: Booking }) {
           </div>
           <div className="border-t p-5 sm:p-6">
             <BookingProgress
-              steps={progressOf(booking, viewer)}
+              steps={progressOf(booking, viewer, now)}
               timeZone={zone}
               review={
                 booking.canReview || booking.review ? (

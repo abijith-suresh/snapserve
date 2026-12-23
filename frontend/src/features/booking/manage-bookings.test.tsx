@@ -145,9 +145,9 @@ describe('the pro dashboard', () => {
 
     const link = await screen.findByRole('link', { name: 'Fix a leaking tap' })
     expect(within(link).queryByRole('button')).not.toBeInTheDocument()
-    // The link is stretched over its own part of the row only, never over the buttons.
+    // The link is stretched over the whole row, so the buttons have to sit above it.
     const accept = screen.getByRole('button', { name: 'Accept' })
-    expect(link.closest('.relative')).not.toContainElement(accept)
+    expect(accept.closest('.relative')).toHaveClass('z-10')
     link.focus()
     await user.keyboard('{Enter}')
 
@@ -207,7 +207,7 @@ describe('the pro dashboard', () => {
     ])
     const passed = items[2] as HTMLElement
     expect(within(passed).getByText('Not marked done')).toBeInTheDocument()
-    expect(within(passed).getByText('Jan 2020')).toBeInTheDocument()
+    expect(within(passed).getByText('Jan')).toBeInTheDocument()
     expect(within(passed).getByRole('button', { name: 'Mark completed' })).toBeInTheDocument()
 
     const next = screen.getByRole('region', { name: 'Next jobs' })
@@ -413,6 +413,75 @@ describe('a booking’s page', () => {
     expect(within(facts).getByText('₹499')).toBeInTheDocument()
     expect(within(progress).getByText('Waiting for you')).toBeInTheDocument()
     expect(within(progress).getAllByRole('listitem')[1]).toHaveAttribute('aria-current', 'step')
+  })
+
+  it.each([
+    [
+      'Accept',
+      booking(),
+      'accept',
+      'CONFIRMED',
+      'Asha is waiting for your answer',
+      'You’re booked with Asha',
+    ],
+    [
+      'Decline',
+      booking(),
+      'decline',
+      'DECLINED',
+      'Asha is waiting for your answer',
+      'You declined this request',
+    ],
+    [
+      'Mark completed',
+      booking({
+        status: 'CONFIRMED',
+        actions: ['COMPLETE'],
+        scheduledStart: '2020-01-06T04:30:00Z',
+        scheduledEnd: '2020-01-06T05:30:00Z',
+      }),
+      'complete',
+      'COMPLETED',
+      'Is this job done?',
+      'Job completed',
+    ],
+  ] as const)(
+    'moves focus after %s only once the heading says what came of it',
+    async (button, initial, action, status, was, then) => {
+      pro()
+      const state = store(initial)
+      answer(state, action, () => moved(status))
+      const { user } = renderApp(`/pro/bookings/${ID}`)
+      const press = await screen.findByRole('button', { name: button })
+      const headline = screen.getByRole('heading', { name: was })
+      const read: (string | null)[] = []
+      headline.addEventListener('focus', () => read.push(headline.textContent))
+
+      await user.click(press)
+      if (action === 'decline') {
+        await user.click(screen.getByRole('button', { name: 'Decline request' }))
+      }
+
+      await waitFor(() => expect(headline).toHaveFocus())
+      expect(read).toEqual([then])
+    }
+  )
+
+  it('doesn’t offer a passed job’s time back when the pro cancels it', async () => {
+    pro()
+    store(
+      booking({
+        status: 'CONFIRMED',
+        actions: ['CANCEL', 'COMPLETE'],
+        scheduledStart: '2020-01-06T04:30:00Z',
+        scheduledEnd: '2020-01-06T05:30:00Z',
+      })
+    )
+    const { user } = renderApp(`/pro/bookings/${ID}`)
+
+    await user.click(await screen.findByRole('button', { name: 'Cancel booking' }))
+
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('opens up again')
   })
 
   it('says who has to act on a passed, accepted job', async () => {
@@ -625,6 +694,25 @@ describe('screens left open', () => {
   afterEach(() => {
     vi.useRealTimers()
     focusManager.setFocused(undefined)
+  })
+
+  it('notices the job starting and ending while the page is left open', async () => {
+    vi.setSystemTime(new Date('2099-01-05T04:29:45Z'))
+    customer()
+    // The server sends the same thing every time; only the clock moves.
+    store(booking({ status: 'CONFIRMED', actions: [] }))
+    renderApp(`/bookings/${ID}`)
+    expect(await screen.findByRole('heading', { name: 'Ravi is booked' })).toBeInTheDocument()
+
+    await nextRefresh()
+    expect(
+      await screen.findByRole('heading', { name: 'It’s time for Ravi’s visit' })
+    ).toBeInTheDocument()
+
+    await act(() => vi.advanceTimersByTimeAsync(60 * 60_000))
+    expect(
+      await screen.findByRole('heading', { name: 'Ravi hasn’t marked this done yet' })
+    ).toBeInTheDocument()
   })
 
   it('brings in a new request and its count without a reload', async () => {

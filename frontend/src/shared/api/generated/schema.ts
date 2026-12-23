@@ -1232,7 +1232,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description Only for the pro, on a single CONFIRMED booking, and only if the customer gave one; absent otherwise and from every list
+             * @description Only for the pro, on a single CONFIRMED booking until 7 days after its scheduled end, and only if the customer gave one; absent otherwise and from every list
              * @example +91 98765 43210
              */
             phone?: string;
@@ -1253,7 +1253,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description Only for the customer, on a single CONFIRMED booking; absent otherwise and from every list
+             * @description Only for the customer, on a single CONFIRMED booking until 7 days after its scheduled end; absent otherwise and from every list
              * @example +91 98765 43210
              */
             phone?: string;

@@ -54,27 +54,19 @@ export function longDay(instant: string, timeZone: string, now: Date = new Date(
 }
 
 /**
- * The parts of a row's date block. The weekday reads "Today" on the day itself; the month shows
- * only when it isn't this month, with the year when it isn't this year.
+ * The parts of a row's date block. The weekday reads "Today" on the day itself. It has no room for
+ * a year: the spoken date and the booking's page say that.
  */
 export function dateBlock(
   instant: string,
   timeZone: string,
   now: Date = new Date()
-): { weekday: string; day: string; month: string | null; today: boolean } {
-  const date = localDate(new Date(instant), timeZone)
-  const nowDate = localDate(now, timeZone)
-  const today = date === nowDate
+): { weekday: string; day: string; month: string; today: boolean } {
+  const today = localDate(new Date(instant), timeZone) === localDate(now, timeZone)
   return {
     weekday: today ? 'Today' : format(instant, timeZone, { weekday: 'short' }),
     day: format(instant, timeZone, { day: 'numeric' }),
-    month:
-      date.slice(0, 7) === nowDate.slice(0, 7)
-        ? null
-        : format(instant, timeZone, {
-            month: 'short',
-            year: otherYear(instant, timeZone, now) ? 'numeric' : undefined,
-          }),
+    month: format(instant, timeZone, { month: 'short' }),
     today,
   }
 }

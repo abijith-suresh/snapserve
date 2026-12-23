@@ -61,6 +61,8 @@ interface Case {
   /** Headline, next line, row status; for the customer, then the pro. */
   CUSTOMER: [string, string, string]
   PROVIDER: [string, string, string]
+  /** What the API sends the pro that differs from what it sends the customer. */
+  forPro?: Partial<Booking>
   /** The customer is offered another pro. */
   findPro?: boolean
   /** Progress labels, the same for both but for the review's name. */
@@ -127,9 +129,10 @@ const CASES: Case[] = [
   {
     name: 'completed and reviewed',
     booking: booking({ ...completed, review }),
+    forPro: { canReply: true },
     stage: 'reviewed',
     CUSTOMER: ['All done', 'Your review is posted.', 'Completed'],
-    PROVIDER: ['All done', 'Nothing more for you to do.', 'Completed'],
+    PROVIDER: ['Kavitha reviewed this job', 'Your reply is the last step.', 'Completed'],
     steps: ['Requested', 'Accepted', 'Job done', 'review'],
   },
   {
@@ -138,6 +141,43 @@ const CASES: Case[] = [
     stage: 'reviewed',
     CUSTOMER: ['All done', 'Ramesh replied to your review.', 'Completed'],
     PROVIDER: ['All done', 'You replied to Kavitha’s review.', 'Completed'],
+    steps: ['Requested', 'Accepted', 'Job done', 'review'],
+  },
+  {
+    name: 'completed, its review hidden',
+    booking: booking({ ...completed, review: { ...review, hidden: true } }),
+    stage: 'reviewed',
+    CUSTOMER: ['All done', 'Nothing more for you to do.', 'Completed'],
+    PROVIDER: ['All done', 'Nothing more for you to do.', 'Completed'],
+    steps: ['Requested', 'Accepted', 'Job done', 'review'],
+  },
+  {
+    name: 'completed, its replied review hidden',
+    booking: booking({ ...completed, review: { ...review, hidden: true, reply } }),
+    stage: 'reviewed',
+    CUSTOMER: ['All done', 'Nothing more for you to do.', 'Completed'],
+    PROVIDER: ['All done', 'Nothing more for you to do.', 'Completed'],
+    steps: ['Requested', 'Accepted', 'Job done', 'review'],
+  },
+  {
+    name: 'confirmed, its time running',
+    booking: booking({
+      status: 'CONFIRMED',
+      scheduledStart: '2026-12-23T05:30:00Z',
+      scheduledEnd: '2026-12-23T06:30:00Z',
+      timeline: [asked, agreed],
+    }),
+    stage: 'underway',
+    CUSTOMER: [
+      'It’s time for Ramesh’s visit',
+      'You can review it once Ramesh marks it done.',
+      'Confirmed',
+    ],
+    PROVIDER: [
+      'It’s time for your job with Kavitha',
+      'Mark it completed once the booked time is over.',
+      'Confirmed',
+    ],
     steps: ['Requested', 'Accepted', 'Job done', 'review'],
   },
   {
@@ -236,11 +276,12 @@ const VIEWERS: BookingViewer[] = ['CUSTOMER', 'PROVIDER']
 describe.each(CASES)('a booking that is $name', (row) => {
   it.each(VIEWERS)('tells the %s where it stands and what comes next', (viewer) => {
     const [headline, next, label] = row[viewer]
-    const summary = summaryOf(row.booking, viewer, NOW)
+    const seen = viewer === 'PROVIDER' ? { ...row.booking, ...row.forPro } : row.booking
+    const summary = summaryOf(seen, viewer, NOW)
 
-    expect(stageOf(row.booking, NOW)).toBe(row.stage)
+    expect(stageOf(seen, NOW)).toBe(row.stage)
     expect([summary.headline, summary.next]).toEqual([headline, next])
-    expect(rowStatus(row.booking, viewer, NOW).label).toBe(label)
+    expect(rowStatus(seen, viewer, NOW).label).toBe(label)
     expect(summary.findPro ?? false).toBe(viewer === 'CUSTOMER' && (row.findPro ?? false))
   })
 
@@ -252,15 +293,33 @@ describe.each(CASES)('a booking that is $name', (row) => {
   })
 })
 
-describe('the pro asked to reply', () => {
-  const waiting = booking({ ...completed, review, canReply: true })
+describe('the start and end of the booked time', () => {
+  const job = booking({ status: 'CONFIRMED', timeline: [asked, agreed] })
+  const start = Date.parse(job.scheduledStart)
+  const end = Date.parse(job.scheduledEnd)
 
-  it('says a review is in and what can be done with it', () => {
-    expect(summaryOf(waiting, 'PROVIDER', NOW)).toMatchObject({
-      headline: 'Kavitha reviewed this job',
-      next: 'Your reply is the last step.',
-      tone: 'waiting',
+  it('belong to the time running and the time passed', () => {
+    expect([start - 1, start, end - 1, end].map((now) => stageOf(job, now))).toEqual([
+      'confirmed',
+      'underway',
+      'underway',
+      'passed',
+    ])
+  })
+})
+
+describe('a booking called off after its start time', () => {
+  const late = (by: 'CUSTOMER' | 'PROVIDER') =>
+    booking({
+      status: 'CANCELLED',
+      ...EARLIER,
+      cancellation: { by },
+      timeline: [asked, agreed, to('CANCELLED')],
     })
+
+  it('doesn’t tell the pro that the time is open again', () => {
+    expect(summaryOf(late('CUSTOMER'), 'PROVIDER', NOW).next).toBe('Nothing for you to do.')
+    expect(summaryOf(late('PROVIDER'), 'PROVIDER', NOW).next).toBe('Kavitha can see it’s off.')
   })
 })
 
@@ -317,20 +376,23 @@ describe('progress', () => {
 describe('a row’s date block', () => {
   const block = (instant: string) => dateBlock(instant, 'Asia/Kolkata', new Date(NOW))
 
-  it('leaves the month out this month, and says today', () => {
+  it('always names the month, and says today', () => {
     expect(block('2026-12-25T04:30:00Z')).toEqual({
       weekday: 'Fri',
       day: '25',
-      month: null,
+      month: 'Dec',
       today: false,
     })
-    expect(block('2026-12-23T04:30:00Z')).toMatchObject({ weekday: 'Today', today: true })
+    expect(block('2026-12-23T04:30:00Z')).toMatchObject({
+      weekday: 'Today',
+      month: 'Dec',
+      today: true,
+    })
   })
 
-  it('names another month, and another year too', () => {
-    expect(block('2026-11-30T04:30:00Z').month).toBe('Nov')
-    expect(block('2027-01-02T04:30:00Z').month).toBe('Jan 2027')
-    expect(block('2025-12-25T04:30:00Z').month).toBe('Dec 2025')
+  it('has no room for the year', () => {
+    expect(block('2027-01-02T04:30:00Z').month).toBe('Jan')
+    expect(block('2025-12-25T04:30:00Z').month).toBe('Dec')
   })
 
   it('reads the date in the booking’s own zone', () => {

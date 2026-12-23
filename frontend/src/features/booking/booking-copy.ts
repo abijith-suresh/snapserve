@@ -12,6 +12,8 @@ import type { Booking, BookingViewer } from './api'
 export type BookingStage =
   | 'requested'
   | 'confirmed'
+  /** Confirmed, and its booked time is running now. */
+  | 'underway'
   /** Confirmed, its time gone by, and not yet marked completed. */
   | 'passed'
   | 'unreviewed'
@@ -27,7 +29,8 @@ export function stageOf(booking: Booking, now: number = Date.now()): BookingStag
     case 'REQUESTED':
       return Date.parse(booking.scheduledStart) <= now ? 'expired' : 'requested'
     case 'CONFIRMED':
-      return Date.parse(booking.scheduledEnd) <= now ? 'passed' : 'confirmed'
+      if (Date.parse(booking.scheduledEnd) <= now) return 'passed'
+      return Date.parse(booking.scheduledStart) <= now ? 'underway' : 'confirmed'
     case 'COMPLETED':
       return booking.review ? 'reviewed' : 'unreviewed'
     case 'CANCELLED':
@@ -56,9 +59,18 @@ interface Words {
   customer: string
   /** The request was called off before the pro ever accepted it. */
   withdrawn: boolean
+  /** The booked time is still to come, so calling it off gave it back. */
+  ahead: boolean
 }
 
 type Summaries = Record<BookingStage, Record<BookingViewer, (words: Words) => BookingSummary>>
+
+/** A review an admin took down: nothing is posted any more, and nobody has anything left to do. */
+const HIDDEN: BookingSummary = {
+  headline: 'All done',
+  next: 'Nothing more for you to do.',
+  tone: 'done',
+}
 
 const SUMMARY: Summaries = {
   requested: {
@@ -82,6 +94,18 @@ const SUMMARY: Summaries = {
     PROVIDER: ({ customer }) => ({
       headline: `You’re booked with ${customer}`,
       next: 'Be there at the booked time. Mark the job completed once it’s over.',
+      tone: 'on',
+    }),
+  },
+  underway: {
+    CUSTOMER: ({ pro }) => ({
+      headline: `It’s time for ${pro}’s visit`,
+      next: `You can review it once ${pro} marks it done.`,
+      tone: 'on',
+    }),
+    PROVIDER: ({ customer }) => ({
+      headline: `It’s time for your job with ${customer}`,
+      next: 'Mark it completed once the booked time is over.',
       tone: 'on',
     }),
   },
@@ -110,25 +134,27 @@ const SUMMARY: Summaries = {
     }),
   },
   reviewed: {
-    CUSTOMER: ({ booking, pro }) => ({
-      headline: 'All done',
-      next: booking.review?.reply ? `${pro} replied to your review.` : 'Your review is posted.',
-      tone: 'done',
-    }),
-    PROVIDER: ({ booking, customer }) =>
-      booking.canReply
-        ? {
-            headline: `${customer} reviewed this job`,
-            next: 'Your reply is the last step.',
-            tone: 'waiting',
-          }
+    CUSTOMER: ({ booking, pro }) =>
+      booking.review?.hidden
+        ? HIDDEN
         : {
             headline: 'All done',
             next: booking.review?.reply
-              ? `You replied to ${customer}’s review.`
-              : 'Nothing more for you to do.',
+              ? `${pro} replied to your review.`
+              : 'Your review is posted.',
             tone: 'done',
           },
+    PROVIDER: ({ booking, customer }) => {
+      if (booking.review?.hidden) return HIDDEN
+      if (booking.canReply) {
+        return {
+          headline: `${customer} reviewed this job`,
+          next: 'Your reply is the last step.',
+          tone: 'waiting',
+        }
+      }
+      return { headline: 'All done', next: `You replied to ${customer}’s review.`, tone: 'done' }
+    },
   },
   declined: {
     CUSTOMER: ({ pro }) => ({
@@ -150,11 +176,11 @@ const SUMMARY: Summaries = {
       tone: 'off',
       findPro: true,
     }),
-    PROVIDER: ({ customer, withdrawn }) => ({
+    PROVIDER: ({ customer, withdrawn, ahead }) => ({
       headline: withdrawn
         ? `${customer} withdrew this request`
         : `${customer} cancelled this booking`,
-      next: 'The time is open again. Nothing for you to do.',
+      next: ahead ? 'The time is open again. Nothing for you to do.' : 'Nothing for you to do.',
       tone: 'off',
     }),
   },
@@ -165,9 +191,11 @@ const SUMMARY: Summaries = {
       tone: 'off',
       findPro: true,
     }),
-    PROVIDER: ({ customer }) => ({
+    PROVIDER: ({ customer, ahead }) => ({
       headline: 'You cancelled this booking',
-      next: `${customer} can see it’s off, and the time is open again.`,
+      next: ahead
+        ? `${customer} can see it’s off, and the time is open again.`
+        : `${customer} can see it’s off.`,
       tone: 'off',
     }),
   },
@@ -190,12 +218,13 @@ function accepted(booking: Booking): boolean {
   return booking.timeline.some((entry) => entry.status === 'CONFIRMED')
 }
 
-function wordsFor(booking: Booking): Words {
+function wordsFor(booking: Booking, now: number): Words {
   return {
     booking,
     pro: firstName(booking.pro.displayName),
     customer: firstName(booking.customer.displayName),
     withdrawn: !accepted(booking),
+    ahead: Date.parse(booking.scheduledStart) > now,
   }
 }
 
@@ -205,7 +234,7 @@ export function summaryOf(
   viewer: BookingViewer,
   now: number = Date.now()
 ): BookingSummary {
-  return SUMMARY[stageOf(booking, now)][viewer](wordsFor(booking))
+  return SUMMARY[stageOf(booking, now)][viewer](wordsFor(booking, now))
 }
 
 /** Where a booking stands, in the few words its row has room for. */
@@ -215,11 +244,12 @@ export function rowStatus(
   now: number = Date.now()
 ): { label: string; tone: StatusTone } {
   const isPro = viewer === 'PROVIDER'
-  const { pro, customer } = wordsFor(booking)
+  const { pro, customer } = wordsFor(booking, now)
   switch (stageOf(booking, now)) {
     case 'requested':
       return { label: isPro ? 'Waiting for you' : `Waiting for ${pro}`, tone: 'signal' }
     case 'confirmed':
+    case 'underway':
       return { label: 'Confirmed', tone: 'success' }
     case 'passed':
       return { label: 'Not marked done', tone: 'signal' }
@@ -258,7 +288,7 @@ export function progressOf(
   now: number = Date.now()
 ): Step[] {
   const isPro = viewer === 'PROVIDER'
-  const { pro, customer, withdrawn } = wordsFor(booking)
+  const { pro, customer, withdrawn } = wordsFor(booking, now)
   const stage = stageOf(booking, now)
   const at = (status: Booking['status']) =>
     booking.timeline.find((entry) => entry.status === status)?.at
@@ -320,6 +350,7 @@ export function progressOf(
         review('next'),
       ]
     case 'confirmed':
+    case 'underway':
       return [requested, acceptedStep('done'), done('current'), review('next')]
     case 'passed':
       return [

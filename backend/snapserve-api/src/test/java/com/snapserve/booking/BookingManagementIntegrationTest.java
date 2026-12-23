@@ -590,6 +590,29 @@ class BookingManagementIntegrationTest {
   }
 
   @Test
+  void anUnfinishedJobStopsSharingNumbersAWeekAfterItsEnd() throws Exception {
+    savePhone(customer, "Asha Rao", "+91 90000 11111");
+    // Ends a week ago to the second, so the moved clock stays close to the real one.
+    var end = Instant.now().truncatedTo(ChronoUnit.SECONDS).minus(7, ChronoUnit.DAYS);
+    var id = booking("CONFIRMED", end.minus(1, ChronoUnit.HOURS));
+    var lastDay = end.plus(7, ChronoUnit.DAYS);
+
+    ThreadClock.NOW.set(lastDay.minusSeconds(1));
+    assertThat(JsonPath.<String>read(body(customer, id), "$.pro.phone"))
+        .isEqualTo("+91 98765 43210");
+    assertThat(JsonPath.<String>read(body(pro, id), "$.customer.phone"))
+        .isEqualTo("+91 90000 11111");
+
+    ThreadClock.NOW.set(lastDay.plusSeconds(1));
+    var forCustomer = body(customer, id);
+    var forPro = body(pro, id);
+    assertNoPhone(forCustomer, "$.pro");
+    assertNoPhone(forPro, "$.customer");
+    // Nothing completes it on its own.
+    assertThat(JsonPath.<String>read(forPro, "$.status")).isEqualTo("CONFIRMED");
+  }
+
+  @Test
   void numbersAreReadLiveAndACustomerWithoutOneShowsNone() throws Exception {
     var id = booking("CONFIRMED", at(10));
 
