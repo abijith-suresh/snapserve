@@ -218,7 +218,7 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
       </div>
 
       {pro.bookable && offering ? (
-        <div className="pinned:sticky bottom-0 -mt-2 bg-card px-4 pt-2 pb-4 sm:px-5 sm:pb-5">
+        <div className="pinned:sticky bottom-0 -mt-2 rounded-b-2xl bg-card px-4 pt-2 pb-4 sm:px-5 sm:pb-5">
           {canBook ? (
             <Button asChild size="lg" className="w-full">
               <Link to={bookPath(pro.id, { service: offering.id, date: chosenDay })}>
