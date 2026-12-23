@@ -5,9 +5,56 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
   // Unique per run, so it can run again on the same database.
   const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`
   const customerName = `E2E ${run}`
+  const proName = `Asha E2E ${run}`
+  const proEmail = `e2e-pro-${run}@example.com`
   const comment = `Fixed the switch quickly. Run ${run}.`
   let bookingId = ''
   let proPath = ''
+
+  await test.step('a new pro signs up and sets up their profile', async () => {
+    await pro.goto('/become-a-pro')
+    await pro.getByLabel('Your name').fill(proName)
+    await pro.getByLabel('Email').fill(proEmail)
+    await pro.getByLabel('Password', { exact: true }).fill(DEMO.password)
+    await pro.getByRole('button', { name: 'Create pro account' }).click()
+
+    await pro.getByLabel('Headline').fill('Licensed electrician')
+    await pro.getByLabel('About your work').fill('Ten years of wiring and switchboard repairs.')
+    await pro.getByLabel('Phone').fill('+91 98765 43210')
+    await pro.getByLabel('Years of experience').fill('10')
+    await pro.getByRole('button', { name: 'Continue', exact: true }).click()
+    // Checkboxes and radios are visually hidden inside their labels, so choose with the keyboard.
+    const city = pro.getByRole('checkbox', { name: /Bengaluru/ })
+    await city.press('Space')
+    await expect(city).toBeChecked()
+    await pro.getByRole('button', { name: 'Save and continue' }).click()
+    // The suggested week.
+    await expect(pro.getByRole('switch', { name: 'Monday' })).toBeChecked()
+    await pro.getByRole('button', { name: 'Save and continue' }).click()
+    const category = pro.getByRole('radio', { name: 'Electrical' })
+    await category.press('Space')
+    await expect(category).toBeChecked()
+    await pro.getByLabel('Service title').fill('Switchboard repair')
+    await pro.getByRole('textbox', { name: 'Price' }).fill('499')
+    await pro.getByLabel('How long it takes').selectOption('60')
+    await pro.getByRole('button', { name: 'Save and finish' }).click()
+
+    await expect(pro).toHaveURL(/\/pro\/dashboard$/)
+    await expect(pro.getByText('Your profile is under review.')).toBeVisible()
+  })
+
+  await test.step('the admin approves them', async () => {
+    await logIn(admin, DEMO.admin.email)
+    await admin.goto('/admin/pros')
+    const approve = admin.getByRole('button', { name: `Approve ${proName}` })
+    await approve.click()
+    await expect(approve).toHaveCount(0)
+    await expectEmail(request, proEmail, 'approved')
+
+    await pro.reload()
+    await expect(pro.getByText('Listed', { exact: true })).toBeVisible()
+    await expect(pro.getByText('Your profile is under review.')).toHaveCount(0)
+  })
 
   await test.step('a new customer signs up', async () => {
     await customer.goto('/signup')
@@ -21,13 +68,13 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
   await test.step('finds a pro and books a slot', async () => {
     await customer.goto('/pros')
     const search = customer.getByRole('searchbox', { name: 'Search by name or job' })
-    await search.fill(DEMO.pro.name)
+    await search.fill(proName)
     await search.press('Enter')
-    await customer.getByRole('link', { name: DEMO.pro.name, exact: true }).click()
-    await expect(customer.getByRole('heading', { level: 1, name: DEMO.pro.name })).toBeVisible()
+    await customer.getByRole('link', { name: proName, exact: true }).click()
+    await expect(customer.getByRole('heading', { level: 1, name: proName })).toBeVisible()
     proPath = new URL(customer.url()).pathname
 
-    await customer.getByRole('link', { name: 'Book Ramesh', exact: true }).click()
+    await customer.getByRole('link', { name: 'Book Asha', exact: true }).click()
     await customer.getByRole('radio', { name: /Switchboard repair/ }).check()
     // The time radios are visually hidden inside their labels, so choose with the keyboard.
     const time = customer
@@ -46,13 +93,13 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
   })
 
   await test.step('the pro is emailed about the request', async () => {
-    await expectEmail(request, DEMO.pro.email, bookingId)
+    await expectEmail(request, proEmail, bookingId)
   })
 
   const card = pro.getByRole('article').filter({ hasText: customerName })
 
-  await test.step('the pro logs in, sees the request and accepts', async () => {
-    await logIn(pro, DEMO.pro.email)
+  await test.step('the pro sees the request and accepts', async () => {
+    await pro.reload()
     const requests = pro.getByRole('region', { name: /^New requests/ })
     await reveal(requests, requests.getByRole('article').filter({ hasText: customerName }))
     await card.getByRole('button', { name: 'Accept' }).click()
@@ -94,7 +141,6 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
   })
 
   await test.step('the admin hides it', async () => {
-    await logIn(admin, DEMO.admin.email)
     await admin.goto('/admin/reviews')
     await admin.getByRole('button', { name: new RegExp(`^Hide ${customerName}`) }).click()
     await admin.getByRole('dialog').getByRole('button', { name: 'Hide review' }).click()
@@ -105,8 +151,8 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
 
   await test.step('it’s gone from the public page', async () => {
     await customer.reload()
-    // Wait for the list itself (the pro has other reviews), or an empty page would pass.
-    await expect(publicReviews.getByRole('article').first()).toBeVisible()
+    // It was their only review. Wait for the empty state, or an unloaded page would pass.
+    await expect(publicReviews.getByText('No reviews yet')).toBeVisible()
     await expect(publicReviews.getByText(comment)).toHaveCount(0)
   })
 })

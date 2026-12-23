@@ -18,8 +18,6 @@ const PRO: AdminPro = {
   bio: 'Ten years of fixing leaks.',
   yearsExperience: 10,
   joinedAt: '2026-03-01T10:00:00Z',
-  suspended: false,
-  listed: true,
   cities: [{ id: 'c1', slug: 'kochi', name: 'Kochi' }],
   services: [
     {
@@ -60,23 +58,6 @@ const category = (name: string, overrides: Partial<AdminCategory> = {}): AdminCa
   serviceCount: 1,
   ...overrides,
 })
-
-/** Records each change, and answers 204. */
-function changes() {
-  const seen: string[] = []
-  const record = async ({ request }: { request: Request }) => {
-    const body = await request.text()
-    seen.push(`${request.method} ${new URL(request.url).pathname}${body ? ` ${body}` : ''}`)
-    return new HttpResponse(null, { status: 204 })
-  }
-  server.use(
-    http.put('*/api/v1/admin/*', record),
-    http.put('*/api/v1/admin/*/*', record),
-    http.put('*/api/v1/admin/*/*/*', record),
-    http.delete('*/api/v1/admin/*/*/*', record)
-  )
-  return seen
-}
 
 afterEach(() => onlineManager.setOnline(true))
 
@@ -125,9 +106,10 @@ describe('the overview', () => {
     server.use(http.get('*/api/v1/admin/overview', () => HttpResponse.json(overview)))
     renderApp('/admin')
 
-    expect(
-      await screen.findByRole('link', { name: /5\s*Pros waiting for verification/ })
-    ).toHaveAttribute('href', '/admin/pros')
+    expect(await screen.findByRole('link', { name: /5\s*Pros to approve/ })).toHaveAttribute(
+      'href',
+      '/admin/pros'
+    )
     expect(screen.getByRole('link', { name: /3\s*Suspended accounts/ })).toHaveAttribute(
       'href',
       '/admin/people?status=SUSPENDED'
@@ -150,14 +132,14 @@ describe('the overview', () => {
   })
 })
 
-describe('verification', () => {
+describe('approving pros', () => {
   beforeEach(() => admin())
 
-  it('grants the badge and refreshes what customers see', async () => {
+  it('approves a pro and refreshes what customers see', async () => {
     let waiting = [PRO]
     server.use(
       http.get('*/api/v1/admin/pros', () => HttpResponse.json(page(waiting))),
-      http.put('*/api/v1/admin/pros/p1/verification', () => {
+      http.put('*/api/v1/admin/pros/p1/approval', () => {
         waiting = []
         return new HttpResponse(null, { status: 204 })
       })
@@ -167,34 +149,64 @@ describe('verification', () => {
 
     expect(await screen.findByText('Ten years of fixing leaks.')).toBeInTheDocument()
     expect(screen.getByText('₹499, 1 hour')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Verify Ravi Kumar' }))
+    await user.click(screen.getByRole('button', { name: 'Approve Ravi Kumar' }))
 
     expect(await screen.findByText('Nobody is waiting')).toBeInTheDocument()
-    expect(screen.getByText('Ravi Kumar is now verified.')).toBeInTheDocument()
+    expect(screen.getByText('Ravi Kumar is approved.')).toBeInTheDocument()
     expect(queryClient.getQueryState(discoveryKeys.provider('p1'))?.isInvalidated).toBe(true)
     await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1, name: 'Pros to verify' })).toHaveFocus()
+      expect(screen.getByRole('heading', { level: 1, name: 'Pros to approve' })).toHaveFocus()
     )
   })
 
-  it('asks before revoking, and does nothing on cancel', async () => {
-    const seen = changes()
+  it('sends a pro back only with a reason', async () => {
+    const seen: unknown[] = []
+    let waiting = [PRO]
     server.use(
-      http.get('*/api/v1/admin/pros', () =>
-        HttpResponse.json(page([{ ...PRO, verifiedAt: '2026-12-01T10:00:00Z' }]))
+      http.get('*/api/v1/admin/pros', () => HttpResponse.json(page(waiting))),
+      http.post('*/api/v1/admin/pros/p1/send-back', async ({ request }) => {
+        seen.push(await request.json())
+        waiting = []
+        return new HttpResponse(null, { status: 204 })
+      })
+    )
+    const { user } = renderApp('/admin/pros')
+
+    const open = await screen.findByRole('button', { name: 'Send Ravi Kumar back' })
+    await user.click(open)
+    const reason = screen.getByRole('textbox', { name: 'What should they change?' })
+    expect(reason).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(open).toHaveFocus()
+
+    await user.click(open)
+    await user.click(screen.getByRole('button', { name: 'Send back' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Tell the pro what to change')
+    expect(seen).toEqual([])
+
+    await user.type(
+      screen.getByRole('textbox', { name: 'What should they change?' }),
+      '  Add a photo. '
+    )
+    await user.click(screen.getByRole('button', { name: 'Send back' }))
+
+    expect(await screen.findByText('Ravi Kumar was sent back.')).toBeInTheDocument()
+    expect(seen).toEqual([{ reason: 'Add a photo.' }])
+    expect(await screen.findByText('Nobody is waiting')).toBeInTheDocument()
+  })
+
+  it('says why when the pro was decided on meanwhile', async () => {
+    server.use(
+      http.get('*/api/v1/admin/pros', () => HttpResponse.json(page([PRO]))),
+      http.put('*/api/v1/admin/pros/p1/approval', () =>
+        problem(409, 'This pro was sent back. They have to send their profile in again first.')
       )
     )
-    const { user } = renderApp('/admin/pros?show=verified')
+    const { user } = renderApp('/admin/pros')
 
-    const revoke = await screen.findByRole('button', { name: 'Revoke Ravi Kumar’s badge' })
-    await user.click(revoke)
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(seen).toEqual([])
-    expect(revoke).toHaveFocus()
+    await user.click(await screen.findByRole('button', { name: 'Approve Ravi Kumar' }))
 
-    await user.click(revoke)
-    await user.click(screen.getByRole('button', { name: 'Revoke badge' }))
-    await waitFor(() => expect(seen).toEqual(['DELETE /api/v1/admin/pros/p1/verification']))
+    expect(await screen.findByText(/This pro was sent back/)).toBeInTheDocument()
   })
 })
 

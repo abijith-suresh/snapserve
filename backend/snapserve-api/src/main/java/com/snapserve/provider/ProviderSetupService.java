@@ -121,6 +121,8 @@ public class ProviderSetupService {
         catalog.cities(profile.cityIds()),
         new OnboardingStatus(
             profileComplete(profile), hasActiveOffering, profile.isOnboardingComplete()),
+        profile.approvalStatus(),
+        profile.sentBackReason(),
         visibility.isPubliclyVisible(profile, hasActiveOffering));
   }
 
@@ -137,7 +139,12 @@ public class ProviderSetupService {
       Integer yearsExperience,
       Set<UUID> cityIds) {}
 
-  /** A pro's own view of their profile. */
+  /**
+   * A pro's own view of their profile.
+   *
+   * @param approval null until onboarding is complete
+   * @param sentBackReason why the admin sent the profile back; null unless they have
+   */
   public record ProfileView(
       UUID id,
       String displayName,
@@ -148,6 +155,8 @@ public class ProviderSetupService {
       Integer yearsExperience,
       List<CitySummary> cities,
       OnboardingStatus onboarding,
+      ApprovalStatus approval,
+      String sentBackReason,
       boolean publiclyVisible) {}
 
   /**

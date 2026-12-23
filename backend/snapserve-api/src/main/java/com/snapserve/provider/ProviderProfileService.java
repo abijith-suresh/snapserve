@@ -46,14 +46,16 @@ public class ProviderProfileService {
   static final String VISIBLE_SQL =
       """
       p.onboarding_completed_at IS NOT NULL
+      AND p.approved_at IS NOT NULL
       AND a.suspended_at IS NULL
       AND EXISTS (SELECT 1 FROM service_offerings live
                   WHERE live.provider_id = p.account_id AND live.active)\
       """;
 
   /**
-   * Whether customers may see the pro: onboarding is finished, at least one offering is active, and
-   * the account isn't suspended. Search filters on the same rule, as {@link #VISIBLE_SQL}.
+   * Whether customers may see and book the pro: onboarding is finished, an admin has approved them,
+   * at least one offering is active, and the account isn't suspended. This is the only statement of
+   * the rule; search filters on the same one, as {@link #VISIBLE_SQL}.
    */
   @Transactional(readOnly = true)
   public boolean isPubliclyVisible(UUID providerId) {
@@ -66,6 +68,7 @@ public class ProviderProfileService {
   /** The rule itself, for callers that already hold the profile and the offering check. */
   boolean isPubliclyVisible(ProviderProfile profile, boolean hasActiveOffering) {
     return profile.isOnboardingComplete()
+        && profile.isApproved()
         && hasActiveOffering
         && accounts.find(profile.getId()).map(standing -> !standing.suspended()).orElse(false);
   }

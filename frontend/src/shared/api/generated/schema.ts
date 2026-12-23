@@ -177,8 +177,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Pros waiting for the Verified badge, or pros who hold it
-         * @description Waiting: set up, unverified and not suspended, oldest first.
+         * Pros waiting to be approved
+         * @description Set up, not decided on and not suspended, those who joined first at the head.
          */
         get: operations["listAdminPros"];
         put?: never;
@@ -189,7 +189,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/pros/{providerId}/verification": {
+    "/api/v1/admin/pros/{providerId}/approval": {
         parameters: {
             query?: never;
             header?: never;
@@ -197,11 +197,30 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Grant the Verified badge */
-        put: operations["verifyPro"];
+        /**
+         * Approve a pro, which lists them
+         * @description Approving an approved pro changes nothing.
+         */
+        put: operations["approvePro"];
         post?: never;
-        /** Take the Verified badge away */
-        delete: operations["revokeProVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pros/{providerId}/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a pro under review back with a reason */
+        post: operations["sendBackPro"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -811,6 +830,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/me/profile/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a sent-back profile for review again
+         * @description Repeating it while the profile is under review changes nothing.
+         */
+        post: operations["resubmitForReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/providers/me/reviews": {
         parameters: {
             query?: never;
@@ -997,8 +1036,6 @@ export interface components {
             id: string;
             /** Format: date-time */
             joinedAt: string;
-            /** @description Customers can see the page */
-            listed: boolean;
             photoUrl?: string;
             /** @description Average of visible reviews; unset with none */
             rating?: number;
@@ -1006,12 +1043,6 @@ export interface components {
             reviewCount: number;
             /** @description Active services */
             services: components["schemas"]["AdminService"][];
-            suspended: boolean;
-            /**
-             * Format: date-time
-             * @description Unset while the pro doesn't hold the badge
-             */
-            verifiedAt?: string;
             /** Format: int32 */
             yearsExperience?: number;
         };
@@ -1520,7 +1551,7 @@ export interface components {
             read: boolean;
             title: string;
             /** @enum {string} */
-            type: "BOOKING_REQUESTED" | "BOOKING_CONFIRMED" | "BOOKING_DECLINED" | "BOOKING_CANCELLED" | "BOOKING_EXPIRED" | "BOOKING_COMPLETED" | "REVIEW_POSTED";
+            type: "BOOKING_REQUESTED" | "BOOKING_CONFIRMED" | "BOOKING_DECLINED" | "BOOKING_CANCELLED" | "BOOKING_EXPIRED" | "BOOKING_COMPLETED" | "REVIEW_POSTED" | "PRO_APPROVED" | "PRO_SENT_BACK";
         };
         /** @description One of the signed-in pro's services */
         Offering: {
@@ -1793,13 +1824,16 @@ export interface components {
             photoUrl?: string;
             rating: components["schemas"]["Rating"];
             startingPrice: components["schemas"]["StartingPrice"];
-            /** @description Marked Verified by an admin */
-            verified: boolean;
             /** Format: int32 */
             yearsExperience?: number;
         };
         /** @description The signed-in pro's own profile */
         ProviderProfile: {
+            /**
+             * @description Where the admin's review stands; unset until onboarding is complete
+             * @enum {string|null}
+             */
+            approval?: "UNDER_REVIEW" | "APPROVED" | "SENT_BACK" | null;
             /** @description Unset until onboarding */
             bio?: string;
             /** @description Cities served, in display order */
@@ -1821,8 +1855,10 @@ export interface components {
             phone?: string;
             /** @description Where the profile photo loads from; unset means show initials */
             photoUrl?: string;
-            /** @description Whether customers can find the profile: it has an active service */
+            /** @description Whether customers can find the profile: it is approved and has an active service */
             publiclyVisible: boolean;
+            /** @description Why the profile was sent back; unset unless it was */
+            sentBackReason?: string | null;
             /** Format: int32 */
             yearsExperience?: number;
         };
@@ -1925,8 +1961,6 @@ export interface components {
              * @example Asia/Kolkata
              */
             timeZone: string;
-            /** @description Marked Verified by an admin */
-            verified: boolean;
             /** Format: int32 */
             yearsExperience?: number;
         };
@@ -2063,6 +2097,10 @@ export interface components {
             line2?: string;
             /** @example 682001 */
             postalCode?: string;
+        };
+        SendBackProRequest: {
+            /** @description What the pro has to change; they read it */
+            reason: string;
         };
         /** @description Where the job is */
         ServiceAddress: {
@@ -2923,7 +2961,6 @@ export interface operations {
     listAdminPros: {
         parameters: {
             query?: {
-                verified?: boolean;
                 page?: number;
                 size?: number;
             };
@@ -2971,7 +3008,7 @@ export interface operations {
             };
         };
     };
-    verifyPro: {
+    approvePro: {
         parameters: {
             query?: never;
             header?: never;
@@ -2982,7 +3019,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The pro holds the badge */
+            /** @description The pro is approved */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -3036,7 +3073,7 @@ export interface operations {
             };
         };
     };
-    revokeProVerification: {
+    sendBackPro: {
         parameters: {
             query?: never;
             header?: never;
@@ -3045,9 +3082,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendBackProRequest"];
+            };
+        };
         responses: {
-            /** @description The pro doesn't hold the badge */
+            /** @description The pro was sent back */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -5020,6 +5061,51 @@ export interface operations {
             };
             /** @description Not a pro, a suspended account, or another pro's service */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    resubmitForReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile is under review */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid or expired access token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not a pro, a suspended account, or another pro's service */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Already approved, not set up, suspended or no active service; see detail */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

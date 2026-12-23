@@ -11,6 +11,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { bookingKeys } from '@/features/booking/api'
+import { proKeys } from '@/features/pro/api'
 import { reviewKeys } from '@/features/review/api'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
@@ -52,9 +53,9 @@ function focusPanel(event: Event) {
 }
 
 /**
- * Follows the unread count. When it grows, something happened to a booking, so booking lists,
- * counts and pages, and a pro's reviews, are fetched again, and the returned message announces it
- * once.
+ * Follows the unread count. When it grows, something happened, so booking lists, counts and pages,
+ * and a pro's reviews and profile (where an admin's decision shows), are fetched again, and the
+ * returned message announces it once.
  */
 function useNews(accountId: string) {
   const queryClient = useQueryClient()
@@ -72,6 +73,7 @@ function useNews(accountId: string) {
     setAnnouncement(unread === 1 ? '1 unread notification' : `${unread} unread notifications`)
     void queryClient.invalidateQueries({ queryKey: bookingKeys.all(accountId) })
     void queryClient.invalidateQueries({ queryKey: reviewKeys.mine(accountId) })
+    void queryClient.invalidateQueries({ queryKey: proKeys.profile(accountId) })
     void queryClient.invalidateQueries({ queryKey: notificationKeys.list(accountId) })
   }, [unread, accountId, queryClient])
 

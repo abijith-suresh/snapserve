@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { bookingKeys } from '@/features/booking/api'
+import { proKeys } from '@/features/pro/api'
 import { cn } from '@/lib/utils'
 import type { Account } from '@/shared/api/session'
 import { type Notification, useMarkRead, useNotifications } from './api'
@@ -57,8 +58,9 @@ export function NotificationList({ account, onOpen }: NotificationListProps) {
 
   const open = (item: Notification) => {
     if (!item.read) markRead.mutate(item.id)
-    // Whatever changed, the booking shown next must be the current one.
+    // Whatever changed, what is shown next must be current.
     void queryClient.invalidateQueries({ queryKey: bookingKeys.all(account.id) })
+    void queryClient.invalidateQueries({ queryKey: proKeys.profile(account.id) })
     onOpen()
   }
 
@@ -127,8 +129,11 @@ function NotificationRow({
       </span>
     </>
   )
-  return item.bookingId ? (
-    <Link to={`${area}/${item.bookingId}`} className={className} onClick={onOpen}>
+  // Approval news is about the pro themselves, so it leads to their dashboard.
+  const approvalNews = item.type === 'PRO_APPROVED' || item.type === 'PRO_SENT_BACK'
+  const to = item.bookingId ? `${area}/${item.bookingId}` : approvalNews ? '/pro/dashboard' : null
+  return to ? (
+    <Link to={to} className={className} onClick={onOpen}>
       {content}
     </Link>
   ) : (

@@ -58,7 +58,7 @@ const STEP_COPY = [
   },
   {
     title: 'Add your first service',
-    lead: 'One is enough to get listed. You can add more, and change prices, later.',
+    lead: 'One is enough to start. You can add more, and change prices, later.',
   },
 ]
 
@@ -66,8 +66,8 @@ type BasicsErrors = Partial<Record<keyof BasicsValues, string>>
 
 /**
  * Guided set-up for a new pro: profile basics, cities, then a first service. Required fields
- * can't be skipped; the profile is saved once both of its steps are filled in, and the pro is
- * listed when the first service is saved. A pro who already finished goes to the dashboard.
+ * can't be skipped; the profile is saved once both of its steps are filled in, and it goes to an
+ * admin for approval when the first service is saved. A pro who already finished goes to the dashboard.
  */
 export function OnboardingPage() {
   const profile = useMyProfile()
@@ -203,7 +203,7 @@ function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHo
             save={(body) => createOffering(body)}
             onSaved={async () => {
               await queryClient.invalidateQueries({ queryKey: ['pro', account.id] })
-              toast.success('You’re listed. Customers can now find you.')
+              toast.success('Sent for review. We’ll tell you once you’re approved.')
               navigate('/pro/dashboard', { replace: true })
             }}
             submitLabel="Save and finish"

@@ -4,7 +4,6 @@ import { Link, useLocation, useParams } from 'react-router'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { VerifiedBadge } from '@/components/ui/verified-badge'
 import { UserAvatar } from '@/components/user-avatar'
 import { categoryIcon } from '@/features/catalog/categories'
 import { ApiError } from '@/features/pro/api'
@@ -82,7 +81,6 @@ function Loaded({ pro }: { pro: PublicProvider }) {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <h1 className="font-bold text-headline">{pro.displayName}</h1>
-                {pro.verified ? <VerifiedBadge /> : null}
               </div>
               <p className="mt-2 text-lead text-muted-foreground">{pro.headline}</p>
               <RatingLine

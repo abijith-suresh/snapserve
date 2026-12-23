@@ -71,7 +71,6 @@ class PublicProviderIntegrationTest {
         .andExpect(jsonPath("$.bio").value("Careful, tidy work."))
         .andExpect(jsonPath("$.yearsExperience").value(7))
         .andExpect(jsonPath("$.photoUrl").value(nullValue()))
-        .andExpect(jsonPath("$.verified").value(false))
         .andExpect(jsonPath("$.memberSince").exists())
         .andExpect(jsonPath("$.phone").doesNotExist())
         .andExpect(jsonPath("$.cities[0].slug").value("bengaluru"))

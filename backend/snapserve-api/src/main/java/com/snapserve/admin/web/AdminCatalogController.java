@@ -3,7 +3,7 @@ package com.snapserve.admin.web;
 import com.snapserve.catalog.CatalogAdminService;
 import com.snapserve.catalog.CategorySummary;
 import com.snapserve.catalog.CityEntry;
-import com.snapserve.provider.ProviderVerificationService;
+import com.snapserve.provider.ProviderApprovalService;
 import com.snapserve.shared.web.OpenApiConfig;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -34,9 +34,9 @@ import org.springframework.web.bind.annotation.RestController;
 class AdminCatalogController {
 
   private final CatalogAdminService catalog;
-  private final ProviderVerificationService pros;
+  private final ProviderApprovalService pros;
 
-  AdminCatalogController(CatalogAdminService catalog, ProviderVerificationService pros) {
+  AdminCatalogController(CatalogAdminService catalog, ProviderApprovalService pros) {
     this.catalog = catalog;
     this.pros = pros;
   }

@@ -1,5 +1,6 @@
 package com.snapserve.provider;
 
+import com.snapserve.account.AccountService;
 import com.snapserve.catalog.CatalogService;
 import com.snapserve.catalog.CategorySummary;
 import com.snapserve.catalog.CitySummary;
@@ -15,32 +16,49 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * What an admin does with pros: the Verified badge and the counts the console shows.
+ * The admin's approval of pros, and the counts the console shows. A pro who finishes setting up is
+ * under review until an admin approves them or sends them back with a reason; a pro who was sent
+ * back can send their profile in again. Approval is never taken away (suspending the account is how
+ * a pro is taken off), and an approved pro stays approved whatever they edit.
+ *
+ * <p>Every change locks the pro's row, the lock a booking takes, so two decisions on one pro run
+ * one after the other and the second is judged by what the first left behind. Suspending takes it
+ * too, and a suspended pro's state can't be changed.
  *
  * <p>The queue is a read-model query like {@link ProviderDirectory}: it pages pros on the account's
- * name and suspension together with their profile and ratings. It writes nothing.
+ * name and suspension together with their profile and ratings.
  */
 @Service
-public class ProviderVerificationService {
+public class ProviderApprovalService {
+
+  public static final int MAX_REASON_LENGTH = 500;
 
   static final String NOT_FOUND = "There is no such pro";
   static final String NOT_ONBOARDED = "This pro hasn’t finished setting up yet";
+  static final String SENT_BACK_ALREADY =
+      "This pro was sent back. They have to send their profile in again first.";
+  static final String APPROVED_ALREADY =
+      "This pro is already approved. Suspend the account to take them off.";
+  static final String NOTHING_TO_SEND = "Your profile isn’t waiting to be sent again";
+  static final String NO_SERVICE = "Turn on at least one service first";
+  static final String SUSPENDED = "This account is suspended. An admin has to reinstate it first.";
 
   /**
-   * Pros waiting for the badge: set-up finished, not verified, and not suspended (a suspended pro
-   * has nothing to be judged for until reinstated).
+   * Pros under review: set-up finished, no decision yet, and not suspended (a suspended pro has
+   * nothing to be judged for until reinstated).
    */
   private static final String WAITING =
-      "p.onboarding_completed_at IS NOT NULL AND p.verified_at IS NULL AND a.suspended_at IS NULL";
-
-  private static final String VERIFIED = "p.verified_at IS NOT NULL";
+      "p.onboarding_completed_at IS NOT NULL AND p.approved_at IS NULL"
+          + " AND p.sent_back_at IS NULL AND a.suspended_at IS NULL";
 
   private static final String FROM =
       " FROM provider_profiles p JOIN accounts a ON a.id = p.account_id WHERE ";
@@ -49,37 +67,39 @@ public class ProviderVerificationService {
   private final ProviderProfileRepository profiles;
   private final ServiceOfferingRepository offerings;
   private final CatalogService catalog;
+  private final AccountService accounts;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
 
-  ProviderVerificationService(
+  ProviderApprovalService(
       JdbcClient jdbc,
       ProviderProfileRepository profiles,
       ServiceOfferingRepository offerings,
       CatalogService catalog,
+      AccountService accounts,
+      ApplicationEventPublisher events,
       Clock clock) {
     this.jdbc = jdbc;
     this.profiles = profiles;
     this.offerings = offerings;
     this.catalog = catalog;
+    this.accounts = accounts;
+    this.events = events;
     this.clock = clock;
   }
 
-  /**
-   * One page of pros: those waiting for the badge, oldest first, or those who hold it, most
-   * recently verified first.
-   */
+  /** One page of the pros under review, those who joined first at the head. */
   @Transactional(readOnly = true)
-  public Paging.Page<Candidate> pros(boolean verified, Paging paging) {
-    var filter = verified ? VERIFIED : WAITING;
-    long total = count(filter);
+  public Paging.Page<Candidate> waiting(Paging paging) {
+    long total = waitingCount();
     if (total == 0 || paging.offset() >= total) {
       return paging.page(List.of(), total);
     }
     var rows =
         jdbc.sql(
                 """
-                SELECT p.account_id, a.display_name, a.photo_media_id, a.suspended_at, p.headline,
-                       p.bio, p.years_experience, p.created_at, p.verified_at,
+                SELECT p.account_id, a.display_name, a.photo_media_id, p.headline,
+                       p.bio, p.years_experience, p.created_at,
                        rating.review_count, rating.average_rating,
                        ARRAY(SELECT pc.city_id FROM provider_cities pc
                              WHERE pc.provider_id = p.account_id) AS city_ids
@@ -96,17 +116,13 @@ public class ProviderVerificationService {
                     ) rating
                     WHERE \
                     """
-                    + filter
-                    + " ORDER BY "
-                    + (verified ? "p.verified_at DESC" : "p.created_at")
-                    + ", p.account_id LIMIT :limit OFFSET :offset")
+                    + WAITING
+                    + " ORDER BY p.created_at, p.account_id LIMIT :limit OFFSET :offset")
             .param("limit", paging.size())
             .param("offset", paging.offset())
             .query((rs, n) -> {
               var years = rs.getInt("years_experience");
               Integer experience = rs.wasNull() ? null : years;
-              var suspended = rs.getObject("suspended_at", OffsetDateTime.class) != null;
-              var verifiedAt = rs.getObject("verified_at", OffsetDateTime.class);
               var cityIds =
                   List.of((Object[]) rs.getArray("city_ids").getArray()).stream()
                       .map(UUID.class::cast)
@@ -115,12 +131,10 @@ public class ProviderVerificationService {
                   rs.getObject("account_id", UUID.class),
                   rs.getString("display_name"),
                   rs.getObject("photo_media_id", UUID.class),
-                  suspended,
                   rs.getString("headline"),
                   rs.getString("bio"),
                   experience,
                   rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-                  verifiedAt == null ? null : verifiedAt.toInstant(),
                   rs.getBigDecimal("average_rating"),
                   rs.getLong("review_count"),
                   cityIds);
@@ -139,67 +153,106 @@ public class ProviderVerificationService {
         catalog.cities(rows.stream().flatMap(row -> row.cityIds().stream()).distinct().toList());
     var items =
         rows.stream()
-            .map(row -> {
-              var own = services.getOrDefault(row.id(), List.of());
-              return new Candidate(
-                  row.id(),
-                  row.displayName(),
-                  row.photoMediaId(),
-                  row.headline(),
-                  row.bio(),
-                  row.yearsExperience(),
-                  row.joinedAt(),
-                  row.verifiedAt(),
-                  row.suspended(),
-                  // The same rule as ProviderProfileService#isPubliclyVisible; all are onboarded.
-                  !row.suspended() && !own.isEmpty(),
-                  cities.stream().filter(city -> row.cityIds().contains(city.id())).toList(),
-                  own.stream().map(offering -> service(offering, categories)).toList(),
-                  row.averageRating(),
-                  row.reviewCount());
-            })
+            .map(row ->
+                new Candidate(
+                    row.id(),
+                    row.displayName(),
+                    row.photoMediaId(),
+                    row.headline(),
+                    row.bio(),
+                    row.yearsExperience(),
+                    row.joinedAt(),
+                    cities.stream().filter(city -> row.cityIds().contains(city.id())).toList(),
+                    services.getOrDefault(row.id(), List.of()).stream()
+                        .map(offering -> service(offering, categories))
+                        .toList(),
+                    row.averageRating(),
+                    row.reviewCount()))
             .toList();
     return paging.page(items, total);
   }
 
-  /** How many pros are waiting for the badge. */
+  /** How many pros are under review. */
   @Transactional(readOnly = true)
   public long waitingCount() {
-    return count(WAITING);
+    return jdbc.sql("SELECT count(*)" + FROM + WAITING).query(Long.class).single();
   }
 
   /**
-   * Grants Verified and records who did. A pro who already has it keeps the first grant.
+   * Lists the pro and records who approved them. Approving an approved pro changes nothing.
+   * Publishes {@link ProApproved} the one time it does.
    *
-   * @throws ApiException 404 for no such pro; 409 before the pro has finished setting up
+   * @throws ApiException 404 for no such pro; 409 before the pro has finished setting up, or while
+   *     they are sent back
    */
-  @Transactional
-  public void verify(UUID providerId, UUID adminId) {
-    var profile = load(providerId);
-    if (!profile.isOnboardingComplete()) {
-      throw new ApiException(HttpStatus.CONFLICT, NOT_ONBOARDED);
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public void approve(UUID providerId, UUID adminId) {
+    var status = lockOnboarded(providerId).approvalStatus();
+    if (status == ApprovalStatus.APPROVED) {
+      return;
+    }
+    if (status == ApprovalStatus.SENT_BACK) {
+      throw conflict(SENT_BACK_ALREADY);
     }
     jdbc.sql(
-            "UPDATE provider_profiles SET verified_at = :now, verified_by = :admin,"
-                + " updated_at = :now WHERE account_id = :id AND verified_at IS NULL")
-        .param("now", clock.instant().atOffset(ZoneOffset.UTC))
+            "UPDATE provider_profiles SET approved_at = :now, approved_by = :admin,"
+                + " updated_at = :now WHERE account_id = :id")
+        .param("now", now())
         .param("admin", adminId)
         .param("id", providerId)
         .update();
+    events.publishEvent(new ProApproved(providerId));
   }
 
   /**
-   * Takes Verified away. Repeating it changes nothing.
+   * Takes a pro under review out of the queue until they send their profile in again, telling them
+   * why. Publishes {@link ProSentBack}.
    *
-   * @throws ApiException 404 for no such pro
+   * @throws ApiException 404 for no such pro; 409 unless the pro is under review
    */
-  @Transactional
-  public void revoke(UUID providerId) {
-    load(providerId);
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public void sendBack(UUID providerId, UUID adminId, String reason) {
+    var status = lockOnboarded(providerId).approvalStatus();
+    if (status == ApprovalStatus.APPROVED) {
+      throw conflict(APPROVED_ALREADY);
+    }
+    if (status == ApprovalStatus.SENT_BACK) {
+      throw conflict(SENT_BACK_ALREADY);
+    }
+    var why = reason.strip();
     jdbc.sql(
-            "UPDATE provider_profiles SET verified_at = NULL, verified_by = NULL,"
-                + " updated_at = :now WHERE account_id = :id AND verified_at IS NOT NULL")
-        .param("now", clock.instant().atOffset(ZoneOffset.UTC))
+            "UPDATE provider_profiles SET sent_back_at = :now, sent_back_by = :admin,"
+                + " sent_back_reason = :reason, updated_at = :now WHERE account_id = :id")
+        .param("now", now())
+        .param("admin", adminId)
+        .param("reason", why)
+        .param("id", providerId)
+        .update();
+    events.publishEvent(new ProSentBack(providerId, why));
+  }
+
+  /**
+   * Puts a sent-back pro in the queue again. Doing it while already under review changes nothing.
+   *
+   * @throws ApiException 404 for no such pro; 409 when the pro is approved or hasn't finished
+   *     setting up, or has no active service for an admin to judge
+   */
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public void resubmit(UUID providerId) {
+    var status = lock(providerId).approvalStatus();
+    if (status == ApprovalStatus.UNDER_REVIEW) {
+      return;
+    }
+    if (status != ApprovalStatus.SENT_BACK) {
+      throw conflict(NOTHING_TO_SEND);
+    }
+    if (!offerings.existsByProviderIdAndActiveTrue(providerId)) {
+      throw conflict(NO_SERVICE);
+    }
+    jdbc.sql(
+            "UPDATE provider_profiles SET sent_back_at = NULL, sent_back_by = NULL,"
+                + " sent_back_reason = NULL, updated_at = :now WHERE account_id = :id")
+        .param("now", now())
         .param("id", providerId)
         .update();
   }
@@ -234,14 +287,32 @@ public class ProviderVerificationService {
         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
   }
 
-  private long count(String filter) {
-    return jdbc.sql("SELECT count(*)" + FROM + filter).query(Long.class).single();
+  private ProviderProfile lock(UUID providerId) {
+    var profile =
+        profiles
+            .findByIdForUpdate(providerId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, NOT_FOUND));
+    // Read under the lock: a suspension takes it too, so it is either seen here or waits.
+    if (accounts.find(providerId).orElseThrow().suspended()) {
+      throw conflict(SUSPENDED);
+    }
+    return profile;
   }
 
-  private ProviderProfile load(UUID providerId) {
-    return profiles
-        .findById(providerId)
-        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, NOT_FOUND));
+  private ProviderProfile lockOnboarded(UUID providerId) {
+    var profile = lock(providerId);
+    if (!profile.isOnboardingComplete()) {
+      throw conflict(NOT_ONBOARDED);
+    }
+    return profile;
+  }
+
+  private OffsetDateTime now() {
+    return clock.instant().atOffset(ZoneOffset.UTC);
+  }
+
+  private static ApiException conflict(String detail) {
+    return new ApiException(HttpStatus.CONFLICT, detail);
   }
 
   private static OfferedService service(
@@ -260,22 +331,15 @@ public class ProviderVerificationService {
       UUID id,
       String displayName,
       UUID photoMediaId,
-      boolean suspended,
       String headline,
       String bio,
       Integer yearsExperience,
       Instant joinedAt,
-      Instant verifiedAt,
       BigDecimal averageRating,
       long reviewCount,
       List<UUID> cityIds) {}
 
-  /**
-   * A pro as an admin judges them.
-   *
-   * @param verifiedAt null while they don't hold the badge
-   * @param listed whether customers can see their page
-   */
+  /** A pro as an admin judges them. */
   public record Candidate(
       UUID id,
       String displayName,
@@ -284,9 +348,6 @@ public class ProviderVerificationService {
       String bio,
       Integer yearsExperience,
       Instant joinedAt,
-      Instant verifiedAt,
-      boolean suspended,
-      boolean listed,
       List<CitySummary> cities,
       List<OfferedService> services,
       BigDecimal averageRating,

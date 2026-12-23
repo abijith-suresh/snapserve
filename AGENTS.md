@@ -5,13 +5,12 @@ publish offerings and accept or decline them. One Spring Boot API and one React 
 
 ## The Project
 
-Core promise: booking-first. The MVP has no payments, complaints, admin approval workflows, or
-email notifications; notifications wait until the booking domain emits application events. There is
+Core promise: booking-first. An admin approves each professional before customers can see or book
+them. The MVP has no payments or complaints. There is
 no API gateway, service discovery, Feign, or separately deployed service — the backend stays one
 deployable modular monolith and splits only if a real need appears.
 
-Status: in-flight — the revival is stalled after the foundation (schema, security, app shell)
-landed; most domain modules and API endpoints are still planned.
+Status: in-flight — the v1 features (booking, reviews, notifications, admin console) are built.
 
 Non-negotiables: one role per account (`CUSTOMER`, `PROVIDER`, or `ADMIN` — admins are
 provisioned, never signed up), and booking addresses are snapshotted so later profile edits never

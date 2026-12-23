@@ -48,7 +48,25 @@ final class DemoData {
       int minutes,
       boolean active) {}
 
-  /** A pro, listed unless every offer is paused. No hours means they can't be booked. */
+  /**
+   * What the admin has decided about a pro. Only APPROVED pros are listed, so only they have
+   * bookings.
+   */
+  enum Approval {
+    APPROVED,
+    UNDER_REVIEW,
+    SENT_BACK
+  }
+
+  /** What the admin asked of the pro who was sent back. */
+  static final String SENT_BACK_REASON =
+      "Please say which appliances you repair and where you learnt the work, and add a clear"
+          + " price for a visit.";
+
+  /**
+   * A pro. An approved one is listed unless every offer is paused. No hours means they can't be
+   * booked.
+   */
   record Pro(
       String email,
       String name,
@@ -57,7 +75,7 @@ final class DemoData {
       String bio,
       int years,
       int joinedDaysAgo,
-      boolean verified,
+      Approval approval,
       List<Range> hours,
       List<Offer> offers) {}
 
@@ -213,6 +231,10 @@ final class DemoData {
   private static final String RAVI = "ravi.teja" + DOMAIN;
   private static final String KIRAN = "kiran.patil" + DOMAIN;
   private static final String SHABANA = "shabana.sheikh" + DOMAIN;
+  private static final String FATIMA = "fatima.sheikh" + DOMAIN;
+  private static final String NEHA = "neha.kamat" + DOMAIN;
+  private static final String DINESH = "dinesh.kulkarni" + DOMAIN;
+  private static final String IRFAN = "irfan.pasha" + DOMAIN;
 
   static final List<Pro> PROS =
       List.of(
@@ -226,7 +248,7 @@ final class DemoData {
                   + " repair is enough, I won't sell you a replacement.",
               13,
               640,
-              true,
+              Approval.APPROVED,
               week(1, 6, "09:00-13:00", "14:00-19:00"),
               List.of(
                   fixed(
@@ -263,7 +285,7 @@ final class DemoData {
                   + " before I fit the new one.",
               9,
               510,
-              true,
+              Approval.APPROVED,
               week(1, 6, "08:30-18:30"),
               List.of(
                   fixed(
@@ -293,7 +315,7 @@ final class DemoData {
                   + " we walk through the house with you at the end so nothing is missed.",
               7,
               420,
-              true,
+              Approval.APPROVED,
               week(1, 7, "08:00-17:00"),
               List.of(
                   fixed(
@@ -323,7 +345,7 @@ final class DemoData {
                   + " nails. I'll tell you honestly which plants will survive your balcony.",
               11,
               380,
-              false,
+              Approval.APPROVED,
               week(2, 7, "07:00-12:00", "15:00-18:00"),
               List.of(
                   hourly(
@@ -348,7 +370,7 @@ final class DemoData {
                   + " shop.",
               16,
               560,
-              true,
+              Approval.APPROVED,
               week(1, 6, "10:00-19:00"),
               List.of(
                   hourly(
@@ -373,7 +395,7 @@ final class DemoData {
                   + " days.",
               10,
               300,
-              true,
+              Approval.APPROVED,
               week(1, 5, "10:00-18:00"),
               List.of(
                   fixed(
@@ -398,7 +420,7 @@ final class DemoData {
                   + " touch-ups.",
               12,
               450,
-              false,
+              Approval.APPROVED,
               week(1, 6, "09:00-18:00"),
               List.of(
                   fixed(
@@ -423,7 +445,7 @@ final class DemoData {
                   + " two weeks.",
               8,
               330,
-              true,
+              Approval.APPROVED,
               week(1, 6, "09:00-17:00"),
               List.of(
                   fixed(
@@ -447,7 +469,7 @@ final class DemoData {
                   + " water back before office.",
               15,
               600,
-              true,
+              Approval.APPROVED,
               week(1, 6, "07:30-16:30"),
               List.of(
                   fixed(
@@ -471,7 +493,7 @@ final class DemoData {
                   + " don't cut corners on corners, and we ask before moving anything precious.",
               6,
               290,
-              true,
+              Approval.APPROVED,
               week(1, 6, "09:00-18:00"),
               List.of(
                   fixed(
@@ -501,7 +523,7 @@ final class DemoData {
                   + " drain line and show you the pressure reading before suggesting a refill.",
               9,
               410,
-              true,
+              Approval.APPROVED,
               week(1, 7, "10:00-20:00"),
               List.of(
                   fixed(
@@ -525,7 +547,7 @@ final class DemoData {
                   + " matters.",
               14,
               350,
-              false,
+              Approval.APPROVED,
               week(1, 6, "09:30-18:30"),
               List.of(
                   fixed(
@@ -550,7 +572,7 @@ final class DemoData {
                   + " site job and will add my hours once it's done.",
               18,
               210,
-              false,
+              Approval.APPROVED,
               List.of(),
               List.of(
                   fixed(
@@ -569,7 +591,7 @@ final class DemoData {
               "On a break until the new season. Past customers can still find their bookings.",
               5,
               400,
-              true,
+              Approval.APPROVED,
               week(1, 5, "09:00-17:00"),
               List.of(
                   paused(
@@ -595,7 +617,7 @@ final class DemoData {
                   + " biryani weekends and never flinch.",
               8,
               480,
-              true,
+              Approval.APPROVED,
               week(1, 6, "08:00-18:00"),
               List.of(
                   fixed(
@@ -619,7 +641,7 @@ final class DemoData {
                   + " boards and a written list of anything unsafe I notice.",
               12,
               520,
-              true,
+              Approval.APPROVED,
               week(1, 6, "09:00-18:00"),
               List.of(
                   fixed(
@@ -643,7 +665,7 @@ final class DemoData {
                   + " carry elements and thermostats for the common models.",
               7,
               260,
-              false,
+              Approval.APPROVED,
               week(2, 7, "10:00-19:00"),
               List.of(
                   fixed(
@@ -667,7 +689,7 @@ final class DemoData {
                   + " seasonal flowering plants.",
               10,
               310,
-              true,
+              Approval.APPROVED,
               week(1, 6, "06:30-11:30", "16:00-18:30"),
               List.of(
                   hourly(
@@ -691,7 +713,7 @@ final class DemoData {
                   + " water shut-off is sorted before I arrive.",
               6,
               190,
-              false,
+              Approval.APPROVED,
               week(1, 6, "09:00-19:00"),
               List.of(
                   fixed(
@@ -716,7 +738,7 @@ final class DemoData {
                   + " accent wall and I turn up when I say I will.",
               4,
               2,
-              false,
+              Approval.APPROVED,
               week(1, 6, "10:00-17:00"),
               List.of(
                   fixed(
@@ -730,7 +752,75 @@ final class DemoData {
                       "Colour consultation and painting",
                       "Pick shades with me, then I paint.",
                       320,
-                      120))));
+                      120))),
+          // Set up, and waiting for the admin.
+          new Pro(
+              FATIMA,
+              "Fatima Sheikh",
+              "bengaluru",
+              "Sofa and mattress cleaning with fabric-safe products",
+              "I worked for a cleaning service for five years and now take bookings myself. I test"
+                  + " a hidden patch before I wash anything.",
+              5,
+              2,
+              Approval.UNDER_REVIEW,
+              week(1, 6, "09:00-17:00"),
+              List.of(
+                  fixed(
+                      "cleaning",
+                      "Mattress shampooing",
+                      "One double mattress, vacuumed, shampooed and extracted.",
+                      749,
+                      90))),
+          new Pro(
+              NEHA,
+              "Neha Kamat",
+              "bengaluru",
+              "Pest control for flats and small offices",
+              "Six years with a pest control company before starting on my own. I inspect first and"
+                  + " tell you what needs treating and what only needs sealing.",
+              6,
+              1,
+              Approval.UNDER_REVIEW,
+              week(1, 6, "09:00-18:00"),
+              List.of(
+                  fixed(
+                      "pest-control",
+                      "Home pest inspection",
+                      "Every room checked, with a short written plan.",
+                      499,
+                      60))),
+          new Pro(
+              DINESH,
+              "Dinesh Kulkarni",
+              "pune",
+              "Carpentry repairs and flat-pack assembly",
+              "I assemble, fix and adjust furniture, mostly in Kothrud and Aundh. Evenings and"
+                  + " weekends suit me best.",
+              5,
+              1,
+              Approval.UNDER_REVIEW,
+              week(1, 7, "16:00-20:00"),
+              List.of(
+                  hourly(
+                      "carpentry",
+                      "Assembly and small repairs",
+                      "Beds, wardrobes, tables and loose fittings.",
+                      350,
+                      60))),
+          // Sent back to say more.
+          new Pro(
+              IRFAN,
+              "Irfan Pasha",
+              "hyderabad",
+              "Repairs",
+              "I fix things at home.",
+              3,
+              4,
+              Approval.SENT_BACK,
+              week(1, 6, "10:00-18:00"),
+              List.of(
+                  fixed("appliance-repair", "Repair visit", "Call me for any repair.", 300, 60))));
 
   static final List<Job> JOBS = jobs();
 

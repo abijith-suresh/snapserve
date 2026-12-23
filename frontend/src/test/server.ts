@@ -81,6 +81,7 @@ export function proProfile(overrides: Partial<ProviderProfile> = {}): ProviderPr
     yearsExperience: 10,
     cities: [CITIES[0] as City],
     onboarding: { profileComplete: true, hasActiveOffering: true, complete: true },
+    approval: 'APPROVED',
     publiclyVisible: true,
     ...overrides,
   }
@@ -95,6 +96,7 @@ export function newProProfile(): ProviderProfile {
     yearsExperience: undefined,
     cities: [],
     onboarding: { profileComplete: false, hasActiveOffering: false, complete: false },
+    approval: undefined,
     publiclyVisible: false,
   })
 }
@@ -133,7 +135,6 @@ export function proCard(overrides: Partial<ProviderCard> = {}): ProviderCard {
     displayName: 'Ravi Kumar',
     headline: 'Licensed plumber for leaks and fittings',
     yearsExperience: 10,
-    verified: true,
     cities: [CITIES[2] as City],
     categories: [CATEGORIES[0] as Category],
     startingPrice: { amount: 499, currency: 'INR', pricingType: 'FIXED', durationMinutes: 60 },
@@ -163,7 +164,6 @@ export function publicProvider(overrides: Partial<PublicProvider> = {}): PublicP
     headline: 'Licensed plumber for leaks and fittings',
     bio: 'Ten years of fixing leaks.',
     yearsExperience: 10,
-    verified: true,
     memberSince: '2026-03-01T10:00:00Z',
     cities: [CITIES[2] as City],
     offerings: [

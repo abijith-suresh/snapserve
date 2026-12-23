@@ -31,7 +31,7 @@ boundaries inside that application:
 | `provider` | Professional profile, onboarding, offerings, availability |
 | `booking` | Free slots (the slot finder), booking requests, accept, decline, cancel and complete, and expiry of unanswered requests |
 | `review` | Reviews of completed bookings, the pro's replies, and rating summaries |
-| `admin` | The admin console's API: overview, verification, suspension, catalog and review moderation, orchestrating the modules above through their services |
+| `admin` | The admin console's API: overview, pro approval, suspension, catalog and review moderation, orchestrating the modules above through their services |
 
 `shared`, `account`, `media`, `catalog` and `provider` (profile, onboarding, offerings, working
 hours and pro search) exist, with `booking`, `admin` and `review`; the
@@ -46,7 +46,7 @@ paging in memory. So it is a single read-only SQL query. It writes nothing, and 
 comes from the module that owns it as a SQL fragment next to the Java version:
 `ProviderProfileService.VISIBLE_SQL` (who is listed, with a test proving it matches
 `isPubliclyVisible`) and `ReviewService.VISIBLE_RATINGS_SQL` (which reviews count). Writes always go
-through the owning module's service. The admin's verification queue (`ProviderVerificationService`)
+through the owning module's service. The admin's approval queue (`ProviderApprovalService`)
 is the same kind of query.
 
 PostgreSQL is the source of truth. Flyway owns schema changes and JPA owns object mapping; runtime
@@ -55,7 +55,7 @@ marketplace tables and deliberately installs no PostgreSQL extensions, so it can
 PostgreSQL services with restricted permissions.
 
 MVP decisions: the product is booking-first; an account has exactly one role (`CUSTOMER`,
-`PROVIDER` or `ADMIN`); professionals self-publish without an approval workflow; an offering
+`PROVIDER` or `ADMIN`); an admin approves a professional before customers see them; an offering
 is `FIXED` or `HOURLY`; booking addresses are snapshotted so later profile edits do not change
 historical appointments.
 
@@ -71,7 +71,7 @@ target for the next slices; rows marked built exist.
 | Account | `GET/PUT /me`, `PUT/DELETE /me/photo`, `POST /me/password` | Authenticated (built) |
 | Media | `GET /media/{id}` | Public (built) |
 | Catalog | `GET /categories`, `GET /cities` | Public (built) |
-| Pro profile | `GET/PUT /providers/me/profile` | Provider (built) |
+| Pro profile | `GET/PUT /providers/me/profile`, `POST /providers/me/profile/review` (send again after being sent back) | Provider (built) |
 | Offerings | `GET/POST /providers/me/offerings`, `PATCH /providers/me/offerings/{id}` | Provider (built) |
 | Professionals | `GET /providers` (search: `category`, `city`, `q`, `sort`, `page`, `size`), `GET /providers/{id}` | Public (built) |
 | Free slots | `GET /providers/{id}/slots?durationMinutes=` | Public (built) |
@@ -80,7 +80,7 @@ target for the next slices; rows marked built exist.
 | Booking actions | `POST /bookings/{id}/accept`, `/decline`, `/cancel`, `/complete` | The booking's customer or pro (built) |
 | Notifications | `GET /notifications` (newest first, paged), `GET /notifications/unread-count`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | The recipient only (built) |
 | Reviews | `POST /bookings/{id}/review` (the customer), `POST /bookings/{id}/review/reply` and `GET /providers/me/reviews` (the pro), `GET /providers/{id}/reviews` (public) | Role-dependent/public (built) |
-| Admin | `GET /admin/overview`; `GET /admin/pros`, `PUT/DELETE /admin/pros/{id}/verification`; `GET /admin/accounts`, `PUT/DELETE /admin/accounts/{id}/suspension`; `GET /admin/reviews`, `PUT/DELETE /admin/reviews/{id}/hidden`; `GET/POST /admin/categories` and `/admin/cities`, `PATCH .../{id}`, `PUT .../order` | Admin (built) |
+| Admin | `GET /admin/overview`; `GET /admin/pros`, `PUT /admin/pros/{id}/approval`, `POST /admin/pros/{id}/send-back`; `GET /admin/accounts`, `PUT/DELETE /admin/accounts/{id}/suspension`; `GET /admin/reviews`, `PUT/DELETE /admin/reviews/{id}/hidden`; `GET/POST /admin/categories` and `/admin/cities`, `PATCH .../{id}`, `PUT .../order` | Admin (built) |
 
 A booking's customer reviews it once, after it is completed (a rating from 1 to 5 and an optional
 comment), and its pro replies once; neither can be edited or deleted. A hidden review is left out of
@@ -160,6 +160,7 @@ sends an email to each person who should hear of it, never the one who made the 
 | Cancelled by the pro | ✓ | |
 | Expired | ✓ | ✓ |
 | Reviewed by the customer | | ✓ |
+| Approved or sent back by an admin | | ✓ |
 
 This runs on a thread of its own, each notification in its own transaction, so the booking action
 neither waits for it nor fails with it. It is best effort: a failure is logged, and news queued when
@@ -168,8 +169,14 @@ while the tab is visible and again when it regains focus.
 
 ### Administration
 
-Everything under `/api/v1/admin` needs the `ADMIN` role; repeating an action is harmless.
+Everything under `/api/v1/admin` needs the `ADMIN` role.
 
+- **Approval** is what puts a pro in front of customers. Finishing onboarding leaves them under
+  review: left out of search, their page a 404 and not bookable. The admin approves them, or sends
+  them back with a reason; the pro fixes it and sends the profile for review again. Either decision
+  is emailed to them. Approval survives later edits and is never taken away; suspension is the tool
+  for that. Approving twice is harmless, while a decision that doesn't fit the pro's state, or any
+  change to a suspended pro's, is a 409.
 - **Suspension** revokes every refresh-token family in the same transaction, so the person can't
   log in or refresh. An access token issued before it lasts up to 15 minutes, but cannot buy a new
   session, create a booking or change the pro set-up. A suspended pro is left out of search, their
@@ -250,7 +257,7 @@ Every variable is documented in `.env.example`.
 ### Demo data
 
 Compose starts the API with the `demo` Spring profile, which fills an empty marketplace with about
-20 pros in Bengaluru, Pune and Hyderabad, 10 customers, bookings in every state and reviews. All
+24 pros (three waiting for approval, one sent back) in Bengaluru, Pune and Hyderabad, 10 customers, bookings in every state and reviews. All
 the people in it are invented. Three logins, all with the password `snapserve-demo`:
 
 | Role | Email |
@@ -305,6 +312,3 @@ engine is required for `./gradlew test`.
 bun run verify        # backend: ./gradlew build; API client regen; frontend: lint, type-check, test, build
 bun run api:generate  # re-export the OpenAPI spec and regenerate the TypeScript types
 ```
-
-The modular-monolith revival is in flight but stalled: the foundation (schema, security, and
-application shell) is merged, while the domain modules and API endpoints above are still planned.

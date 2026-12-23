@@ -11,7 +11,7 @@ import { failureMessage, useAdminAction } from './api'
 
 export const HEADING_ID = 'console-heading'
 
-export function PageHeading({ title, lead }: { title: string; lead: ReactNode }) {
+export function PageHeading({ title, lead }: { title: string; lead?: ReactNode }) {
   return (
     <header className="mt-8">
       <title>{`${title} | Admin | SnapServe`}</title>
@@ -19,7 +19,7 @@ export function PageHeading({ title, lead }: { title: string; lead: ReactNode })
       <h1 id={HEADING_ID} tabIndex={-1} className="font-bold text-headline outline-none">
         {title}
       </h1>
-      <p className="mt-2 max-w-2xl text-lead text-muted-foreground">{lead}</p>
+      {lead ? <p className="mt-2 max-w-2xl text-lead text-muted-foreground">{lead}</p> : null}
     </header>
   )
 }

@@ -23,6 +23,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -40,6 +41,7 @@ class WorkingHoursIntegrationTest {
   static final String HOURS = "/api/v1/providers/me/working-hours";
 
   @Autowired MockMvc mockMvc;
+  @Autowired JdbcTemplate jdbc;
   @Autowired WorkingHoursService workingHours;
 
   @Test
@@ -305,6 +307,8 @@ class WorkingHoursIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(OfferingIntegrationTest.fixed("Fix a tap", "499", 60)))
         .andExpect(status().isCreated());
+
+    jdbc.update("UPDATE provider_profiles SET approved_at = now() WHERE account_id = ?", pro.id());
 
     // Listed, but with no hours there is nothing to book.
     assertThat(workingHours.isBookable(pro.id())).isFalse();

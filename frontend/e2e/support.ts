@@ -9,10 +9,9 @@ import {
   type Page,
 } from '@playwright/test'
 
-/** README § Demo data. Ramesh is the demo pro, and every demo account has this password. */
+/** README § Demo data. Every demo account has this password; sign-ups here reuse it. */
 export const DEMO = {
   password: 'snapserve-demo',
-  pro: { email: 'pro@demo.snapserve.test', name: 'Ramesh Gowda' },
   admin: { email: 'admin@demo.snapserve.test' },
 }
 

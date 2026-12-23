@@ -161,6 +161,11 @@ class ProviderProfileIntegrationTest {
         .andExpect(jsonPath("$.onboarding.profileComplete").value(true))
         .andExpect(jsonPath("$.onboarding.hasActiveOffering").value(true))
         .andExpect(jsonPath("$.onboarding.complete").value(true))
+        .andExpect(jsonPath("$.approval").value("UNDER_REVIEW"))
+        .andExpect(jsonPath("$.publiclyVisible").value(false));
+    approve(pro);
+    getProfile(pro)
+        .andExpect(jsonPath("$.approval").value("APPROVED"))
         .andExpect(jsonPath("$.publiclyVisible").value(true));
 
     mockMvc
@@ -203,12 +208,17 @@ class ProviderProfileIntegrationTest {
     // Finishing the profile afterwards completes it.
     putProfile(pro, validBody("Ravi", "[\"%s\"]".formatted(BENGALURU)))
         .andExpect(jsonPath("$.onboarding.complete").value(true))
-        .andExpect(jsonPath("$.publiclyVisible").value(true));
+        .andExpect(jsonPath("$.publiclyVisible").value(false));
+    approve(pro);
     assertThat(profiles.isPubliclyVisible(pro.id())).isTrue();
 
     // A suspended pro is hidden even though everything else is in place.
     jdbc.update("UPDATE accounts SET suspended_at = now() WHERE id = ?", pro.id());
     assertThat(profiles.isPubliclyVisible(pro.id())).isFalse();
+  }
+
+  private void approve(SignedIn pro) {
+    jdbc.update("UPDATE provider_profiles SET approved_at = now() WHERE account_id = ?", pro.id());
   }
 
   @Test

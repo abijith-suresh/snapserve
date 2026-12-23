@@ -135,7 +135,7 @@ public class ProviderDirectory {
         jdbc.sql(
                 """
                 SELECT p.account_id, a.display_name, a.photo_media_id, p.headline,
-                       p.years_experience, p.verified_at IS NOT NULL AS verified,
+                       p.years_experience,
                        cheapest.job_price, cheapest.price, cheapest.pricing_type,
                        cheapest.currency, cheapest.minutes,
                        rating.review_count, rating.average_rating,
@@ -203,7 +203,6 @@ public class ProviderDirectory {
             profile.headline(),
             profile.bio(),
             profile.yearsExperience(),
-            profile.isVerified(),
             profile.createdAt(),
             catalog.cities(profile.cityIds()),
             active.stream().map(o -> offering(o, categories.get(o.state().categoryId()))).toList(),
@@ -254,7 +253,7 @@ public class ProviderDirectory {
     return "\nORDER BY "
         + switch (sort == null ? ProviderSort.RECOMMENDED : sort) {
           case RECOMMENDED ->
-              "bookable DESC, (p.verified_at IS NOT NULL) DESC, (coalesce(rating.rating_sum, 0) + "
+              "bookable DESC, (coalesce(rating.rating_sum, 0) + "
                   + PRIOR_MEAN
                   + " * "
                   + PRIOR_WEIGHT
@@ -290,7 +289,6 @@ public class ProviderDirectory {
               row.photoMediaId(),
               row.headline(),
               row.yearsExperience(),
-              row.verified(),
               cities.stream().filter(c -> row.cityIds().contains(c.id())).toList(),
               categories.stream().filter(c -> row.categoryIds().contains(c.id())).toList(),
               row.startingPrice(),
@@ -309,7 +307,6 @@ public class ProviderDirectory {
         rs.getObject("photo_media_id", UUID.class),
         rs.getString("headline"),
         yearsExperience,
-        rs.getBoolean("verified"),
         startingPrice(rs),
         rs.getBigDecimal("average_rating"),
         rs.getLong("review_count"),
@@ -400,7 +397,6 @@ public class ProviderDirectory {
       UUID photoMediaId,
       String headline,
       Integer yearsExperience,
-      boolean verified,
       StartingPrice startingPrice,
       BigDecimal averageRating,
       long reviewCount,
@@ -424,7 +420,6 @@ public class ProviderDirectory {
       UUID photoMediaId,
       String headline,
       Integer yearsExperience,
-      boolean verified,
       List<CitySummary> cities,
       List<CategorySummary> categories,
       StartingPrice startingPrice,
@@ -450,7 +445,6 @@ public class ProviderDirectory {
       String headline,
       String bio,
       Integer yearsExperience,
-      boolean verified,
       Instant memberSince,
       List<CitySummary> cities,
       List<PublicOffering> offerings,
