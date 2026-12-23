@@ -4,7 +4,6 @@ import { ArrowLeft, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { type Path, useForm } from 'react-hook-form'
 import { Navigate, useNavigate } from 'react-router'
-import { toast } from 'sonner'
 import { PageLoading } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { FormAlert } from '@/features/auth/form-fields'
@@ -49,6 +48,12 @@ const STEPS = [
   { name: 'Your first service', heading: 'Add your first service' },
 ]
 
+/** Pulls Back's words to the column's edge, past the button's own padding. */
+const BACK = 'sm:-ml-5'
+
+/** Tells the dashboard to take focus to the review status, so that it is heard. */
+const SUBMITTED = { submitted: true }
+
 type BasicsErrors = Partial<Record<keyof BasicsValues, string>>
 
 /**
@@ -63,7 +68,8 @@ export function OnboardingPage() {
     <QueryState query={profile} title="Set up your profile">
       {(data) =>
         data.onboarding.complete ? (
-          <Navigate to="/pro/dashboard" replace />
+          // Saving the first service completes the profile, so this can get there first.
+          <Navigate to="/pro/dashboard" replace state={SUBMITTED} />
         ) : (
           <Resume profile={data} />
         )
@@ -180,13 +186,18 @@ function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHo
             save={(body) => createOffering(body)}
             onSaved={async () => {
               await queryClient.invalidateQueries({ queryKey: ['pro', account.id] })
-              toast.success('Sent for review. We’ll tell you once you’re approved.')
-              navigate('/pro/dashboard', { replace: true })
+              navigate('/pro/dashboard', { replace: true, state: SUBMITTED })
             }}
             submitLabel="Save and finish"
             submittingLabel="Saving…"
             secondaryAction={
-              <Button type="button" variant="ghost" size="lg" onClick={() => setStep(2)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="lg"
+                className={BACK}
+                onClick={() => setStep(2)}
+              >
                 <ArrowLeft aria-hidden="true" />
                 Back
               </Button>
@@ -218,7 +229,7 @@ function HoursStep({ onBack, onSaved }: { onBack: () => void; onSaved: () => voi
           submitLabel="Save and continue"
           submittingLabel="Saving…"
           secondaryAction={
-            <Button type="button" variant="ghost" size="lg" onClick={onBack}>
+            <Button type="button" variant="ghost" size="lg" className={BACK} onClick={onBack}>
               <ArrowLeft aria-hidden="true" />
               Back
             </Button>
@@ -349,6 +360,7 @@ function CitiesStep({
           type="button"
           variant="ghost"
           size="lg"
+          className={BACK}
           onClick={() => onBack(getValues('cityIds'))}
         >
           <ArrowLeft aria-hidden="true" />

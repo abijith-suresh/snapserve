@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
-import { useRef } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useRef } from 'react'
+import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
@@ -20,6 +20,15 @@ export function ApprovalNotice({ profile }: { profile: ProviderProfile }) {
   const queryClient = useQueryClient()
   // Always present, so the change after sending again is announced and focus has somewhere to go.
   const status = useRef<HTMLParagraphElement>(null)
+  // Arriving straight from set-up, the status is what just happened.
+  const fromSetUp = Boolean(useLocation().state?.submitted)
+  const submitted = fromSetUp && profile.approval === 'UNDER_REVIEW'
+  useEffect(() => {
+    if (!submitted) return
+    // A frame later: the app shell focuses the new page's content after this effect has run.
+    const frame = requestAnimationFrame(() => status.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [submitted])
   const send = useMutation({
     mutationFn: async () => {
       const { error, response } = await api.POST('/api/v1/providers/me/profile/review')

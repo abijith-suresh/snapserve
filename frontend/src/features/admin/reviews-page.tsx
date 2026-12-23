@@ -121,7 +121,7 @@ function ReviewRow({ review, onHide }: { review: AdminReview; onHide: () => void
       {review.hiddenAt ? (
         <ActionButton
           variant="link"
-          className="h-11 px-0"
+          className="h-11 px-0 text-muted-foreground"
           action={() => reviewHidden(review.id, false)}
           done="Review unhidden."
           label={`Unhide ${review.customerName}’s review of ${review.proName}`}
@@ -131,7 +131,7 @@ function ReviewRow({ review, onHide }: { review: AdminReview; onHide: () => void
       ) : (
         <Button
           variant="link"
-          className="h-11 px-0 text-destructive"
+          className="h-11 px-0 text-muted-foreground"
           aria-label={`Hide ${review.customerName}’s review of ${review.proName}`}
           onClick={onHide}
         >

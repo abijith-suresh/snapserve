@@ -27,7 +27,7 @@ class ApprovalNotifications {
                     event.providerId(),
                     NotificationType.PRO_APPROVED,
                     "Your profile is approved",
-                    "Customers can now find and book you.",
+                    "Check that your services and working hours are up to date.",
                     "You’re approved · SnapServe",
                     "Open your dashboard")));
   }

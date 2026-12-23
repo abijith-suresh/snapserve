@@ -85,7 +85,9 @@ class ApprovalNotificationIntegrationTest {
     var approved = TestMail.await(proEmail, 2);
     assertThat(approved.getSubject()).isEqualTo("You’re approved · SnapServe");
     assertThat(TestMail.part(approved, "text/plain"))
-        .contains("Your profile is approved", "Customers can now find and book you.");
+        .contains(
+            "Your profile is approved",
+            "Check that your services and working hours are up to date.");
     // Delivered in order on one thread, so another pro's news proves nothing else is on the way.
     settle();
     assertThat(TestMail.to(proEmail)).hasSize(2);

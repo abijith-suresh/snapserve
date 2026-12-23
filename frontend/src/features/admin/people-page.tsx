@@ -225,7 +225,7 @@ function AccountRow({
       {account.role === 'ADMIN' ? null : account.suspendedAt ? (
         <Button
           variant="link"
-          className="h-11 px-0"
+          className="h-11 px-0 text-muted-foreground"
           aria-label={`Reinstate ${account.displayName}`}
           onClick={onReinstate}
         >
@@ -234,7 +234,7 @@ function AccountRow({
       ) : (
         <Button
           variant="link"
-          className="h-11 px-0 text-destructive"
+          className="h-11 px-0 text-muted-foreground"
           aria-label={`Suspend ${account.displayName}`}
           onClick={onSuspend}
         >

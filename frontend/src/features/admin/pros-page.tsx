@@ -166,7 +166,7 @@ function ProRow({ pro, onSendBack }: { pro: AdminPro; onSendBack: () => void }) 
           </ActionButton>
           <Button
             variant="link"
-            className="h-11 px-0 text-destructive"
+            className="h-11 px-0 text-muted-foreground"
             aria-label={`Send ${pro.displayName} back`}
             onClick={onSendBack}
           >

@@ -22,14 +22,12 @@ export function BasicsFields({ idPrefix, field, errors, withPhone = false }: Bas
         id={`${idPrefix}-name`}
         label="Your name"
         autoComplete="name"
-        hint="Your own name or your business name."
         error={errors.displayName}
         {...field('displayName')}
       />
       <TextField
         id={`${idPrefix}-headline`}
         label="Headline"
-        hint="Shows under your name in search."
         error={errors.headline}
         {...field('headline')}
       />
@@ -40,19 +38,19 @@ export function BasicsFields({ idPrefix, field, errors, withPhone = false }: Bas
         error={errors.bio}
         {...field('bio')}
       />
-      <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_10rem]">
-        {withPhone ? (
-          <TextField
-            id={`${idPrefix}-phone`}
-            label="Phone"
-            type="tel"
-            autoComplete="tel"
-            inputMode="tel"
-            hint="Shared with customers once you accept their booking."
-            error={errors.phone}
-            {...field('phone')}
-          />
-        ) : null}
+      {withPhone ? (
+        <TextField
+          id={`${idPrefix}-phone`}
+          label="Phone"
+          type="tel"
+          autoComplete="tel"
+          inputMode="tel"
+          hint="Shared with customers once you accept their booking."
+          error={errors.phone}
+          {...field('phone')}
+        />
+      ) : null}
+      <div className="sm:max-w-60">
         <TextField
           id={`${idPrefix}-years`}
           label="Years of experience (optional)"

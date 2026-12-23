@@ -337,15 +337,15 @@ function EntryDialog({
   return (
     <Dialog open onOpenChange={(open) => (open || save.isPending ? undefined : onClose())}>
       <DialogContent
+        // A new entry has nothing to describe.
+        {...(entry ? {} : { 'aria-describedby': undefined })}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           opener.current?.focus()
         }}
       >
         <DialogTitle>{entry ? `Edit ${entry.name}` : `Add a ${kind.noun}`}</DialogTitle>
-        <DialogDescription>
-          {entry ? 'Past bookings keep the old name.' : 'It’s offered straight away.'}
-        </DialogDescription>
+        {entry ? <DialogDescription>Past bookings keep the old name.</DialogDescription> : null}
         <form noValidate onSubmit={(event) => void onSubmit(event)} className="mt-5 grid gap-4">
           {save.isError && !nameError && !detailError ? (
             <FormAlert>{failureMessage(save.error)}</FormAlert>

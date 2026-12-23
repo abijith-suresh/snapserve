@@ -33,7 +33,7 @@ function unfinishedProfile(finished: () => boolean = () => false) {
   return http.get('*/api/v1/providers/me/profile', () =>
     HttpResponse.json(
       finished()
-        ? proProfile()
+        ? proProfile({ approval: 'UNDER_REVIEW', publiclyVisible: false })
         : proProfile({
             onboarding: { profileComplete: true, hasActiveOffering: false, complete: false },
             publiclyVisible: false,
@@ -200,9 +200,10 @@ describe('pro onboarding', () => {
     await user.click(screen.getByRole('button', { name: 'Save and finish' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/pro/dashboard'))
-    expect(
-      await screen.findByText('Sent for review. We’ll tell you once you’re approved.')
-    ).toBeVisible()
+    const status = await screen.findByText(
+      'Your profile is under review. Customers can’t see it yet.'
+    )
+    await waitFor(() => expect(status).toHaveFocus())
     expect(sent).toEqual({
       categoryId: '10000000-0000-4000-8000-000000000001',
       title: 'Fix a leaking tap',

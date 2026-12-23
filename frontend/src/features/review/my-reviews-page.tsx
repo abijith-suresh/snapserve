@@ -5,7 +5,6 @@ import { toast } from 'sonner'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { shortDate } from '@/features/discovery/format'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { type MyReview, useMyReviews } from './api'
 import { ReplyForm } from './reply-form'
@@ -114,9 +113,7 @@ function ReceivedReview({ item, onAnswered }: { item: MyReview; onAnswered: () =
         >
           {item.customerName}
         </h2>
-        <p className="break-words text-muted-foreground text-sm">
-          {item.serviceTitle} on {shortDate(item.scheduledStart, item.timeZone)}
-        </p>
+        <p className="break-words text-muted-foreground text-sm">{item.serviceTitle}</p>
       </div>
       <ReviewBody review={review} timeZone={item.timeZone} replyTitle="Your reply" />
       {replying && needsReply ? (
