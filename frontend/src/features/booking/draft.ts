@@ -1,3 +1,5 @@
+import { DRAFT_PREFIX } from '@/shared/api/session'
+
 /**
  * What the customer typed for one booking: it outlives a reload or a session that ran out, in this
  * tab only. It never goes in the URL, and is kept per account so nobody else is shown it.
@@ -16,7 +18,7 @@ export interface Draft {
   }
 }
 
-const keyFor = (accountId: string, proId: string) => `snapserve:booking:${accountId}:${proId}`
+const keyFor = (accountId: string, proId: string) => `${DRAFT_PREFIX}${accountId}:${proId}`
 
 export function readDraft(accountId: string, proId: string): Draft | null {
   try {

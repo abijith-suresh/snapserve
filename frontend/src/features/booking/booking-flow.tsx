@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Loader2 } from 'lucide-react'
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -24,12 +24,15 @@ import { bookingMinutes, quote } from './quote'
 import { ReviewStep } from './review-step'
 import { ADDRESS_FIELDS } from './schemas'
 import { ServiceStep } from './service-step'
-import { describeChanges, type ShownTerms } from './terms-changed'
+import { describeChanges, type ShownTerms, sameTerms, termsNow } from './terms-changed'
 import { useJobAddress } from './use-job-address'
 
 const START_GONE = 'The time you picked is no longer free. Choose another one.'
 const CHANGED_AND_GONE = 'This service changed and your time no longer fits. Choose another one.'
 const SERVICE_GONE = 'That service is no longer offered. Choose another one.'
+
+/** How long the review ignores a press after it, or new terms on it, appear. */
+const SETTLE_MS = 500
 
 const TITLES = { 1: 'Service and time', 2: 'Address', 3: 'Check and send' } as const
 
@@ -82,13 +85,15 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
   const [notice, setNotice] = useState<string | null>(null)
   const [errors, setErrors] = useState<{ service?: string; time?: string; length?: string }>({})
   const [formError, setFormError] = useState<ReactNode>(null)
-  // The pro's new terms after a 409, until the server answers again or the customer changes the
-  // service or length. Kept as data, so what the page says always follows the choices.
-  const [revision, setRevision] = useState<{
-    offeringId: string
-    shown: ShownTerms
-    revised: RevisedQuote
-  } | null>(null)
+  // The terms the customer has been shown on the review, and the server's figures if it answered a
+  // request with new ones. Both last until the service or length is changed. Whatever differs from
+  // what was shown, by a 409 or a refetch, has to be agreed to.
+  const [seen, setSeen] = useState<(ShownTerms & { offeringId: string }) | null>(null)
+  const [quoted, setQuoted] = useState<RevisedQuote | null>(null)
+  const forgetTerms = () => {
+    setSeen(null)
+    setQuoted(null)
+  }
 
   // A step opens only once the ones before it are complete.
   const asked = parseBookStep(params)
@@ -118,6 +123,30 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
                 ? 3
                 : 2
 
+  if (step === 3 && offering && minutes && price && seen?.offeringId !== offering.id) {
+    setSeen({ offeringId: offering.id, terms: offering, minutes, total: price.total })
+    setQuoted(null)
+  }
+  const seenHere = seen && offering?.id === seen.offeringId ? seen : null
+  // The server's figures stand until the pro's terms move on from them. The page's own data may
+  // still be the older terms for a moment after a 409.
+  const quote409 =
+    quoted && offering && (sameTerms(offering, quoted) || sameTerms(offering, seenHere?.terms))
+      ? quoted
+      : null
+  const changes =
+    seenHere && offering && minutes && price
+      ? describeChanges(seenHere, quote409 ?? termsNow(offering, minutes, price))
+      : []
+  const revised = seenHere !== null && (quoted !== null || changes.some((c) => c.before))
+
+  // A second tap meant for the button before must not send, or agree, unread.
+  const appeared = step === 3 ? JSON.stringify(revised ? changes : []) : null
+  const appearedAt = useRef(0)
+  useLayoutEffect(() => {
+    if (appeared !== null) appearedAt.current = performance.now()
+  }, [appeared])
+
   // Set once the request is made, so nothing rewrites the URL on the way to the booking.
   const done = useRef(false)
   // The history entry a change of step was asked from, until the router has left it. Navigation
@@ -127,6 +156,8 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
     if (step === null || done.current) return
     landed.current = { key: location.key, step }
     if (leaving.current === location.key) return
+    // Gone from that entry: coming back to it, the URL follows the choices again.
+    leaving.current = null
     const search = stepSearch(state, step)
     if (search === params.toString()) return
     setParams(new URLSearchParams(search), {
@@ -239,11 +270,6 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
     setFormError(null)
     setNotice(null)
     if (!offering || !start || !minutes || !price || checkingTime) return
-    // The revised terms this send agrees to, if any. Their alert leaves while the request is out,
-    // and comes back if the request fails without the server deciding anything.
-    const agreeing = revision
-    setRevision(null)
-
     let result: Awaited<ReturnType<typeof requestBooking>>
     try {
       result = await requestBooking({
@@ -267,15 +293,14 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
           durationMinutes: offering.durationMinutes,
           minimumDurationMinutes: offering.minimumDurationMinutes,
         },
-        // Agreeing to a revision for the length it was priced for: send the server's own figure,
-        // so rounding here can never bounce the request back again.
+        // Agreeing to the server's terms for the length it priced: send its own figure, so
+        // rounding here can never bounce the request back again.
         expectedPrice:
-          agreeing?.offeringId === offering.id && agreeing.revised.bookedMinutes === minutes
-            ? agreeing.revised.agreedPrice
+          quote409 && sameTerms(offering, quote409) && quote409.bookedMinutes === minutes
+            ? quote409.agreedPrice
             : price.amount,
       })
     } catch {
-      setRevision(agreeing)
       setFormError(<FormAlert>{NETWORK_ERROR}</FormAlert>)
       return
     }
@@ -301,19 +326,16 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
     }
 
     const fieldErrors = isProblem(error) ? (error.fieldErrors ?? {}) : {}
-    const revised = response.status === 409 ? revisedQuoteOf(error) : null
-    if (revised) {
+    const newTerms = response.status === 409 ? revisedQuoteOf(error) : null
+    if (newTerms) {
       // The pro changed the service since the page loaded. Show the new terms, keep every choice
       // (the length too, unless it is now below the minimum) and let one press agree to them.
-      applyRevision(offering.id, revised)
-      if (revised.pricingType === 'HOURLY' && revised.bookedMinutes !== minutes) {
-        setState((current) => ({ ...current, duration: revised.bookedMinutes }))
+      applyRevision(offering.id, newTerms)
+      if (newTerms.pricingType === 'HOURLY' && newTerms.bookedMinutes !== minutes) {
+        setState((current) => ({ ...current, duration: newTerms.bookedMinutes }))
       }
-      setRevision({
-        offeringId: offering.id,
-        shown: { terms: offering, minutes, total: price.total },
-        revised,
-      })
+      setSeen({ offeringId: offering.id, terms: offering, minutes, total: price.total })
+      setQuoted(newTerms)
       return
     }
     if (response.status === 409 && fieldErrors.start) {
@@ -362,7 +384,6 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
       void refresh()
       return
     }
-    if (response.status >= 500) setRevision(agreeing)
     setFormError(
       <FormAlert>
         {isProblem(error) && response.status < 500
@@ -376,12 +397,12 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
+    if (step === 3 && performance.now() - appearedAt.current < SETTLE_MS) return
     if (step === 1) continueFromService()
     else if (step === 2) void continueFromAddress()
     else void send(event)
   }
 
-  const revised = revision && offering?.id === revision.offeringId ? revision : null
   const stepNotice =
     step === 1
       ? (notice ??
@@ -439,11 +460,11 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
                 price={price}
                 errors={errors}
                 onService={(id) => {
-                  setRevision(null)
+                  forgetTerms()
                   update({ service: id, duration: null, start: null })
                 }}
                 onLength={(duration) => {
-                  setRevision(null)
+                  forgetTerms()
                   update({ duration, start: null })
                 }}
                 times={{
@@ -485,7 +506,8 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
                   postalCode: address.values.postalCode,
                 }}
                 note={address.values.note.trim()}
-                changes={revised ? describeChanges(revised.shown, revised.revised) : []}
+                // Out of the way while a request is out; back if it decides nothing.
+                changes={revised && !isSubmitting ? changes : []}
                 onEdit={(target) => goTo(target, { state: { edit: true } })}
               />
             ) : null}

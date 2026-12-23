@@ -1,8 +1,8 @@
-import { type Ref, useId } from 'react'
+import { type Ref, useEffect, useId, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { ProviderSlots } from '@/features/discovery/api'
-import { dayLabel, slotTime } from '@/features/discovery/format'
+import { dayLabel, dayMonth, slotTime } from '@/features/discovery/format'
 import { cn } from '@/lib/utils'
 import { sameInstant } from './book-state'
 
@@ -44,6 +44,22 @@ export function TimePicker({
   startsRef,
 }: TimePickerProps) {
   const ids = useId()
+  const day = slots?.days.find((item) => item.date === date) ?? slots?.days[0]
+
+  // Bring the chosen day into the strip's view. Only the strip moves, never the page.
+  const strip = useRef<HTMLDivElement>(null)
+  const shownDate = pending || failed ? undefined : day?.date
+  useEffect(() => {
+    const row = strip.current
+    const chosen = shownDate && row?.querySelector('input:checked')?.parentElement
+    if (!row || !chosen) return
+    const view = row.getBoundingClientRect()
+    const box = chosen.getBoundingClientRect()
+    // 4px: the strip's padding, which leaves room for a focus ring.
+    if (box.left < view.left + 4 || box.right > view.right - 4) {
+      row.scrollLeft += box.left - view.left - 4
+    }
+  }, [shownDate])
 
   if (pending) {
     return (
@@ -75,8 +91,6 @@ export function TimePicker({
     )
   }
 
-  const day = slots.days.find((item) => item.date === date) ?? slots.days[0]
-
   return (
     <div
       data-stale={stale}
@@ -92,11 +106,16 @@ export function TimePicker({
         <>
           <fieldset className="min-w-0">
             <legend className="mb-2 font-medium text-sm">Day</legend>
-            <div className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pt-1 pb-2 [scrollbar-width:thin]">
+            {/* The scroll padding keeps snapping from pulling the first day past the text above. */}
+            <div
+              ref={strip}
+              className="-mx-1 flex snap-x scroll-px-1 gap-2 overflow-x-auto px-1 pt-1 pb-2 [scrollbar-width:thin] motion-safe:scroll-smooth"
+            >
               {slots.days.map((item) => {
                 const label = dayLabel(item.date, timeZone)
                 const checked = item.date === day.date
-                const [weekday, ...rest] = label.short.split(' ')
+                // "Today", "Tomorrow" or the weekday, over the date.
+                const name = label.short.split(' ')[0]?.replace(/,$/, '')
                 return (
                   <label
                     key={item.date}
@@ -116,15 +135,14 @@ export function TimePicker({
                       className="sr-only"
                       aria-label={`${label.long}, ${item.starts.length} free ${item.starts.length === 1 ? 'time' : 'times'}`}
                     />
-                    <span className="font-semibold">{weekday?.replace(/,$/, '')}</span>
+                    <span className="font-semibold">{name}</span>
                     <span
                       className={cn(
                         'text-xs tabular-nums',
                         checked ? 'text-primary-foreground/80' : 'text-muted-foreground'
                       )}
                     >
-                      {rest.join(' ') ||
-                        `${item.starts.length} ${item.starts.length === 1 ? 'time' : 'times'}`}
+                      {dayMonth(item.date)}
                     </span>
                   </label>
                 )

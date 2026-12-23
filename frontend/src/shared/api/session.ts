@@ -72,13 +72,29 @@ export function updateSessionAccount(
   set({ status: 'authenticated', account: { ...session.account, ...changes } })
 }
 
+/** Session storage keys under this hold what a person typed, such as a booking's address. */
+export const DRAFT_PREFIX = 'snapserve:booking:'
+
+function forgetDrafts() {
+  try {
+    for (const key of Object.keys(window.sessionStorage)) {
+      if (key.startsWith(DRAFT_PREFIX)) window.sessionStorage.removeItem(key)
+    }
+  } catch {
+    // Storage can be blocked, and then nothing was written either.
+  }
+}
+
 /** Ends the session locally. A session that was live is marked expired unless the person chose to leave. */
 export function endSession(options: { loggedOut?: boolean } = {}) {
   const wasLive = session.status === 'authenticated'
   accessToken = null
   rememberSignedIn(false)
-  if (options.loggedOut) set({ status: 'anonymous', reason: 'logged-out' })
-  else set(wasLive ? { status: 'anonymous', reason: 'expired' } : { status: 'anonymous' })
+  // Someone who leaves takes what they typed with them; a session that ran out keeps it.
+  if (options.loggedOut) {
+    forgetDrafts()
+    set({ status: 'anonymous', reason: 'logged-out' })
+  } else set(wasLive ? { status: 'anonymous', reason: 'expired' } : { status: 'anonymous' })
 }
 
 /** The page-load session check is (re)starting. */

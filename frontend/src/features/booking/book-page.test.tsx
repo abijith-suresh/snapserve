@@ -1,6 +1,6 @@
 import { onlineManager } from '@tanstack/react-query'
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NETWORK_ERROR } from '@/features/auth/server-errors'
 import { localDate } from '@/features/discovery/format'
 import { endSession, startSession } from '@/shared/api/session'
@@ -129,8 +129,18 @@ function booking(body: CreateBookingRequest): Booking {
   }
 }
 
-// What was typed is kept in the tab; each test starts with a fresh one.
-beforeEach(() => sessionStorage.clear())
+// The review ignores a press for a moment after it appears. Time stands still until a test says it
+// has passed, so how fast the machine is never decides whether a press counts.
+let clock = 0
+const settle = () => {
+  clock += 1000
+}
+beforeEach(() => {
+  clock = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  // What was typed is kept in the tab; each test starts with a fresh one.
+  sessionStorage.clear()
+})
 
 /** A link with everything the first step asks. */
 const chosen = (service = TAP, extra = '') =>
@@ -146,6 +156,7 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name })
 async function review(path = chosen()) {
   const app = renderApp(`${path}&step=3`)
   await screen.findByRole('button', { name: 'Send request' })
+  settle()
   return app
 }
 
@@ -187,6 +198,7 @@ describe('booking a pro', () => {
     expect(screen.queryByText('estimate')).toBeNull()
     // The address and note are personal: never in the URL.
     expect(router.state.location.search).not.toMatch(/Marine|kitchen|682001/)
+    settle()
     await user.click(button('Send request'))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
@@ -352,6 +364,145 @@ describe('booking a pro', () => {
     expect(screen.getByText('Blue door')).toBeInTheDocument()
   })
 
+  it('doesn’t send from the second tap of a double tap on Continue', async () => {
+    customer()
+    stubPro()
+    let attempts = 0
+    server.use(
+      http.post('*/api/v1/bookings', () => {
+        attempts += 1
+        return HttpResponse.error()
+      })
+    )
+    const { user } = renderApp(`${chosen()}&step=2`)
+    await screen.findByText('12 Marine Drive')
+    await user.click(button('Continue'))
+    await stepHeading(3)
+
+    // The same place now says "Send request", and doesn't look any different for ignoring this.
+    expect(button('Send request')).toBeEnabled()
+    await user.click(button('Send request'))
+    expect(screen.queryByRole('button', { name: 'Sending your request…' })).toBeNull()
+    expect(attempts).toBe(0)
+
+    settle()
+    await user.click(button('Send request'))
+    await waitFor(() => expect(attempts).toBe(1))
+  })
+
+  it('doesn’t agree to new terms from the second tap of a double tap on Send', async () => {
+    customer()
+    stubPro()
+    const sent = reviseOnce({
+      title: 'Fix a leaking tap',
+      pricingType: 'FIXED',
+      unitPrice: 800,
+      currency: 'INR',
+      durationMinutes: 60,
+      minimumDurationMinutes: null,
+      bookedMinutes: 60,
+      agreedPrice: 800,
+      estimate: false,
+    })
+    const { user, router } = await review()
+    await user.click(button('Send request'))
+    await user.click(await screen.findByRole('button', { name: 'Agree and send' }))
+    expect(screen.queryByRole('button', { name: 'Sending your request…' })).toBeNull()
+    expect(sent).toHaveLength(1)
+
+    settle()
+    await user.click(button('Agree and send'))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
+    expect(sent).toHaveLength(2)
+  })
+
+  it('asks to agree when the price changes under someone reading the review', async () => {
+    customer()
+    stubPro()
+    let sent: CreateBookingRequest | undefined
+    server.use(
+      http.post('*/api/v1/bookings', async ({ request }) => {
+        sent = (await request.json()) as CreateBookingRequest
+        return HttpResponse.json(booking(sent), { status: 201 })
+      })
+    )
+    const { user, queryClient } = await review()
+
+    const { offerings } = publicProvider()
+    server.use(
+      http.get('*/api/v1/providers/:id', () =>
+        HttpResponse.json(
+          publicProvider({
+            offerings: offerings.map((o) => (o.id === TAP ? { ...o, price: 800 } : o)),
+          })
+        )
+      )
+    )
+    await act(() => queryClient.invalidateQueries())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This service’s price changed.')
+    expect(screen.getByText('₹499')).toHaveTextContent('was ₹499')
+    // Nor may a press that was already on its way agree to it.
+    await user.click(button('Agree and send'))
+    expect(sent).toBeUndefined()
+
+    settle()
+    await user.click(button('Agree and send'))
+    await waitFor(() => expect(sent).toBeDefined())
+    expect(sent).toMatchObject({ expectedTerms: { price: 800 }, expectedPrice: 800 })
+  })
+
+  it('keeps the URL following the choices after going back a step', async () => {
+    customer()
+    stubPro()
+    const { user, router } = renderApp(`${BOOK}?service=${TAP}`)
+    await user.click(await screen.findByRole('radio', { name: '9:00 am' }))
+    await user.click(button('Continue'))
+    await stepHeading(2)
+
+    await act(() => router.navigate(-1))
+    await stepHeading(1)
+    await user.click(screen.getByRole('radio', { name: '9:30 am' }))
+
+    // The URL is what a reload starts from.
+    await waitFor(() => expect(query(router).get('start')).toBe(NINE_THIRTY))
+  })
+
+  it('keeps a city chosen before the street through a reload', async () => {
+    customer()
+    stubPro()
+    const cities = [
+      ...publicProvider().cities,
+      { id: 'c-thrissur', slug: 'thrissur', name: 'Thrissur' },
+    ]
+    server.use(
+      http.get('*/api/v1/providers/:id', () => HttpResponse.json(publicProvider({ cities }))),
+      http.get('*/api/v1/me/address', () => HttpResponse.json({}))
+    )
+    const { user } = renderApp(`${chosen()}&step=2`)
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'City' }), 'thrissur')
+    cleanup()
+
+    renderApp(`${chosen()}&step=2`)
+    expect(await screen.findByRole('combobox', { name: 'City' })).toHaveValue('thrissur')
+  })
+
+  it('forgets every booking draft on logout', async () => {
+    customer()
+    stubPro()
+    server.use(http.post('*/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })))
+    sessionStorage.setItem('snapserve:booking:someone:another-pro', '{"note":"Gate 4"}')
+    const { user, router } = renderApp(`${chosen()}&step=2`)
+    await user.type(await screen.findByLabelText('Note (optional)'), 'Blue door')
+    expect(sessionStorage.length).toBe(2)
+
+    await user.click(button(/Account menu/))
+    await user.click(await screen.findByRole('menuitem', { name: 'Log out' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(sessionStorage.length).toBe(0)
+  })
+
   it('sends guests to log in and brings them back to their choices', async () => {
     endSession()
     stubPro()
@@ -385,6 +536,7 @@ describe('booking a pro', () => {
       estimate: false,
     })
     const { user, router } = await review()
+    settle()
     await user.click(button('Send request'))
 
     const alert = await screen.findByRole('alert')
@@ -394,6 +546,7 @@ describe('booking a pro', () => {
     expect(screen.getByText('₹499')).toHaveTextContent('was ₹499')
     expect(query(router).get('step')).toBe('3')
 
+    settle()
     await user.click(button('Agree and send'))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
     expect(sent).toHaveLength(2)
@@ -421,6 +574,7 @@ describe('booking a pro', () => {
       estimate: true,
     })
     const { user, router } = await review(HOURLY)
+    settle()
     await user.click(button('Send request'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('price and length changed')
@@ -430,6 +584,7 @@ describe('booking a pro', () => {
     expect(query(router).get('duration')).toBe('240')
 
     await waitFor(() => expect(button('Agree and send')).toBeEnabled())
+    settle()
     await user.click(button('Agree and send'))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
     expect(sent[1]).toMatchObject({
@@ -455,6 +610,7 @@ describe('booking a pro', () => {
       estimate: false,
     })
     const { user } = await review()
+    settle()
     await user.click(button('Send request'))
 
     await stepHeading(1)
@@ -471,6 +627,7 @@ describe('booking a pro', () => {
     // Straight back to the review, which still says what changed.
     await stepHeading(3)
     expect(screen.getByText('Now 1 hr 30 min, was 1 hour.')).toBeInTheDocument()
+    settle()
     await user.click(button('Agree and send'))
     await waitFor(() => expect(sent).toHaveLength(2))
     expect(sent[1]).toMatchObject({
@@ -495,6 +652,7 @@ describe('booking a pro', () => {
       estimate: true,
     })
     const { user } = await review(HOURLY)
+    settle()
     await user.click(button('Send request'))
     await screen.findByRole('button', { name: 'Agree and send' })
     expect(screen.getByText('Now ₹400 an hour, was ₹350 an hour.')).toBeInTheDocument()
@@ -542,14 +700,18 @@ describe('booking a pro', () => {
       })
     )
     const { user, router } = await review(HOURLY)
+    settle()
     await user.click(button('Send request'))
 
     const agree = { name: 'Agree and send' }
+    settle()
     await user.click(await screen.findByRole('button', agree))
     expect(await screen.findByText(NETWORK_ERROR)).toBeInTheDocument()
+    settle()
     await user.click(screen.getByRole('button', agree))
     expect(await screen.findByText(/Something went wrong on our side/)).toBeInTheDocument()
     expect(screen.queryByText(NETWORK_ERROR)).toBeNull()
+    settle()
     await user.click(screen.getByRole('button', agree))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
@@ -574,6 +736,7 @@ describe('booking a pro', () => {
       })
     )
     const { user, router } = await review()
+    settle()
     await user.dblClick(button('Send request'))
     await user.click(button('Sending your request…'))
     answer()
@@ -595,6 +758,7 @@ describe('booking a pro', () => {
     const { user } = await review()
     onlineManager.setOnline(false)
     try {
+      settle()
       await user.click(button('Send request'))
 
       expect(await screen.findByText(NETWORK_ERROR)).toBeInTheDocument()
@@ -639,11 +803,14 @@ describe('booking a pro', () => {
       })
     )
     const { user, router } = await review()
+    settle()
     await user.click(button('Send request'))
+    settle()
     await user.click(await screen.findByRole('button', { name: 'Agree and send' }))
 
     expect(await screen.findByText('₹900')).toBeInTheDocument()
     expect(screen.getByText('₹800')).toHaveTextContent('was ₹800')
+    settle()
     await user.click(await screen.findByRole('button', { name: 'Agree and send' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
@@ -702,6 +869,7 @@ describe('booking a pro', () => {
       })
     )
     const { user } = await review()
+    settle()
     await user.click(button('Send request'))
 
     await stepHeading(1)
@@ -720,6 +888,7 @@ describe('booking a pro', () => {
       })
     )
     const { user } = await review()
+    settle()
     await user.click(button('Send request'))
 
     expect(
@@ -741,6 +910,7 @@ describe('booking a pro', () => {
       })
     )
     const { user } = await review()
+    settle()
     await user.click(button('Send request'))
 
     expect(
@@ -865,6 +1035,7 @@ describe('booking a pro', () => {
       estimate: false,
     })
     const { user } = await review()
+    settle()
     await user.click(button('Send request'))
 
     expect(await screen.findByRole('button', { name: 'Checking your time…' })).toBeDisabled()
@@ -926,6 +1097,7 @@ describe('booking a pro', () => {
       )
     )
     const { user } = await review()
+    settle()
     await user.click(button('Send request'))
 
     await stepHeading(2)
@@ -961,6 +1133,7 @@ describe('booking a pro', () => {
 
     await user.click(button('Continue'))
     await stepHeading(3)
+    settle()
     await user.click(button('Send request'))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
     expect(sent).toMatchObject({ addressLine1: '4 Beach Road', saveAddress: true })
@@ -973,6 +1146,7 @@ describe('booking a pro', () => {
       'You already have 2 requests waiting for this pro. Wait for an answer before asking for another time.'
     server.use(http.post('*/api/v1/bookings', () => problem(409, detail)))
     const { user } = await review()
+    settle()
     await user.click(button('Send request'))
 
     const alert = await screen.findByText(/already have 2 requests waiting/)
@@ -994,6 +1168,7 @@ describe('booking a pro', () => {
       )
     )
     const { user } = await review(HOURLY)
+    settle()
     await user.click(button('Send request'))
 
     await stepHeading(1)
@@ -1011,6 +1186,7 @@ describe('booking a pro', () => {
       )
     )
     const { user, router } = await review()
+    settle()
     await user.click(button('Send request'))
 
     const heading = await stepHeading(1)

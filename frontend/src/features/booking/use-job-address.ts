@@ -98,8 +98,14 @@ export function useJobAddress(pro: PublicProvider, accountId: string) {
   const sent = useRef(false)
   useEffect(() => {
     if (!ready || sent.current) return
+    // A city picked before the street counts too; the only city there is was not picked.
     const typed =
-      Boolean(values.addressLine1 || values.addressLine2 || values.postalCode) &&
+      Boolean(
+        values.addressLine1 ||
+          values.addressLine2 ||
+          values.postalCode ||
+          values.citySlug !== onlyCity
+      ) &&
       (!hasSaved || differsFromSaved)
     writeDraft(
       accountId,

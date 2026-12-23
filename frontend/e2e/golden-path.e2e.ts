@@ -91,6 +91,8 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
     await customer.getByLabel('PIN code').fill('560038')
     await customer.getByRole('button', { name: 'Continue' }).click()
     await expect(customer.getByRole('heading', { name: /Check and send/ })).toBeVisible()
+    // The review ignores a press for half a second, so a double tap can't send it unread.
+    await customer.waitForTimeout(600)
     await customer.getByRole('button', { name: 'Send request' }).click()
 
     await expect(customer).toHaveURL(/\/bookings\/[0-9a-f-]{36}$/)

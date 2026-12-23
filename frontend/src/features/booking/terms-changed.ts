@@ -1,6 +1,6 @@
 import { formatDuration, formatInr } from '@/features/pro/format'
 import type { RevisedQuote } from './api'
-import type { QuotableOffering } from './quote'
+import type { QuotableOffering, Quote } from './quote'
 
 /** What the customer's page showed when they sent the request. */
 export interface ShownTerms {
@@ -14,6 +14,38 @@ export interface Change {
   /** Absent when the value didn't change and is shown for reference. */
   before?: string
   after: string
+}
+
+type Offering = ShownTerms['terms'] & { currency: string }
+
+/** The page's own live terms, in the shape the server revises them in. */
+export function termsNow(offering: Offering, minutes: number, price: Quote): RevisedQuote {
+  return {
+    title: offering.title,
+    pricingType: offering.pricingType,
+    unitPrice: offering.price,
+    currency: offering.currency,
+    durationMinutes: offering.durationMinutes ?? null,
+    minimumDurationMinutes: offering.minimumDurationMinutes ?? null,
+    bookedMinutes: minutes,
+    agreedPrice: price.amount,
+    estimate: price.estimate,
+  }
+}
+
+/** Whether the offering still has these terms, whether shown before or quoted by the server. */
+export function sameTerms(
+  offering: Offering,
+  terms: ShownTerms['terms'] | RevisedQuote | undefined
+) {
+  if (!terms) return false
+  return (
+    offering.title === terms.title &&
+    offering.pricingType === terms.pricingType &&
+    offering.price === ('unitPrice' in terms ? terms.unitPrice : terms.price) &&
+    (offering.durationMinutes ?? null) === (terms.durationMinutes ?? null) &&
+    (offering.minimumDurationMinutes ?? null) === (terms.minimumDurationMinutes ?? null)
+  )
 }
 
 const PRICING = { FIXED: 'Fixed price', HOURLY: 'Hourly rate' } as const
