@@ -59,7 +59,7 @@ export function ApprovalNotice({ profile }: { profile: ProviderProfile }) {
         {sentBack ? 'Your profile needs changes before customers can see it.' : null}
       </p>
       {underReview ? (
-        <Link to="/pro/profile" className={LINK}>
+        <Link to="/settings/profile" className={LINK}>
           Edit your profile
         </Link>
       ) : null}
@@ -77,7 +77,7 @@ export function ApprovalNotice({ profile }: { profile: ProviderProfile }) {
               {send.isPending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
               Send for review again
             </Button>
-            <Link to="/pro/profile" className={LINK}>
+            <Link to="/settings/profile" className={LINK}>
               Edit your profile
             </Link>
           </div>

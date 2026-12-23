@@ -150,7 +150,7 @@ describe('working hours page', () => {
     expect(await screen.findByText(/You have no working hours/)).toBeVisible()
     expect(screen.getByRole('link', { name: 'Set your hours' })).toHaveAttribute(
       'href',
-      '/pro/hours'
+      '/settings/hours'
     )
   })
 })

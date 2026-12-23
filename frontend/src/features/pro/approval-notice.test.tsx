@@ -30,7 +30,7 @@ describe('the review of a pro, on their dashboard', () => {
     expect(await screen.findByText(UNDER_REVIEW)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Edit your profile' })).toHaveAttribute(
       'href',
-      '/pro/profile'
+      '/settings/profile'
     )
     expect(screen.queryByRole('button', { name: 'Send for review again' })).not.toBeInTheDocument()
   })
@@ -56,7 +56,7 @@ describe('the review of a pro, on their dashboard', () => {
     expect(await screen.findByText('Add a photo.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Edit your profile' })).toHaveAttribute(
       'href',
-      '/pro/profile'
+      '/settings/profile'
     )
     await user.click(screen.getByRole('button', { name: 'Send for review again' }))
 

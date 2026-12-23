@@ -237,7 +237,7 @@ function DayCard({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="size-9 shrink-0 text-muted-foreground pointer-coarse:size-11"
+                      className="pointer-coarse:size-11 size-9 shrink-0 text-muted-foreground"
                       aria-label={`Remove ${label.toLowerCase()}`}
                       onClick={() => remove(rangeIndex)}
                     >
