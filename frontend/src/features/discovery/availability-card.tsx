@@ -263,7 +263,8 @@ export function AvailabilityCard({ pro }: { pro: PublicProvider }) {
                     >
                       {times.map((start) => (
                         <li key={start} className="text-sm tabular-nums">
-                          {canBook ? (
+                          {/* Held-over times belong to the last service: same look, no link. */}
+                          {canBook && !slots.isPlaceholderData ? (
                             <Link
                               // Everything the first step asks: the flow opens at the next.
                               to={bookPath(pro.id, {

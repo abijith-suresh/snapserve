@@ -115,6 +115,33 @@ describe('a pro’s public page', () => {
     expect(later).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('never links a newly picked service to the previous one’s times', async () => {
+    stubPro()
+    let answer: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    server.use(
+      http.get('*/api/v1/providers/:id/slots', async ({ request }) => {
+        const minutes = Number(new URL(request.url).searchParams.get('durationMinutes'))
+        if (minutes === 120) await held
+        return HttpResponse.json(slots(minutes))
+      })
+    )
+    const { user } = renderApp(PRO)
+    const card = await screen.findByRole('region', { name: 'Next available' })
+    await within(card).findAllByRole('link', { name: /^Book 9:00 am/ })
+
+    await user.click(within(card).getByRole('radio', { name: 'Deep clean a kitchen' }))
+    // The old times stay on screen, so nothing jumps, but lead nowhere.
+    expect(within(card).getByText('9:00 am')).toBeInTheDocument()
+    expect(within(card).queryByRole('link', { name: /^Book 9:00 am/ })).toBeNull()
+
+    answer()
+    const link = await within(card).findByRole('link', { name: /^Book 9:00 am/ })
+    expect(link.getAttribute('href')).toContain('service=30000000-0000-4000-8000-000000000002')
+  })
+
   it('moves between days with the arrow keys and announces only a short summary', async () => {
     stubPro()
     const { user } = renderApp(PRO)
