@@ -77,6 +77,11 @@ class ProviderSearchIntegrationTest {
     market.fixed(suspended, PLUMBING, "Fix a tap", 499, 60);
     market.suspend(suspended);
 
+    // Set up, but not approved yet.
+    var underReview = market.pro("UnderReview " + tag, "Plumber", KOCHI);
+    market.fixed(underReview, PLUMBING, "Fix a tap", 499, 60);
+    market.underReview(underReview);
+
     // Paused one of two services: still listed.
     var partlyPaused = market.pro("PartlyPaused " + tag, "Plumber", KOCHI);
     market.pause(partlyPaused, market.fixed(partlyPaused, PLUMBING, "Fix a tap", 499, 60));
@@ -87,7 +92,7 @@ class ProviderSearchIntegrationTest {
 
     // Parity with the Java rule, for every pro this test made.
     var all = idsOfAllWithTag();
-    assertThat(all).hasSize(6);
+    assertThat(all).hasSize(7);
     for (var id : all) {
       assertThat(found.contains(id))
           .as("search and isPubliclyVisible agree on %s", id)
@@ -95,7 +100,7 @@ class ProviderSearchIntegrationTest {
     }
 
     // Hidden pros' pages, reviews and slots are missing, not forbidden.
-    for (var hidden : List.of(paused, suspended, noProfile)) {
+    for (var hidden : List.of(paused, suspended, noProfile, underReview)) {
       assertProblem(mockMvc.perform(get(SEARCH + "/" + hidden.id())), 404);
       assertProblem(mockMvc.perform(get(SEARCH + "/" + hidden.id() + "/reviews")), 404);
       assertProblem(
@@ -225,11 +230,8 @@ class ProviderSearchIntegrationTest {
         .containsExactly("Cheap", "Pricey", "Mixed", "Fresh");
     assertThat(names(ids(search("q", tag, "sort", "REVIEWS"))))
         .containsExactly("Mixed", "Pricey", "Cheap", "Fresh");
-    // Recommended: a single 5 is weighed against a prior of 4, so a longer record of 5s wins;
-    // Verified pros come first.
+    // Recommended: a single 5 is weighed against a prior of 4, so a longer record of 5s wins.
     assertThat(names(ids(search("q", tag)))).containsExactly("Pricey", "Cheap", "Mixed", "Fresh");
-    market.verify(fresh);
-    assertThat(names(ids(search("q", tag)))).containsExactly("Fresh", "Pricey", "Cheap", "Mixed");
 
     search("q", tag, "sort", "RATING", "category", "plumbing")
         .andExpect(jsonPath("$.items[1].displayName").value("Pricey " + tag))
@@ -237,8 +239,7 @@ class ProviderSearchIntegrationTest {
         .andExpect(jsonPath("$.items[1].rating.count").value(4))
         .andExpect(jsonPath("$.items[2].startingPrice.amount").value(899))
         .andExpect(jsonPath("$.items[2].startingPrice.pricingType").value("FIXED"))
-        .andExpect(jsonPath("$.items[3].rating.count").value(0))
-        .andExpect(jsonPath("$.items[3].verified").value(true));
+        .andExpect(jsonPath("$.items[3].rating.count").value(0));
     search("q", tag + " mixed")
         .andExpect(jsonPath("$.items[0].startingPrice.amount").value(199))
         .andExpect(jsonPath("$.items[0].startingPrice.pricingType").value("HOURLY"))
@@ -270,10 +271,9 @@ class ProviderSearchIntegrationTest {
 
   @Test
   void bookableProsComeFirstInRecommended() throws Exception {
-    // Verified with a strong record, but no working hours: listed, not bookable.
+    // A strong record, but no working hours: listed, not bookable.
     var star = market.pro("Star " + tag, "Plumber", KOCHI);
     var job = market.fixed(star, PLUMBING, "Fix a tap", 499, 60);
-    market.verify(star);
     for (int i = 0; i < 3; i++) {
       market.review(star, job, 5, null);
     }

@@ -54,7 +54,10 @@ public final class TestMarketplace {
     return pro;
   }
 
-  /** Adds a FIXED service, which also completes onboarding; returns its id. */
+  /**
+   * Adds a FIXED service, which also completes onboarding; returns its id. Like {@link #hourly}, it
+   * approves the pro too, so customers can see them; {@link #underReview} undoes that.
+   */
   public UUID fixed(SignedIn pro, String categoryId, String title, int price, int minutes)
       throws Exception {
     return offering(
@@ -103,8 +106,11 @@ public final class TestMarketplace {
     jdbc.update("UPDATE accounts SET suspended_at = now() WHERE id = ?", account.id());
   }
 
-  public void verify(SignedIn pro) {
-    jdbc.update("UPDATE provider_profiles SET verified_at = now() WHERE account_id = ?", pro.id());
+  /** Puts an onboarded pro back where set-up leaves them: waiting for the admin. */
+  public void underReview(SignedIn pro) {
+    jdbc.update(
+        "UPDATE provider_profiles SET approved_at = NULL, approved_by = NULL WHERE account_id = ?",
+        pro.id());
   }
 
   /** A completed one-hour booking by a new customer, reviewed with {@code rating}. */
@@ -181,6 +187,11 @@ public final class TestMarketplace {
             .andReturn()
             .getResponse()
             .getContentAsString(StandardCharsets.UTF_8);
+    jdbc.update(
+        "UPDATE provider_profiles SET approved_at = now()"
+            + " WHERE account_id = ? AND onboarding_completed_at IS NOT NULL"
+            + " AND approved_at IS NULL AND sent_back_at IS NULL",
+        pro.id());
     return UUID.fromString(JsonPath.read(json, "$.id"));
   }
 }

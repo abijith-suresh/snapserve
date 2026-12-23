@@ -31,7 +31,6 @@ describe('pro search', () => {
     expect(screen.getByText('Matching “tap”, highest rated first.')).toBeInTheDocument()
 
     const card = link.closest('article') as HTMLElement
-    expect(within(card).getByText('Verified')).toBeInTheDocument()
     expect(within(card).getByText('4.8')).toBeInTheDocument()
     expect(within(card).getByText('(12 reviews)')).toBeInTheDocument()
     expect(within(card).getByText('₹499')).toBeInTheDocument()

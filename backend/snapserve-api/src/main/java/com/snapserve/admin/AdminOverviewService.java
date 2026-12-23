@@ -7,7 +7,7 @@ import com.snapserve.booking.BookingStatsService;
 import com.snapserve.booking.BookingStatsService.StatusCount;
 import com.snapserve.catalog.CatalogAdminService;
 import com.snapserve.catalog.CategorySummary;
-import com.snapserve.provider.ProviderVerificationService;
+import com.snapserve.provider.ProviderApprovalService;
 import com.snapserve.review.ReviewModerationService;
 import java.util.List;
 import java.util.function.Function;
@@ -24,14 +24,14 @@ public class AdminOverviewService {
   private final AccountAdminService accounts;
   private final BookingStatsService bookings;
   private final CatalogAdminService catalog;
-  private final ProviderVerificationService pros;
+  private final ProviderApprovalService pros;
   private final ReviewModerationService reviews;
 
   AdminOverviewService(
       AccountAdminService accounts,
       BookingStatsService bookings,
       CatalogAdminService catalog,
-      ProviderVerificationService pros,
+      ProviderApprovalService pros,
       ReviewModerationService reviews) {
     this.accounts = accounts;
     this.bookings = bookings;

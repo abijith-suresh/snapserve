@@ -3,8 +3,10 @@ package com.snapserve.support;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -50,6 +52,21 @@ public class PostgresTestConfig {
 
   /** Creates a new, empty database in the container and points the datasource at it. */
   static DynamicPropertyRegistrar newDatabase() {
+    var url = createDatabase();
+    return registry -> {
+      registry.add("spring.datasource.url", () -> url);
+      registry.add("spring.datasource.username", POSTGRES::getUsername);
+      registry.add("spring.datasource.password", POSTGRES::getPassword);
+    };
+  }
+
+  /** A new, empty database that no Spring context uses, for tests that migrate it themselves. */
+  public static DataSource emptyDataSource() {
+    return new DriverManagerDataSource(
+        createDatabase(), POSTGRES.getUsername(), POSTGRES.getPassword());
+  }
+
+  private static String createDatabase() {
     var name = "empty_" + UUID.randomUUID().toString().replace("-", "");
     try (var connection = POSTGRES.createConnection("");
         var statement = connection.createStatement()) {
@@ -57,12 +74,7 @@ public class PostgresTestConfig {
     } catch (SQLException e) {
       throw new IllegalStateException("Could not create a test database", e);
     }
-    var url = POSTGRES.getJdbcUrl().replace("/" + POSTGRES.getDatabaseName(), "/" + name);
-    return registry -> {
-      registry.add("spring.datasource.url", () -> url);
-      registry.add("spring.datasource.username", POSTGRES::getUsername);
-      registry.add("spring.datasource.password", POSTGRES::getPassword);
-    };
+    return POSTGRES.getJdbcUrl().replace("/" + POSTGRES.getDatabaseName(), "/" + name);
   }
 
   @Bean

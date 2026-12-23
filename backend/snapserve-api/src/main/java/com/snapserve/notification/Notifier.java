@@ -92,7 +92,7 @@ class Notifier {
             notice.subject(),
             notice.title(),
             List.of("Hi " + recipient.displayName() + ",", notice.body()),
-            new Email.Action("View booking", publicUrl.link(notice.path())),
+            new Email.Action(notice.action(), publicUrl.link(notice.path())),
             null));
   }
 

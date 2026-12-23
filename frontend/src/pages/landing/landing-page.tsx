@@ -1,5 +1,4 @@
 import {
-  BadgeCheck,
   CalendarX2,
   HandCoins,
   type LucideIcon,
@@ -219,11 +218,6 @@ const FACTS: { icon: LucideIcon; title: string; body: string }[] = [
     icon: Timer,
     title: 'Requests, not instant bookings',
     body: 'A pro has to accept before a booking is confirmed. A request nobody answers expires at its start time.',
-  },
-  {
-    icon: BadgeCheck,
-    title: 'What Verified means',
-    body: 'The SnapServe team has looked over the pro’s profile and marked it Verified. It is not a background check.',
   },
   {
     icon: HandCoins,

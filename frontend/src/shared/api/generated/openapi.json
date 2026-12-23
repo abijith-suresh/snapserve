@@ -908,17 +908,9 @@
     },
     "/api/v1/admin/pros" : {
       "get" : {
-        "description" : "Waiting: set up, unverified and not suspended, oldest first.",
+        "description" : "Set up, not decided on and not suspended, those who joined first at the head.",
         "operationId" : "listAdminPros",
         "parameters" : [ {
-          "in" : "query",
-          "name" : "verified",
-          "required" : false,
-          "schema" : {
-            "type" : "boolean",
-            "default" : false
-          }
-        }, {
           "in" : "query",
           "name" : "page",
           "required" : false,
@@ -980,85 +972,14 @@
         "security" : [ {
           "bearerAuth" : [ ]
         } ],
-        "summary" : "Pros waiting for the Verified badge, or pros who hold it",
+        "summary" : "Pros waiting to be approved",
         "tags" : [ "Admin" ]
       }
     },
-    "/api/v1/admin/pros/{providerId}/verification" : {
-      "delete" : {
-        "operationId" : "revokeProVerification",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "providerId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "204" : {
-            "description" : "The pro doesn't hold the badge"
-          },
-          "400" : {
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiProblem"
-                }
-              }
-            },
-            "description" : "A field is missing or invalid; see fieldErrors"
-          },
-          "401" : {
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiProblem"
-                }
-              }
-            },
-            "description" : "Missing, invalid or expired access token"
-          },
-          "403" : {
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiProblem"
-                }
-              }
-            },
-            "description" : "Not an admin"
-          },
-          "404" : {
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiProblem"
-                }
-              }
-            },
-            "description" : "No such thing"
-          },
-          "409" : {
-            "content" : {
-              "application/problem+json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ApiProblem"
-                }
-              }
-            },
-            "description" : "Not possible as things stand; see detail"
-          }
-        },
-        "security" : [ {
-          "bearerAuth" : [ ]
-        } ],
-        "summary" : "Take the Verified badge away",
-        "tags" : [ "Admin" ]
-      },
+    "/api/v1/admin/pros/{providerId}/approval" : {
       "put" : {
-        "operationId" : "verifyPro",
+        "description" : "Approving an approved pro changes nothing.",
+        "operationId" : "approvePro",
         "parameters" : [ {
           "in" : "path",
           "name" : "providerId",
@@ -1070,7 +991,7 @@
         } ],
         "responses" : {
           "204" : {
-            "description" : "The pro holds the badge"
+            "description" : "The pro is approved"
           },
           "400" : {
             "content" : {
@@ -1126,7 +1047,91 @@
         "security" : [ {
           "bearerAuth" : [ ]
         } ],
-        "summary" : "Grant the Verified badge",
+        "summary" : "Approve a pro, which lists them",
+        "tags" : [ "Admin" ]
+      }
+    },
+    "/api/v1/admin/pros/{providerId}/send-back" : {
+      "post" : {
+        "operationId" : "sendBackPro",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "providerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SendBackProRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "The pro was sent back"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "A field is missing or invalid; see fieldErrors"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not an admin"
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "No such thing"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not possible as things stand; see detail"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Send a pro under review back with a reason",
         "tags" : [ "Admin" ]
       }
     },
@@ -3510,6 +3515,52 @@
         "tags" : [ "Pro set-up" ]
       }
     },
+    "/api/v1/providers/me/profile/review" : {
+      "post" : {
+        "description" : "Repeating it while the profile is under review changes nothing.",
+        "operationId" : "resubmitForReview",
+        "responses" : {
+          "204" : {
+            "description" : "The profile is under review"
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Missing, invalid or expired access token"
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Not a pro, a suspended account, or another pro's service"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiProblem"
+                }
+              }
+            },
+            "description" : "Already approved, not set up yet, or no active service; see detail"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ],
+        "summary" : "Send a sent-back profile for review again",
+        "tags" : [ "Pro set-up" ]
+      }
+    },
     "/api/v1/providers/me/reviews" : {
       "get" : {
         "description" : "Those waiting for a reply first, then the rest, newest first in each. Hidden reviews are included and marked.",
@@ -4054,10 +4105,6 @@
             "type" : "string",
             "format" : "date-time"
           },
-          "listed" : {
-            "type" : "boolean",
-            "description" : "Customers can see the page"
-          },
           "photoUrl" : {
             "type" : "string"
           },
@@ -4076,20 +4123,12 @@
               "$ref" : "#/components/schemas/AdminService"
             }
           },
-          "suspended" : {
-            "type" : "boolean"
-          },
-          "verifiedAt" : {
-            "type" : "string",
-            "format" : "date-time",
-            "description" : "Unset while the pro doesn't hold the badge"
-          },
           "yearsExperience" : {
             "type" : "integer",
             "format" : "int32"
           }
         },
-        "required" : [ "bio", "cities", "displayName", "headline", "id", "joinedAt", "listed", "reviewCount", "services", "suspended" ]
+        "required" : [ "bio", "cities", "displayName", "headline", "id", "joinedAt", "reviewCount", "services" ]
       },
       "AdminReview" : {
         "type" : "object",
@@ -5030,7 +5069,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "BOOKING_REQUESTED", "BOOKING_CONFIRMED", "BOOKING_DECLINED", "BOOKING_CANCELLED", "BOOKING_EXPIRED", "BOOKING_COMPLETED", "REVIEW_POSTED" ]
+            "enum" : [ "BOOKING_REQUESTED", "BOOKING_CONFIRMED", "BOOKING_DECLINED", "BOOKING_CANCELLED", "BOOKING_EXPIRED", "BOOKING_COMPLETED", "REVIEW_POSTED", "PRO_APPROVED", "PRO_SENT_BACK" ]
           }
         },
         "required" : [ "createdAt", "id", "read", "title", "type" ]
@@ -5436,21 +5475,22 @@
           "startingPrice" : {
             "$ref" : "#/components/schemas/StartingPrice"
           },
-          "verified" : {
-            "type" : "boolean",
-            "description" : "Marked Verified by an admin"
-          },
           "yearsExperience" : {
             "type" : "integer",
             "format" : "int32"
           }
         },
-        "required" : [ "bookable", "categories", "cities", "displayName", "headline", "id", "rating", "startingPrice", "verified" ]
+        "required" : [ "bookable", "categories", "cities", "displayName", "headline", "id", "rating", "startingPrice" ]
       },
       "ProviderProfile" : {
         "type" : "object",
         "description" : "The signed-in pro's own profile",
         "properties" : {
+          "approval" : {
+            "type" : [ "string", "null" ],
+            "description" : "Where the admin's review stands; unset until onboarding is complete",
+            "enum" : [ "UNDER_REVIEW", "APPROVED", "SENT_BACK" ]
+          },
           "bio" : {
             "type" : "string",
             "description" : "Unset until onboarding"
@@ -5489,7 +5529,11 @@
           },
           "publiclyVisible" : {
             "type" : "boolean",
-            "description" : "Whether customers can find the profile: it has an active service"
+            "description" : "Whether customers can find the profile: it is approved and has an active service"
+          },
+          "sentBackReason" : {
+            "type" : [ "string", "null" ],
+            "description" : "Why the profile was sent back; unset unless it was"
           },
           "yearsExperience" : {
             "type" : "integer",
@@ -5679,16 +5723,12 @@
             "description" : "IANA zone to show times in",
             "example" : "Asia/Kolkata"
           },
-          "verified" : {
-            "type" : "boolean",
-            "description" : "Marked Verified by an admin"
-          },
           "yearsExperience" : {
             "type" : "integer",
             "format" : "int32"
           }
         },
-        "required" : [ "bio", "bookable", "cities", "displayName", "headline", "id", "memberSince", "offerings", "rating", "timeZone", "verified" ]
+        "required" : [ "bio", "bookable", "cities", "displayName", "headline", "id", "memberSince", "offerings", "rating", "timeZone" ]
       },
       "Rating" : {
         "type" : "object",
@@ -5911,6 +5951,18 @@
             "example" : "682001"
           }
         }
+      },
+      "SendBackProRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "description" : "What the pro has to change; they read it",
+            "maxLength" : 500,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "reason" ]
       },
       "ServiceAddress" : {
         "type" : "object",

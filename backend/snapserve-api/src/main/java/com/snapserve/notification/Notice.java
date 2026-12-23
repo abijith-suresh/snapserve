@@ -7,8 +7,10 @@ import java.util.UUID;
  * email. {@code title} and {@code body} may hold user-written text; {@code subject} may not.
  *
  * @param subject the email's subject line
- * @param bookingId the booking it is about, which the notification and the email link to
- * @param path the booking's page in the web app for this recipient, starting with a slash
+ * @param bookingId the booking it is about, which the notification links to; null for news that
+ *     isn't about a booking
+ * @param path the page in the web app to send this recipient to, starting with a slash
+ * @param action the label of the email's button to that page
  */
 record Notice(
     UUID recipientId,
@@ -17,11 +19,25 @@ record Notice(
     String title,
     String body,
     String subject,
-    String path) {
+    String path,
+    String action) {
+
+  /** News about a booking. */
+  Notice(
+      UUID recipientId,
+      NotificationType type,
+      UUID bookingId,
+      String title,
+      String body,
+      String subject,
+      String path) {
+    this(recipientId, type, bookingId, title, body, subject, path, "View booking");
+  }
 
   /** Never the text: it names people and quotes what they wrote. */
   @Override
   public String toString() {
-    return "Notice[" + type + " for booking " + bookingId + " to account " + recipientId + "]";
+    var about = bookingId == null ? "" : " for booking " + bookingId;
+    return "Notice[" + type + about + " to account " + recipientId + "]";
   }
 }

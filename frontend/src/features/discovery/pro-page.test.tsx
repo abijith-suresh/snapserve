@@ -73,7 +73,6 @@ describe('a pro’s public page', () => {
     renderApp(PRO)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Ravi Kumar' })).toBeInTheDocument()
-    expect(screen.getByText('Verified')).toBeInTheDocument()
     expect(screen.getByText('Kochi')).toBeInTheDocument()
     expect(screen.getByText('10 years')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'About Ravi' })).toBeInTheDocument()

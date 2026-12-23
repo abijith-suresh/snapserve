@@ -21,6 +21,7 @@ import {
   useMyProfile,
   useMyWorkingHours,
 } from '@/features/pro/api'
+import { ApprovalNotice } from '@/features/pro/approval-notice'
 import { summarizeHours } from '@/features/pro/hours'
 import { QueryState } from '@/features/pro/query-state'
 import { useMyReviews } from '@/features/review/api'
@@ -45,6 +46,9 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
   const hours = useMyWorkingHours()
   const active = offerings.data?.filter((offering) => offering.active).length
   const listed = profile.publiclyVisible
+  const allPaused = active === 0
+  // Until then ApprovalNotice says why nobody can find them, not the listing below.
+  const approved = profile.approval === 'APPROVED'
   const noHours = hours.data !== undefined && hours.data.intervals.length === 0
   const cityNames = profile.cities.map((city) => city.name)
   const { controls, notice, dialog } = useBookingControls()
@@ -60,6 +64,7 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
       >
         Hi {profile.displayName}
       </h1>
+      <ApprovalNotice profile={profile} />
       <Summary />
       {noHours ? (
         <p
@@ -129,7 +134,7 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
           <h2 id="listing-heading" className="font-semibold text-title">
             Your listing
           </h2>
-          {listed && noHours ? (
+          {!approved ? null : listed && noHours ? (
             <Badge variant="signal">Can’t be booked</Badge>
           ) : listed ? (
             <Badge variant="success">Listed</Badge>
@@ -137,11 +142,13 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
             <Badge variant="signal">Not listed</Badge>
           )}
         </div>
-        <p className="mt-2 text-muted-foreground">
-          {listed
-            ? 'Customers can find you and see your services.'
-            : 'Customers can’t find you while every service is paused.'}
-        </p>
+        {approved ? (
+          <p className="mt-2 text-muted-foreground">
+            {listed
+              ? 'Customers can find you and see your services.'
+              : 'Customers can’t find you while every service is paused.'}
+          </p>
+        ) : null}
         <dl className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
           <Fact icon={ReceiptText} term="Services">
             {active === undefined ? '…' : active === 0 ? 'All paused' : `${active} bookable`}
@@ -157,8 +164,8 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
           </Fact>
         </dl>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <Button asChild size="lg" variant={listed ? 'outline' : 'default'}>
-            <Link to="/pro/services">{listed ? 'Manage services' : 'Resume a service'}</Link>
+          <Button asChild size="lg" variant={allPaused ? 'default' : 'outline'}>
+            <Link to="/pro/services">{allPaused ? 'Resume a service' : 'Manage services'}</Link>
           </Button>
           <Button asChild size="lg" variant="ghost">
             <Link to="/pro/hours">Edit hours</Link>

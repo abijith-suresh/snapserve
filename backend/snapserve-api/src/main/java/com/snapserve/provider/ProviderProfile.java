@@ -45,9 +45,16 @@ class ProviderProfile implements Persistable<UUID> {
   @Column(name = "onboarding_completed_at")
   private Instant onboardingCompletedAt;
 
-  /** Granted by an admin; read-only here. */
-  @Column(name = "verified_at", insertable = false, updatable = false)
-  private Instant verifiedAt;
+  // The admin's decision is read-only here, so saving a pro's own edit can't undo one made
+  // meanwhile. ProviderApprovalService writes it, under the pro's row lock.
+  @Column(name = "approved_at", insertable = false, updatable = false)
+  private Instant approvedAt;
+
+  @Column(name = "sent_back_at", insertable = false, updatable = false)
+  private Instant sentBackAt;
+
+  @Column(name = "sent_back_reason", insertable = false, updatable = false)
+  private String sentBackReason;
 
   @ElementCollection
   @CollectionTable(name = "provider_cities", joinColumns = @JoinColumn(name = "provider_id"))
@@ -94,8 +101,24 @@ class ProviderProfile implements Persistable<UUID> {
     return Set.copyOf(cityIds);
   }
 
-  boolean isVerified() {
-    return verifiedAt != null;
+  boolean isApproved() {
+    return approvedAt != null;
+  }
+
+  /** Null until onboarding is complete: there is nothing to review yet. */
+  ApprovalStatus approvalStatus() {
+    if (!isOnboardingComplete()) {
+      return null;
+    }
+    if (isApproved()) {
+      return ApprovalStatus.APPROVED;
+    }
+    return sentBackAt == null ? ApprovalStatus.UNDER_REVIEW : ApprovalStatus.SENT_BACK;
+  }
+
+  /** Why the profile was sent back; null unless it is. */
+  String sentBackReason() {
+    return sentBackReason;
   }
 
   Instant createdAt() {

@@ -10,6 +10,7 @@ import com.snapserve.booking.BookingParty;
 import com.snapserve.booking.BookingRequested;
 import com.snapserve.booking.BookingService;
 import com.snapserve.booking.BookingService.BookingView;
+import com.snapserve.demo.DemoData.Approval;
 import com.snapserve.demo.DemoData.Customer;
 import com.snapserve.demo.DemoData.Job;
 import com.snapserve.demo.DemoData.Offer;
@@ -288,22 +289,29 @@ class DemoSeeder {
       var joined = daysAgo(pro.joinedDaysAgo(), index);
       var setUp = joined.plus(Duration.ofHours(3));
       var id = account(pro.email(), "PROVIDER", pro.name(), phone(200 + index), joined);
-      var verified = pro.verified() ? joined.plus(Duration.ofDays(5)) : null;
+      var decided = joined.plus(Duration.ofDays(5));
+      // A decision made since joining, and never later than now.
+      var approved = pro.approval() == Approval.APPROVED ? earlier(decided, now) : null;
+      var sentBack = pro.approval() == Approval.SENT_BACK ? earlier(decided, now) : null;
       insert(
           """
           INSERT INTO provider_profiles (account_id, headline, bio, years_experience,
-              onboarding_completed_at, verified_at, verified_by, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+              onboarding_completed_at, approved_at, approved_by, sent_back_at, sent_back_by,
+              sent_back_reason, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           """,
           id,
           pro.headline(),
           pro.bio(),
           pro.years(),
           at(setUp),
-          at(verified),
-          verified == null ? null : admin,
+          at(approved),
+          approved == null ? null : admin,
+          at(sentBack),
+          sentBack == null ? null : admin,
+          sentBack == null ? null : DemoData.SENT_BACK_REASON,
           at(joined),
-          at(setUp));
+          at(latest(setUp, approved, sentBack)));
       insert(
           "INSERT INTO provider_cities (provider_id, city_id) VALUES (?, ?)",
           id,

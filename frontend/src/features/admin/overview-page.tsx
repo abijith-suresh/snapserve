@@ -29,11 +29,7 @@ function Numbers({ data }: { data: AdminOverview }) {
   return (
     <div className="grid gap-12">
       <ul className="grid gap-3 sm:grid-cols-3">
-        <Attention
-          value={data.prosWaiting}
-          label="Pros waiting for verification"
-          to="/admin/pros"
-        />
+        <Attention value={data.prosWaiting} label="Pros to approve" to="/admin/pros" />
         <Attention
           value={suspended}
           label="Suspended accounts"

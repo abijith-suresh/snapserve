@@ -448,7 +448,7 @@ function NoMatches({
       <EmptyState
         icon={SearchX}
         title="No pros are listed yet"
-        description={<p>Pros appear here as soon as they finish setting up. Check back soon.</p>}
+        description={<p>Pros appear here once they’re approved. Check back soon.</p>}
         actions={
           <Button asChild variant="outline">
             <Link to="/become-a-pro">Offer your services</Link>

@@ -1,21 +1,28 @@
-import { BadgeCheck, SearchX } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { BadgeCheck, Loader2, SearchX } from 'lucide-react'
+import { type FormEvent, useId, useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { toast } from 'sonner'
 import { EmptyState } from '@/components/states/states'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { VerifiedBadge } from '@/components/ui/verified-badge'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
 import { UserAvatar } from '@/components/user-avatar'
 import { joined } from '@/features/discovery/format'
 import { Pagination } from '@/features/discovery/pagination'
 import { RatingLine } from '@/features/discovery/stars'
 import { formatDuration, formatInr } from '@/features/pro/format'
-import { type AdminPro, useAdminPros, verification } from './api'
+import {
+  type AdminPro,
+  approve,
+  failureMessage,
+  fieldErrorOf,
+  sendBack,
+  useAdminAction,
+  useAdminPros,
+} from './api'
 import {
   ActionButton,
-  type Confirmation,
-  ConfirmDialog,
-  FilterLinks,
+  HEADING_ID,
   ListState,
   PageHeading,
   useFilterHref,
@@ -23,43 +30,14 @@ import {
 } from './parts'
 
 export function ProsPage() {
-  const [params] = useSearchParams()
-  const verified = params.get('show') === 'verified'
   const page = usePageNumber()
-  const pros = useAdminPros(verified, page)
+  const pros = useAdminPros(page)
   const href = useFilterHref()
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
-
-  const askRevoke = (pro: AdminPro) =>
-    setConfirmation({
-      title: `Revoke ${pro.displayName}’s Verified badge?`,
-      description: (
-        <p>
-          The badge disappears from search and their page straight away. Nothing else changes, and
-          you can grant it again.
-        </p>
-      ),
-      confirm: 'Revoke badge',
-      sending: 'Revoking…',
-      done: `${pro.displayName} is no longer verified.`,
-      run: () => verification(pro.id, false),
-    })
+  const [sendingBack, setSendingBack] = useState<AdminPro | null>(null)
 
   return (
     <>
-      <PageHeading
-        title="Pros to verify"
-        lead="The Verified badge says SnapServe has looked at this pro. Grant it when what they offer holds up."
-      />
-      <div className="mt-6">
-        <FilterLinks
-          label="Which pros"
-          options={[
-            { label: 'Waiting', to: href({ show: null }), active: !verified },
-            { label: 'Verified', to: href({ show: 'verified' }), active: verified },
-          ]}
-        />
-      </div>
+      <PageHeading title="Pros to approve" />
       <div className="mt-6">
         <ListState query={pros} label="pros">
           {(data) =>
@@ -67,24 +45,14 @@ export function ProsPage() {
               data.totalItems > 0 ? (
                 <PastTheEnd to={href({})} />
               ) : (
-                <EmptyState
-                  icon={BadgeCheck}
-                  title={verified ? 'Nobody is verified yet' : 'Nobody is waiting'}
-                  description={
-                    <p>
-                      {verified
-                        ? 'Pros you verify are listed here, so you can revoke the badge.'
-                        : 'New pros appear here once they finish setting up.'}
-                    </p>
-                  }
-                />
+                <EmptyState icon={BadgeCheck} title="Nobody is waiting" />
               )
             ) : (
               <>
-                <ul className="grid gap-4">
+                <ul className="divide-y border-y">
                   {data.items.map((pro) => (
                     <li key={pro.id}>
-                      <ProRow pro={pro} onRevoke={() => askRevoke(pro)} />
+                      <ProRow pro={pro} onSendBack={() => setSendingBack(pro)} />
                     </li>
                   ))}
                 </ul>
@@ -98,7 +66,9 @@ export function ProsPage() {
           }
         </ListState>
       </div>
-      <ConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
+      {sendingBack ? (
+        <SendBackDialog pro={sendingBack} onClose={() => setSendingBack(null)} />
+      ) : null}
     </>
   )
 }
@@ -118,75 +88,41 @@ export function PastTheEnd({ to }: { to: string }) {
   )
 }
 
-function ProRow({ pro, onRevoke }: { pro: AdminPro; onRevoke: () => void }) {
+function ProRow({ pro, onSendBack }: { pro: AdminPro; onSendBack: () => void }) {
   const facts = [
-    `Joined ${joined(pro.joinedAt)}`,
+    pro.cities.map((city) => city.name).join(', '),
     pro.yearsExperience === undefined || pro.yearsExperience === null
       ? null
       : `${pro.yearsExperience} ${pro.yearsExperience === 1 ? 'year' : 'years'} of experience`,
-    pro.cities.map((city) => city.name).join(', '),
+    `Joined ${joined(pro.joinedAt)}`,
   ].filter(Boolean)
 
   return (
-    <article className="rounded-xl border bg-card p-5 shadow-xs">
-      <div className="flex flex-wrap items-start gap-4">
+    <article className="py-8">
+      <div className="flex items-start gap-4">
         <UserAvatar name={pro.displayName} photoUrl={pro.photoUrl} size="lg" />
         <div className="min-w-0 flex-1">
-          <h2 className="flex flex-wrap items-center gap-2 font-semibold text-lg leading-tight">
-            {pro.listed ? (
-              <Link
-                to={`/pros/${pro.id}`}
-                className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                {pro.displayName}
-              </Link>
-            ) : (
-              pro.displayName
-            )}
-            {pro.verifiedAt ? <VerifiedBadge /> : null}
-            {pro.suspended ? <Badge variant="destructive">Suspended</Badge> : null}
-            {!pro.suspended && !pro.listed ? <Badge variant="secondary">Not listed</Badge> : null}
-          </h2>
-          <p className="mt-1">{pro.headline}</p>
+          <h2 className="font-semibold text-lg leading-tight">{pro.displayName}</h2>
+          <p className="mt-1 break-words">{pro.headline}</p>
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-sm">
             {facts.map((fact) => (
               <li key={fact}>{fact}</li>
             ))}
-            <li>
-              <RatingLine average={pro.rating} count={pro.reviewCount} />
-            </li>
+            {pro.reviewCount > 0 ? (
+              <li>
+                <RatingLine average={pro.rating} count={pro.reviewCount} />
+              </li>
+            ) : null}
           </ul>
         </div>
-        <div className="flex w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto">
-          {pro.verifiedAt ? (
-            <Button
-              variant="outline"
-              aria-label={`Revoke ${pro.displayName}’s badge`}
-              onClick={onRevoke}
-            >
-              Revoke badge
-            </Button>
-          ) : (
-            <ActionButton
-              action={() => verification(pro.id, true)}
-              done={`${pro.displayName} is now verified.`}
-              label={`Verify ${pro.displayName}`}
-            >
-              <BadgeCheck aria-hidden="true" />
-              Verify
-            </ActionButton>
-          )}
-        </div>
       </div>
-      <p className="mt-4 max-w-3xl whitespace-pre-line text-muted-foreground leading-relaxed">
-        {pro.bio}
-      </p>
+      <p className="mt-4 max-w-3xl whitespace-pre-line break-words leading-relaxed">{pro.bio}</p>
       {pro.services.length > 0 ? (
-        <ul aria-label={`${pro.displayName}’s services`} className="mt-4 divide-y border-t">
+        <ul aria-label={`${pro.displayName}’s services`} className="mt-4 grid max-w-3xl gap-2">
           {pro.services.map((service) => (
             <li
               key={service.title}
-              className="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
+              className="flex flex-wrap items-baseline justify-between gap-x-4"
             >
               <span>
                 <span className="font-medium">{service.title}</span>
@@ -201,10 +137,111 @@ function ProRow({ pro, onRevoke }: { pro: AdminPro; onRevoke: () => void }) {
           ))}
         </ul>
       ) : (
-        <p className="mt-4 border-t pt-3 text-muted-foreground text-sm">
-          No active services right now.
-        </p>
+        <p className="mt-4 text-muted-foreground text-sm">No active services right now.</p>
       )}
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row [&>button]:w-full sm:[&>button]:w-auto">
+        <ActionButton
+          action={() => approve(pro.id)}
+          done={`${pro.displayName} is approved.`}
+          label={`Approve ${pro.displayName}`}
+        >
+          Approve
+        </ActionButton>
+        <Button variant="outline" aria-label={`Send ${pro.displayName} back`} onClick={onSendBack}>
+          Send back
+        </Button>
+      </div>
     </article>
+  )
+}
+
+const MAX_REASON = 500
+
+/** Asks what the pro should change, which they read, then sends them back. */
+function SendBackDialog({ pro, onClose }: { pro: AdminPro; onClose: () => void }) {
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const change = useAdminAction((text: string) => sendBack(pro.id, text))
+  const opener = useRef(document.activeElement as HTMLElement | null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const id = useId()
+  const hintId = `${id}-hint`
+  const errorId = `${id}-error`
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (change.isPending) return
+    const text = reason.trim()
+    if (!text) {
+      setError('Tell the pro what to change')
+      field.current?.focus()
+      return
+    }
+    try {
+      await change.mutateAsync(text)
+      toast.success(`${pro.displayName} was sent back.`)
+      onClose()
+    } catch (failure) {
+      const invalid = fieldErrorOf(failure, 'reason')
+      if (invalid) setError(invalid)
+      else toast.error(failureMessage(failure))
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => (open || change.isPending ? undefined : onClose())}>
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          field.current?.focus()
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          const back = opener.current
+          if (back?.isConnected) back.focus()
+          else document.getElementById(HEADING_ID)?.focus()
+        }}
+      >
+        <DialogTitle>Send {pro.displayName} back?</DialogTitle>
+        <DialogDescription>
+          They’ll see your reason and can send their profile again.
+        </DialogDescription>
+        <form noValidate onSubmit={(event) => void submit(event)} className="mt-4">
+          <Label htmlFor={id}>What should they change?</Label>
+          <textarea
+            ref={field}
+            id={id}
+            rows={4}
+            maxLength={MAX_REASON}
+            value={reason}
+            onChange={(event) => {
+              setReason(event.target.value)
+              setError(null)
+            }}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${errorId} ${hintId}` : hintId}
+            className="mt-2 w-full resize-y rounded-lg border border-input bg-card px-3 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive sm:text-sm"
+          />
+          <p id={hintId} className="mt-1 text-right text-muted-foreground text-xs tabular-nums">
+            {reason.length} / {MAX_REASON}
+            <span className="sr-only"> characters used</span>
+          </p>
+          {error ? (
+            <p id={errorId} role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          ) : null}
+          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={onClose} disabled={change.isPending}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={change.isPending}>
+              {change.isPending ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+              {change.isPending ? 'Sending…' : 'Send back'}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

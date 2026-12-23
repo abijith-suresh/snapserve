@@ -34,6 +34,7 @@ class AdminOverviewIntegrationTest {
     var admin = new AdminApi(mockMvc, TestAccounts.admin(mockMvc));
     var pro = market.pro("Ravi Kumar", "Licensed plumber", KOCHI);
     var tap = market.fixed(pro, PLUMBING, "Fix a leaking tap", 499, 60);
+    market.underReview(pro);
     var suspended = TestAccounts.customer(mockMvc);
     market.suspend(suspended);
     var review = market.review(pro, tap, 1, "Bad");

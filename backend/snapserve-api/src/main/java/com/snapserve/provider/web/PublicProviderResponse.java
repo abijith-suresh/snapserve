@@ -22,8 +22,6 @@ public record PublicProviderResponse(
     @Schema(requiredMode = RequiredMode.REQUIRED) String headline,
     @Schema(requiredMode = RequiredMode.REQUIRED) String bio,
     Integer yearsExperience,
-    @Schema(requiredMode = RequiredMode.REQUIRED, description = "Marked Verified by an admin")
-        boolean verified,
     @Schema(requiredMode = RequiredMode.REQUIRED, description = "When the pro joined")
         Instant memberSince,
     @Schema(requiredMode = RequiredMode.REQUIRED, description = "Cities served, in display order")
@@ -51,7 +49,6 @@ public record PublicProviderResponse(
         profile.headline(),
         profile.bio(),
         profile.yearsExperience(),
-        profile.verified(),
         profile.memberSince(),
         profile.cities().stream().map(CityResponse::from).toList(),
         profile.offerings().stream().map(PublicOfferingResponse::from).toList(),

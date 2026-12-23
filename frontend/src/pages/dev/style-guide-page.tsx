@@ -32,7 +32,6 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { VerifiedBadge } from '@/components/ui/verified-badge'
 import { UserAvatar } from '@/components/user-avatar'
 import { SERVICE_CATEGORIES } from '@/features/catalog/categories'
 import { cn } from '@/lib/utils'
@@ -286,7 +285,6 @@ function BadgesAndAvatars() {
   return (
     <Block title="Badges and avatars">
       <div className="flex flex-wrap items-center gap-2">
-        <VerifiedBadge />
         <Badge variant="signal">Requested</Badge>
         <Badge variant="success">Confirmed</Badge>
         <Badge variant="secondary">Completed</Badge>
@@ -313,9 +311,7 @@ function CardsAndSkeletons() {
             <div className="flex items-center gap-3">
               <UserAvatar name="Asha Rao" size="lg" />
               <div className="min-w-0">
-                <CardTitle className="flex flex-wrap items-center gap-2">
-                  Asha Rao <VerifiedBadge />
-                </CardTitle>
+                <CardTitle className="flex flex-wrap items-center gap-2">Asha Rao</CardTitle>
                 <CardDescription>Electrician in Pune</CardDescription>
               </div>
             </div>

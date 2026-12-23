@@ -3,7 +3,7 @@ package com.snapserve.admin;
 import com.snapserve.account.AccountAdminService;
 import com.snapserve.account.AccountRole;
 import com.snapserve.account.AccountService;
-import com.snapserve.provider.ProviderVerificationService;
+import com.snapserve.provider.ProviderApprovalService;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -21,10 +21,10 @@ public class AdminSuspensionService {
 
   private final AccountAdminService accountAdmin;
   private final AccountService accounts;
-  private final ProviderVerificationService pros;
+  private final ProviderApprovalService pros;
 
   AdminSuspensionService(
-      AccountAdminService accountAdmin, AccountService accounts, ProviderVerificationService pros) {
+      AccountAdminService accountAdmin, AccountService accounts, ProviderApprovalService pros) {
     this.accountAdmin = accountAdmin;
     this.accounts = accounts;
     this.pros = pros;

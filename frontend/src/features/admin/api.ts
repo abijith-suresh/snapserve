@@ -36,11 +36,10 @@ export function useOverview() {
 }
 
 /** Lists keep the page on screen while the next one loads. Pages count from 1 here. */
-export function useAdminPros(verified: boolean, page: number) {
+export function useAdminPros(page: number) {
   return useQuery({
-    queryKey: useAdminKey('pros', verified, page),
-    queryFn: () =>
-      unwrap(api.GET('/api/v1/admin/pros', { params: { query: { verified, page: page - 1 } } })),
+    queryKey: useAdminKey('pros', page),
+    queryFn: () => unwrap(api.GET('/api/v1/admin/pros', { params: { query: { page: page - 1 } } })),
     placeholderData: keepPreviousData,
   })
 }
@@ -87,14 +86,16 @@ export async function send(call: Promise<{ error?: unknown; response: Response }
   if (!response.ok) throw new ApiError(response.status, error)
 }
 
-export const verification = (providerId: string, grant: boolean) => {
-  const params = { path: { providerId } }
-  return send(
-    grant
-      ? api.PUT('/api/v1/admin/pros/{providerId}/verification', { params })
-      : api.DELETE('/api/v1/admin/pros/{providerId}/verification', { params })
+export const approve = (providerId: string) =>
+  send(api.PUT('/api/v1/admin/pros/{providerId}/approval', { params: { path: { providerId } } }))
+
+export const sendBack = (providerId: string, reason: string) =>
+  send(
+    api.POST('/api/v1/admin/pros/{providerId}/send-back', {
+      params: { path: { providerId } },
+      body: { reason },
+    })
   )
-}
 
 export const suspension = (accountId: string, suspend: boolean) => {
   const params = { path: { accountId } }

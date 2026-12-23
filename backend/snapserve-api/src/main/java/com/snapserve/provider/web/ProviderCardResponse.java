@@ -21,8 +21,6 @@ public record ProviderCardResponse(
     @Schema(requiredMode = RequiredMode.REQUIRED, example = "Licensed plumber for leaks")
         String headline,
     Integer yearsExperience,
-    @Schema(requiredMode = RequiredMode.REQUIRED, description = "Marked Verified by an admin")
-        boolean verified,
     @Schema(requiredMode = RequiredMode.REQUIRED, description = "Cities served, in display order")
         List<CityResponse> cities,
     @Schema(
@@ -43,7 +41,6 @@ public record ProviderCardResponse(
         MediaService.urlFor(card.photoMediaId()),
         card.headline(),
         card.yearsExperience(),
-        card.verified(),
         card.cities().stream().map(CityResponse::from).toList(),
         card.categories().stream().map(CategoryResponse::from).toList(),
         StartingPriceResponse.from(card.startingPrice()),

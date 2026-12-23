@@ -2,7 +2,6 @@ import { CalendarOff, MapPin } from 'lucide-react'
 import { Link } from 'react-router'
 import { Perforation } from '@/components/ui/perforation'
 import { Skeleton } from '@/components/ui/skeleton'
-import { VerifiedBadge } from '@/components/ui/verified-badge'
 import { UserAvatar } from '@/components/user-avatar'
 import { categoryIcon, categoryTint } from '@/features/catalog/categories'
 import { cn } from '@/lib/utils'
@@ -43,7 +42,6 @@ export function ProCard({ pro, linkState }: { pro: ProviderCard; linkState?: unk
             </h2>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <RatingLine average={pro.rating.average} count={pro.rating.count} />
-              {pro.verified ? <VerifiedBadge /> : null}
             </div>
           </div>
         </div>

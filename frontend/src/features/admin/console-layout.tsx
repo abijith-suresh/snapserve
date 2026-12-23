@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 
 const SECTIONS = [
   { label: 'Overview', to: '/admin' },
-  { label: 'Pros to verify', to: '/admin/pros' },
+  { label: 'Pros to approve', to: '/admin/pros' },
   { label: 'People', to: '/admin/people' },
   { label: 'Reviews', to: '/admin/reviews' },
   { label: 'Categories', to: '/admin/categories' },

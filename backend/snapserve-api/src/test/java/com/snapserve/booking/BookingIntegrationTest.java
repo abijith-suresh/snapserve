@@ -567,6 +567,44 @@ class BookingIntegrationTest {
   }
 
   @Test
+  void aProWhoIsNotApprovedCannotBeBooked() throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    market.underReview(pro);
+
+    assertProblem(book(customer, body(tap, at(10, 0), null)), 404)
+        .andExpect(jsonPath("$.detail").value(BookingService.NO_PRO));
+    assertThat(bookingsOf(pro.id())).isZero();
+  }
+
+  /**
+   * The approval is read under the pro's lock: a request that arrives while an admin's decision is
+   * being written waits for it, and is judged by the outcome.
+   */
+  @Test
+  void aRequestThatWaitsForAnApprovalInProgressGoesThrough() throws Exception {
+    var customer = TestAccounts.customer(mockMvc);
+    var request = body(tap, at(10, 0), null);
+    market.underReview(pro);
+
+    try (var pool = Executors.newSingleThreadExecutor();
+        var admin = dataSource.getConnection()) {
+      admin.setAutoCommit(false);
+      lockPro(admin);
+      try (var approve =
+          admin.prepareStatement(
+              "UPDATE provider_profiles SET approved_at = now() WHERE account_id = ?")) {
+        approve.setObject(1, pro.id());
+        approve.executeUpdate();
+      }
+      var status = pool.submit(() -> book(customer, request).andReturn().getResponse().getStatus());
+      awaitWaiting(1);
+      admin.commit();
+
+      assertThat(status.get(30, TimeUnit.SECONDS)).isEqualTo(201);
+    }
+  }
+
+  @Test
   void requestsAreValidatedFieldByField() throws Exception {
     var customer = TestAccounts.customer(mockMvc);
 

@@ -193,7 +193,9 @@ describe('pro onboarding', () => {
     await user.click(screen.getByRole('button', { name: 'Save and finish' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/pro/dashboard'))
-    expect(await screen.findByText('You’re listed. Customers can now find you.')).toBeVisible()
+    expect(
+      await screen.findByText('Sent for review. We’ll tell you once you’re approved.')
+    ).toBeVisible()
     expect(sent).toEqual({
       categoryId: '10000000-0000-4000-8000-000000000001',
       title: 'Fix a leaking tap',

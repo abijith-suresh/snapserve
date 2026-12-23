@@ -71,7 +71,7 @@ class DemoSeederIntegrationTest {
             jdbc.queryForList(
                 "SELECT email FROM accounts WHERE role = 'ADMIN' ORDER BY email", String.class))
         .containsExactly("admin@demo.snapserve.test", "admin@snapserve.test");
-    assertThat(count("SELECT count(*) FROM accounts WHERE role = 'PROVIDER'")).isEqualTo(20);
+    assertThat(count("SELECT count(*) FROM accounts WHERE role = 'PROVIDER'")).isEqualTo(24);
     assertThat(count("SELECT count(*) FROM accounts WHERE role = 'CUSTOMER'")).isEqualTo(10);
   }
 
@@ -216,7 +216,7 @@ class DemoSeederIntegrationTest {
 
   @Test
   @Order(8)
-  void searchListsEveryProExceptTheOneWithEverythingPaused() throws Exception {
+  void searchListsEveryApprovedProExceptTheOneWithEverythingPaused() throws Exception {
     var json =
         mockMvc
             .perform(get("/api/v1/providers?size=48"))
@@ -228,13 +228,30 @@ class DemoSeederIntegrationTest {
     assertThat(names)
         .hasSize(19)
         .contains("Ramesh Gowda", "Shabana Sheikh", "Prakash More")
-        .doesNotContain("Kiran Patil");
+        .doesNotContain(
+            "Kiran Patil", "Fatima Sheikh", "Neha Kamat", "Dinesh Kulkarni", "Irfan Pasha");
     assertThat(JsonPath.<List<String>>read(json, "$.items[?(@.bookable == false)].displayName"))
         .containsExactly("Prakash More");
     assertThat(
             JsonPath.<List<Integer>>read(
                 json, "$.items[?(@.displayName == 'Shabana Sheikh')].rating.count"))
         .containsExactly(0);
+  }
+
+  @Test
+  @Order(8)
+  void threeProsWaitForTheAdminOneWasSentBackAndTheDemoProIsApproved() {
+    var emails =
+        "SELECT split_part(a.email, '@', 1) FROM provider_profiles p"
+            + " JOIN accounts a ON a.id = p.account_id WHERE ";
+    assertThat(
+            jdbc.queryForList(
+                emails + "p.approved_at IS NULL AND p.sent_back_at IS NULL", String.class))
+        .containsExactlyInAnyOrder("fatima.sheikh", "neha.kamat", "dinesh.kulkarni");
+    assertThat(jdbc.queryForList(emails + "p.sent_back_reason IS NOT NULL", String.class))
+        .containsExactly("irfan.pasha");
+    assertThat(jdbc.queryForList(emails + "p.approved_at IS NOT NULL", String.class))
+        .contains("pro");
   }
 
   @Test
