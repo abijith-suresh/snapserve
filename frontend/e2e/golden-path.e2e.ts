@@ -75,10 +75,21 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
     await expect(customer.getByRole('heading', { level: 1, name: proName })).toBeVisible()
     proPath = new URL(customer.url()).pathname
 
+    const available = customer.getByRole('region', { name: 'Next available' })
+    await expect(available.getByRole('grid')).toBeVisible()
     await customer.getByRole('link', { name: 'Book Asha', exact: true }).click()
     await expect(customer.getByRole('heading', { name: /Service and time/ })).toBeVisible()
     // Their only service is already chosen.
     await expect(customer.getByText('Switchboard repair', { exact: true })).toBeVisible()
+    // The latest free day of the month the calendar opens on.
+    const day = customer
+      .getByRole('grid')
+      .getByRole('button', { name: /, \d+ free times?$/ })
+      .last()
+    await day.click()
+    await expect(customer.getByRole('gridcell', { selected: true })).toHaveText(
+      await day.innerText()
+    )
     // The time radios are visually hidden inside their labels, so choose with the keyboard.
     const time = customer
       .getByRole('group', { name: /^Start time/ })

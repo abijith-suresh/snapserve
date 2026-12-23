@@ -1,8 +1,9 @@
 import { onlineManager } from '@tanstack/react-query'
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NETWORK_ERROR } from '@/features/auth/server-errors'
-import { localDate } from '@/features/discovery/format'
+import { localDate, longDate } from '@/features/discovery/format'
 import { endSession, startSession } from '@/shared/api/session'
 import { renderApp } from '@/test/render'
 import {
@@ -146,6 +147,16 @@ beforeEach(() => {
 const chosen = (service = TAP, extra = '') =>
   `${BOOK}?service=${service}${extra}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
 const HOURLY = chosen(CLEAN, '&duration=150')
+
+/** Picks a day on the calendar, turning to its month first if tomorrow's isn't it. */
+async function pickDay(user: UserEvent, date: string) {
+  if (date.slice(0, 7) !== tomorrow.slice(0, 7)) {
+    await user.click(screen.getByRole('button', { name: 'Next month' }))
+  }
+  await user.click(
+    screen.getByRole('button', { name: new RegExp(`^${longDate(date, 'numeric')}, `) })
+  )
+}
 
 const stepHeading = (step: 1 | 2 | 3) =>
   screen.findByRole('heading', { level: 2, name: new RegExp(`^Step ${step} of 3`) })
@@ -993,7 +1004,7 @@ describe('booking a pro', () => {
     const { user, router } = renderApp(`${chosen()}&step=1`)
     expect(await screen.findByRole('radio', { name: '9:00 am' })).toBeChecked()
 
-    await user.click(screen.getAllByRole('radio', { name: /1 free time/ })[1] as HTMLElement)
+    await pickDay(user, later)
 
     await waitFor(() => expect(query(router).get('start')).toBeNull())
     expect(screen.getByRole('radio', { name: '9:00 am' })).not.toBeChecked()
@@ -1002,6 +1013,35 @@ describe('booking a pro', () => {
     expect(screen.getByRole('group', { name: /^Start time/ })).toHaveAccessibleDescription(
       'Choose a start time'
     )
+  })
+
+  it('keeps the chosen day when the length changes, while it is still free', async () => {
+    customer()
+    stubPro()
+    const later = localDate(new Date(Date.now() + 2 * 86_400_000), ZONE)
+    server.use(
+      http.get('*/api/v1/providers/:id/slots', ({ request }) => {
+        const minutes = Number(new URL(request.url).searchParams.get('durationMinutes'))
+        const days = [tomorrow, later].map((date) => ({ date, starts: [`${date}T03:30:00Z`] }))
+        // Five hours only fit tomorrow.
+        return HttpResponse.json({
+          timeZone: ZONE,
+          durationMinutes: minutes,
+          bookable: true,
+          days: minutes >= 300 ? days.slice(0, 1) : days,
+        })
+      })
+    )
+    const { user } = renderApp(`${BOOK}?service=${CLEAN}`)
+    await screen.findByRole('radio', { name: '9:00 am' })
+    await pickDay(user, later)
+    const group = () => screen.getByRole('group', { name: /^Start time/ })
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Length' }), '180')
+    await waitFor(() => expect(group()).toHaveAccessibleName(`Start time on ${longDate(later)}`))
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Length' }), '300')
+    await waitFor(() => expect(group()).toHaveAccessibleName(`Start time on ${longDate(tomorrow)}`))
   })
 
   it('doesn’t vouch for the time until the new length’s free times arrive', async () => {

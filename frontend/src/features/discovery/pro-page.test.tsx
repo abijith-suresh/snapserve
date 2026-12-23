@@ -1,8 +1,9 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { renderApp } from '@/test/render'
 import { HttpResponse, http, page, problem, proCard, publicProvider, server } from '@/test/server'
-import { localDate } from './format'
+import { localDate, longDate } from './format'
 
 const PRO = '/pros/7f1c0c3e-2f5e-4a8c-9a59-2a8a6f1d0002'
 const ZONE = 'Asia/Kolkata'
@@ -22,6 +23,29 @@ function slots(durationMinutes: number, dayCount = 2) {
       const date = daysFromNow(offset)
       return { date, starts: [`${date}T03:30:00Z`, `${date}T04:00:00Z`] }
     }),
+  }
+}
+
+const CLEAN = '30000000-0000-4000-8000-000000000002'
+
+const heading = (days: number) => longDate(daysFromNow(days))
+
+/** A day on the card's calendar, `days` from today. */
+const dayButton = (card: HTMLElement, days: number) =>
+  within(card).getByRole('button', {
+    name: new RegExp(`^${longDate(daysFromNow(days), 'numeric')}, `),
+  })
+
+const dayCell = (card: HTMLElement, days: number) => dayButton(card, days).closest('td')
+
+/** Turns the calendar on to the month of that day, if today's month ends before it. */
+async function showMonthOf(user: UserEvent, card: HTMLElement, days: number) {
+  const month = (offset: number) => daysFromNow(offset).slice(0, 7)
+  // It opens on tomorrow's month.
+  for (let turns = 1; turns <= days; turns++) {
+    if (month(turns) !== month(turns - 1) && turns > 1) {
+      await user.click(within(card).getByRole('button', { name: 'Next month' }))
+    }
   }
 }
 
@@ -100,18 +124,39 @@ describe('a pro’s public page', () => {
     const { user } = renderApp(PRO)
 
     const card = await screen.findByRole('region', { name: 'Next available' })
-    const tomorrow = await within(card).findByRole('tab', { name: /^Tomorrow/ })
-    expect(tomorrow).toHaveAttribute('aria-selected', 'true')
+    expect(await within(card).findByRole('heading', { name: heading(1) })).toBeInTheDocument()
+    expect(dayCell(card, 1)).toHaveAttribute('aria-selected', 'true')
     expect(within(card).getByText('9:00 am')).toBeInTheDocument()
     expect(within(card).getByText('9:30 am')).toBeInTheDocument()
     expect(durations).toEqual([60])
 
-    await user.click(within(card).getByRole('radio', { name: 'Deep clean a kitchen' }))
+    await user.selectOptions(within(card).getByRole('combobox', { name: 'Service' }), CLEAN)
     await waitFor(() => expect(durations).toContain(120))
+  })
 
-    const later = within(card).getAllByRole('tab')[1] as HTMLElement
-    await user.click(later)
-    expect(later).toHaveAttribute('aria-selected', 'true')
+  it('keeps the chosen day when the service changes, if it is still free', async () => {
+    const durations = stubPro()
+    const { user } = renderApp(PRO)
+    const card = await screen.findByRole('region', { name: 'Next available' })
+    await within(card).findByRole('grid')
+
+    await showMonthOf(user, card, 2)
+    await user.click(dayButton(card, 2))
+    expect(within(card).getByRole('heading', { name: heading(2) })).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Book Ravi' }).getAttribute('href')).toContain(
+      `date=${daysFromNow(2)}`
+    )
+
+    await user.selectOptions(within(card).getByRole('combobox', { name: 'Service' }), CLEAN)
+    await waitFor(() => expect(durations).toContain(120))
+    await waitFor(() =>
+      expect(within(card).getByRole('link', { name: /^Book 9:00 am/ })).toHaveAttribute(
+        'href',
+        expect.stringContaining(`service=${CLEAN}`)
+      )
+    )
+    expect(dayCell(card, 2)).toHaveAttribute('aria-selected', 'true')
+    expect(within(card).getByRole('heading', { name: heading(2) })).toBeInTheDocument()
   })
 
   it('never links a newly picked service to the previous one’s times', async () => {
@@ -131,43 +176,32 @@ describe('a pro’s public page', () => {
     const card = await screen.findByRole('region', { name: 'Next available' })
     await within(card).findAllByRole('link', { name: /^Book 9:00 am/ })
 
-    await user.click(within(card).getByRole('radio', { name: 'Deep clean a kitchen' }))
+    await user.selectOptions(within(card).getByRole('combobox', { name: 'Service' }), CLEAN)
     // The old times stay on screen, so nothing jumps, but lead nowhere.
     expect(within(card).getByText('9:00 am')).toBeInTheDocument()
     expect(within(card).queryByRole('link', { name: /^Book 9:00 am/ })).toBeNull()
 
     answer()
     const link = await within(card).findByRole('link', { name: /^Book 9:00 am/ })
-    expect(link.getAttribute('href')).toContain('service=30000000-0000-4000-8000-000000000002')
+    expect(link.getAttribute('href')).toContain(`service=${CLEAN}`)
   })
 
-  it('moves between days with the arrow keys and announces only a short summary', async () => {
+  it('announces only a short summary when the day changes', async () => {
     stubPro()
     const { user } = renderApp(PRO)
-
     const card = await screen.findByRole('region', { name: 'Next available' })
-    const [first, second] = (await within(card).findAllByRole('tab')) as [HTMLElement, HTMLElement]
-    expect(first).toHaveAttribute('tabindex', '0')
-    expect(second).toHaveAttribute('tabindex', '-1')
-    expect(within(card).getByRole('status')).toHaveTextContent(/^2 free times, Tomorrow, /)
+    await within(card).findByRole('grid')
+    expect(within(card).getByRole('status')).toHaveTextContent(
+      `2 free times, ${longDate(daysFromNow(1))}`
+    )
 
-    first.focus()
-    await user.keyboard('{ArrowRight}')
-    expect(second).toHaveFocus()
-    expect(second).toHaveAttribute('aria-selected', 'true')
-    expect(second).toHaveAttribute('tabindex', '0')
-    expect(first).toHaveAttribute('tabindex', '-1')
-
-    await user.keyboard('{ArrowRight}')
-    expect(first).toHaveFocus()
-    await user.keyboard('{End}')
-    expect(second).toHaveFocus()
-    await user.keyboard('{Home}')
-    expect(first).toHaveFocus()
-
-    // The times are listed for reading, not offered as buttons before booking exists.
+    await showMonthOf(user, card, 2)
+    await user.click(dayButton(card, 2))
+    expect(within(card).getByRole('status')).toHaveTextContent(
+      `2 free times, ${longDate(daysFromNow(2))}`
+    )
+    // The times lead on to booking as links, not buttons.
     expect(within(card).queryByRole('button', { name: '9:00 am' })).not.toBeInTheDocument()
-    expect(card.querySelectorAll('[aria-live]')).toHaveLength(0)
   })
 
   it('starts with the shortest service, whatever order the pro listed them in', async () => {
@@ -175,8 +209,10 @@ describe('a pro’s public page', () => {
     renderApp(PRO)
 
     const card = await screen.findByRole('region', { name: 'Next available' })
-    await within(card).findByRole('tab', { name: /^Tomorrow/ })
-    expect(within(card).getByRole('radio', { name: 'Fix a leaking tap' })).toBeChecked()
+    await within(card).findByRole('grid')
+    expect(within(card).getByRole('combobox', { name: 'Service' })).toHaveDisplayValue(
+      'Fix a leaking tap'
+    )
     expect(durations).toEqual([60])
   })
 
@@ -193,31 +229,28 @@ describe('a pro’s public page', () => {
     const card = await screen.findByRole('region', { name: 'Next available' })
     expect(await within(card).findByText('Fully booked for the next 30 days.')).toBeInTheDocument()
 
-    await user.click(within(card).getByRole('radio', { name: 'Deep clean a kitchen' }))
+    await user.selectOptions(within(card).getByRole('combobox', { name: 'Service' }), CLEAN)
     expect(await within(card).findByText('Too long for one visit.')).toBeInTheDocument()
     expect(within(card).getByText(/works at most 1 hr 30 min in one go/)).toBeInTheDocument()
     expect(within(card).getByRole('status')).toHaveTextContent('No working stretch is long enough')
   })
 
-  it('shows a week of days first and offers the later ones', async () => {
+  it('offers every free day on the calendar, however many there are', async () => {
     stubPro()
     server.use(
       http.get('*/api/v1/providers/:id/slots', ({ request }) =>
         HttpResponse.json(
-          slots(Number(new URL(request.url).searchParams.get('durationMinutes')), 10)
+          slots(Number(new URL(request.url).searchParams.get('durationMinutes')), 30)
         )
       )
     )
     const { user } = renderApp(PRO)
-
     const card = await screen.findByRole('region', { name: 'Next available' })
-    await within(card).findByRole('tab', { name: /^Tomorrow/ })
-    expect(within(card).getAllByRole('tab')).toHaveLength(7)
+    await within(card).findByRole('grid')
 
-    await user.click(within(card).getByRole('button', { name: '3 more days' }))
-    expect(within(card).getAllByRole('tab')).toHaveLength(10)
-    await user.click(within(card).getByRole('button', { name: 'Show fewer days' }))
-    expect(within(card).getAllByRole('tab')).toHaveLength(7)
+    await showMonthOf(user, card, 30)
+    await user.click(dayButton(card, 30))
+    expect(within(card).getByRole('heading', { name: heading(30) })).toBeInTheDocument()
   })
 
   it('says when a pro has no hours to book', async () => {
