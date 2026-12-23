@@ -24,7 +24,7 @@ import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
 import { type Booking, type BookingViewer, useBooking } from './api'
 import { BookingActions } from './booking-actions'
 import { bookingDay, describeStatus, momentLabel, timelineLabel, timeRange } from './format'
-import { StatusBadge } from './status-badge'
+import { StatusText } from './status-text'
 import { useBookingControls } from './use-booking-controls'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -119,7 +119,7 @@ function Loaded({ booking }: { booking: Booking }) {
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
-        <StatusBadge status={booking.status} className="px-3 py-1 text-sm" />
+        <StatusText status={booking.status} className="text-base" />
         <span className="text-muted-foreground text-sm">Booking {booking.id.slice(0, 8)}</span>
       </div>
       <h1

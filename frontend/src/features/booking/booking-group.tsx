@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { type Booking, type BookingGroup, useBookingGroup } from './api'
 import { BookingActions, type BookingControls } from './booking-actions'
 import { bookingDay, timeRange } from './format'
-import { StatusBadge } from './status-badge'
+import { StatusText } from './status-text'
 
 interface GroupProps {
   group: BookingGroup
@@ -117,7 +117,7 @@ export function CustomerBookingRow({ booking }: { booking: Booking }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3 className="break-words font-semibold leading-snug">{booking.service.title}</h3>
-          <StatusBadge status={booking.status} />
+          <StatusText status={booking.status} />
         </div>
         <p className="mt-1 text-muted-foreground text-sm">
           with {booking.pro.displayName} · {bookingDay(booking.scheduledStart, zone)},{' '}
@@ -194,7 +194,7 @@ export function ProJobCard({
         <h3 id={titleId} className="break-words font-semibold">
           {booking.service.title}
         </h3>
-        <StatusBadge status={booking.status} />
+        <StatusText status={booking.status} />
       </div>
       <p className="text-muted-foreground text-sm">for {booking.customer.displayName}</p>
       <p className="mt-3 flex items-start gap-2 text-sm">
