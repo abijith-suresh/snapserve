@@ -46,7 +46,7 @@ export function BookingProgress({
             {step.key === 'review' && review ? (
               review
             ) : (
-              <p className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] items-baseline gap-x-3">
+              <p className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
                 <span
                   className={cn(
                     'break-words',

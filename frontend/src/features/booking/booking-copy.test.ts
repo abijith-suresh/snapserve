@@ -116,7 +116,7 @@ const CASES: Case[] = [
     name: 'completed, not reviewed',
     booking: booking(completed),
     stage: 'unreviewed',
-    CUSTOMER: ['The job is done', 'One thing left: tell others how Ramesh did.', 'Completed'],
+    CUSTOMER: ['The job is done', 'Your review is the last step.', 'Completed'],
     PROVIDER: [
       'Job completed',
       'Kavitha hasn’t reviewed it yet. Nothing for you to do.',
@@ -258,7 +258,7 @@ describe('the pro asked to reply', () => {
   it('says a review is in and what can be done with it', () => {
     expect(summaryOf(waiting, 'PROVIDER', NOW)).toMatchObject({
       headline: 'Kavitha reviewed this job',
-      next: 'You can reply to it once, below.',
+      next: 'Your reply is the last step.',
       tone: 'waiting',
     })
   })

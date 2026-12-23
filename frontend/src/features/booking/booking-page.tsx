@@ -116,7 +116,7 @@ function Loaded({ booking }: { booking: Booking }) {
       asChild
       size="lg"
       variant={booking.actions.includes('COMPLETE') ? 'outline' : 'default'}
-      className="h-auto min-h-12 flex-wrap whitespace-normal py-2"
+      className="h-auto min-h-12 basis-full flex-wrap whitespace-normal py-2 sm:basis-auto"
     >
       <a href={`tel:${other.phone.replace(/[^+\d]/g, '')}`}>
         <Phone aria-hidden="true" />

@@ -98,9 +98,9 @@ const SUMMARY: Summaries = {
     }),
   },
   unreviewed: {
-    CUSTOMER: ({ pro }) => ({
+    CUSTOMER: () => ({
       headline: 'The job is done',
-      next: `One thing left: tell others how ${pro} did.`,
+      next: 'Your review is the last step.',
       tone: 'waiting',
     }),
     PROVIDER: ({ customer }) => ({
@@ -119,7 +119,7 @@ const SUMMARY: Summaries = {
       booking.canReply
         ? {
             headline: `${customer} reviewed this job`,
-            next: 'You can reply to it once, below.',
+            next: 'Your reply is the last step.',
             tone: 'waiting',
           }
         : {
