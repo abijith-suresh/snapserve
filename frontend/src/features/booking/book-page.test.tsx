@@ -1,6 +1,6 @@
 import { onlineManager } from '@tanstack/react-query'
-import { act, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { NETWORK_ERROR } from '@/features/auth/server-errors'
 import { localDate } from '@/features/discovery/format'
 import { endSession, startSession } from '@/shared/api/session'
@@ -129,70 +129,31 @@ function booking(body: CreateBookingRequest): Booking {
   }
 }
 
+// What was typed is kept in the tab; each test starts with a fresh one.
+beforeEach(() => sessionStorage.clear())
+
+/** A link with everything the first step asks. */
+const chosen = (service = TAP, extra = '') =>
+  `${BOOK}?service=${service}${extra}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
+const HOURLY = chosen(CLEAN, '&duration=150')
+
+const stepHeading = (step: 1 | 2 | 3) =>
+  screen.findByRole('heading', { level: 2, name: new RegExp(`^Step ${step} of 3`) })
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+
+/** Renders the review of a fully chosen booking; the saved address fills the second step. */
+async function review(path = chosen()) {
+  const app = renderApp(`${path}&step=3`)
+  await screen.findByRole('button', { name: 'Send request' })
+  return app
+}
+
+const query = (router: { state: { location: { search: string } } }) =>
+  new URLSearchParams(router.state.location.search)
+
 describe('booking a pro', () => {
-  it('keeps what was typed through a failed refetch, and drops the form once the pro is gone', async () => {
-    customer()
-    stubPro()
-    const { user, queryClient } = renderApp(`${BOOK}?service=${TAP}`)
-    const note = await screen.findByLabelText('Note for Ravi')
-    await user.type(note, 'Use the side gate')
-
-    server.use(http.get('*/api/v1/providers/:id', () => problem(400, 'Something is off')))
-    await act(() => queryClient.invalidateQueries())
-    expect(screen.getByLabelText('Note for Ravi')).toHaveValue('Use the side gate')
-
-    server.use(http.get('*/api/v1/providers/:id', () => problem(404, 'There is no such pro')))
-    await act(() => queryClient.invalidateQueries())
-    expect(await screen.findByText('This pro isn’t listed')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Note for Ravi')).not.toBeInTheDocument()
-  })
-
-  it('sends guests to log in and brings them back to their choices', async () => {
-    endSession()
-    stubPro()
-    const path = `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    const { router } = renderApp(path)
-
-    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
-    const returnTo = new URLSearchParams(router.state.location.search).get('returnTo')
-    const back = new URL(returnTo ?? '', 'http://localhost')
-    expect(back.pathname).toBe(BOOK)
-    expect(parseBookState(back.searchParams)).toEqual({
-      service: TAP,
-      duration: null,
-      date: tomorrow,
-      start: NINE,
-    })
-  })
-
-  it('starts from a time picked on the pro’s page', async () => {
-    customer()
-    stubPro()
-    const { user, router } = renderApp('/pros/' + PRO_ID)
-
-    const slot = await screen.findByRole('link', { name: /^Book 9:00 am/ })
-    await user.click(slot)
-
-    await waitFor(() => expect(router.state.location.pathname).toBe(BOOK))
-    expect(await screen.findByRole('radio', { name: /Fix a leaking tap/ })).toBeChecked()
-    expect(await screen.findByRole('radio', { name: '9:00 am' })).toBeChecked()
-  })
-
-  it('shows hourly work as the rate times the hours, as an estimate', async () => {
-    customer()
-    stubPro()
-    const { user } = renderApp(`${BOOK}?service=${CLEAN}`)
-
-    const length = await screen.findByRole('combobox', { name: 'Length' })
-    expect(within(length).getAllByRole('option')[0]).toHaveTextContent('2 hours')
-    await user.selectOptions(length, '150')
-
-    expect(screen.getByText(/₹350 an hour × 2 hr 30 min =/)).toBeInTheDocument()
-    expect(screen.getByTestId('summary-total')).toHaveTextContent('₹875')
-    expect(screen.getByText('Estimated price')).toBeInTheDocument()
-  })
-
-  it('sends the request with the prefilled address and opens the booking', async () => {
+  it('goes from service and time to the address to one review, then sends it', async () => {
     customer()
     stubPro()
     let sent: CreateBookingRequest | undefined
@@ -204,28 +165,36 @@ describe('booking a pro', () => {
     )
     const { user, router } = renderApp(BOOK)
 
+    expect(await stepHeading(1)).toHaveTextContent('Service and time')
     await user.click(await screen.findByRole('radio', { name: /Fix a leaking tap/ }))
-    expect(screen.getByTestId('summary-total')).toHaveTextContent('₹499')
-    expect(screen.getByText('Fixed price')).toBeInTheDocument()
     await user.click(await screen.findByRole('radio', { name: '9:30 am' }))
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    expect(screen.getByLabelText('City')).toHaveDisplayValue('Kochi')
-    await waitFor(() =>
-      expect(screen.getByRole('checkbox', { name: /saved address/ })).toBeChecked()
-    )
-    await user.type(screen.getByLabelText('Note for Ravi'), 'Under the kitchen sink')
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await user.click(button('Continue'))
+
+    // The new step takes focus, so it is announced.
+    const second = await stepHeading(2)
+    expect(second).toHaveTextContent('Address')
+    await waitFor(() => expect(second).toHaveFocus())
+    expect(await screen.findByText('12 Marine Drive')).toBeInTheDocument()
+    expect(screen.queryByLabelText('House or flat, and street')).toBeNull()
+    await user.type(screen.getByLabelText('Note (optional)'), 'Under the kitchen sink')
+    await user.click(button('Continue'))
+
+    await waitFor(async () => expect(await stepHeading(3)).toHaveFocus())
+    expect(screen.getAllByText('Fix a leaking tap')).toHaveLength(1)
+    expect(screen.getAllByText('₹499')).toHaveLength(1)
+    expect(screen.getByText('9:30 am – 10:30 am')).toBeInTheDocument()
+    expect(screen.getByText('Under the kitchen sink')).toBeInTheDocument()
+    expect(screen.queryByText('estimate')).toBeNull()
+    // The address and note are personal: never in the URL.
+    expect(router.state.location.search).not.toMatch(/Marine|kitchen|682001/)
+    await user.click(button('Send request'))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
     expect(sent).toMatchObject({
       providerId: PRO_ID,
       offeringId: TAP,
       start: NINE_THIRTY,
-      addressLine1: '12 Marine Drive',
-      citySlug: 'kochi',
-      postalCode: '682001',
+      ...ADDRESS,
       note: 'Under the kitchen sink',
       saveAddress: true,
       expectedTerms: {
@@ -239,13 +208,169 @@ describe('booking a pro', () => {
     })
     expect(sent?.durationMinutes).toBeUndefined()
     expect(await screen.findByText('Request sent to Ravi')).toBeInTheDocument()
-    expect(screen.getByText('Requested')).toBeInTheDocument()
+    expect(sessionStorage.length).toBe(0)
     // The banner is for this visit: a reload or Back won't announce the request again.
     await waitFor(() => expect(router.state.location.state).toBeNull())
     expect(screen.getByText('Request sent to Ravi')).toBeInTheDocument()
   })
 
-  it('shows a price the pro raised meanwhile and books it with one click', async () => {
+  it('prices hourly work by the chosen length, and says once that it is an estimate', async () => {
+    customer()
+    stubPro()
+    const { user } = renderApp(`${BOOK}?service=${CLEAN}`)
+
+    const length = await screen.findByRole('combobox', { name: 'Length' })
+    expect(within(length).getAllByRole('option')[0]).toHaveTextContent('2 hours')
+    await user.selectOptions(length, '150')
+    expect(screen.getByText('₹875')).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('radio', { name: '9:00 am' }))
+    await user.click(button('Continue'))
+    await screen.findByText('12 Marine Drive')
+    await user.click(button('Continue'))
+
+    await stepHeading(3)
+    expect(screen.getByText('9:00 am – 11:30 am')).toBeInTheDocument()
+    expect(screen.getByText('₹875')).toBeInTheDocument()
+    expect(screen.getAllByText(/estimate/i)).toHaveLength(1)
+  })
+
+  it('opens at the address when a time was picked on the pro’s page', async () => {
+    customer()
+    stubPro()
+    const { user, router } = renderApp(`/pros/${PRO_ID}`)
+
+    await user.click(await screen.findByRole('link', { name: /^Book 9:00 am/ }))
+
+    await stepHeading(2)
+    expect(router.state.location.pathname).toBe(BOOK)
+    expect(query(router).get('service')).toBe(TAP)
+    expect(query(router).get('start')).toBe(NINE)
+    expect(query(router).get('step')).toBe('2')
+  })
+
+  it('doesn’t open a step before the ones ahead of it are complete', async () => {
+    customer()
+    stubPro()
+    const { router } = renderApp(`${BOOK}?service=${TAP}&step=3`)
+
+    await stepHeading(1)
+    await waitFor(() => expect(query(router).get('step')).toBe('1'))
+    cleanup()
+
+    server.use(http.get('*/api/v1/me/address', () => HttpResponse.json({})))
+    const second = renderApp(`${chosen()}&step=3`)
+    await stepHeading(2)
+    await waitFor(() => expect(query(second.router).get('step')).toBe('2'))
+  })
+
+  it('goes back one step at a time, keeping what was chosen', async () => {
+    customer()
+    stubPro()
+    const { user, router } = renderApp(`${BOOK}?service=${TAP}`)
+
+    await user.click(await screen.findByRole('radio', { name: '9:00 am' }))
+    await user.click(button('Continue'))
+    await screen.findByText('12 Marine Drive')
+    await user.type(screen.getByLabelText('Note (optional)'), 'Side gate')
+    await user.click(button('Continue'))
+    await stepHeading(3)
+
+    await act(() => router.navigate(-1))
+    await stepHeading(2)
+    expect(screen.getByLabelText('Note (optional)')).toHaveValue('Side gate')
+    await act(() => router.navigate(-1))
+    await stepHeading(1)
+    expect(screen.getByRole('radio', { name: '9:00 am' })).toBeChecked()
+  })
+
+  it('returns to the review after an edit, and Back still goes one step', async () => {
+    customer()
+    stubPro()
+    const { user, router } = renderApp(`${BOOK}?service=${TAP}`)
+    await user.click(await screen.findByRole('radio', { name: '9:00 am' }))
+    await user.click(button('Continue'))
+    await screen.findByText('12 Marine Drive')
+    await user.click(button('Continue'))
+    await stepHeading(3)
+
+    await user.click(button('Edit time'))
+    await stepHeading(1)
+    await user.click(await screen.findByRole('radio', { name: '9:30 am' }))
+    await user.click(button('Continue'))
+
+    await stepHeading(3)
+    expect(screen.getByText('9:30 am – 10:30 am')).toBeInTheDocument()
+    expect(query(router).get('start')).toBe(NINE_THIRTY)
+
+    await user.click(button('Edit note'))
+    await user.type(await screen.findByLabelText('Note (optional)'), 'Ring twice')
+    await user.click(button('Continue'))
+    await stepHeading(3)
+    expect(screen.getByText('Ring twice')).toBeInTheDocument()
+
+    // The step behind the review is still the address, with the new time kept.
+    await act(() => router.navigate(-1))
+    await stepHeading(2)
+    expect(query(router).get('start')).toBe(NINE_THIRTY)
+  })
+
+  it('keeps the choices, address and note through a reload', async () => {
+    customer()
+    stubPro()
+    const { user, router } = renderApp(`${chosen()}&step=2`)
+    await user.click(await screen.findByRole('button', { name: 'Use another address' }))
+    await user.type(screen.getByLabelText('House or flat, and street'), '4 Beach Road')
+    await user.type(screen.getByLabelText('PIN code'), '682002')
+    await user.type(screen.getByLabelText('Note (optional)'), 'Blue door')
+    await user.click(button('Continue'))
+    await stepHeading(3)
+    const url = router.state.location.pathname + router.state.location.search
+    cleanup()
+
+    renderApp(url)
+    await stepHeading(3)
+    expect(screen.getByText('4 Beach Road')).toBeInTheDocument()
+    expect(screen.getByText('Blue door')).toBeInTheDocument()
+  })
+
+  it('comes back to the same step after the session runs out', async () => {
+    customer()
+    stubPro()
+    const { user, router } = await review()
+    await user.click(button('Edit note'))
+    await user.type(await screen.findByLabelText('Note (optional)'), 'Blue door')
+    await user.click(button('Continue'))
+    await stepHeading(3)
+
+    act(() => endSession())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    expect(screen.getByText('Your session ended. Log in again to continue.')).toBeInTheDocument()
+
+    act(() => customer())
+    await stepHeading(3)
+    expect(screen.getByText('Blue door')).toBeInTheDocument()
+  })
+
+  it('sends guests to log in and brings them back to their choices', async () => {
+    endSession()
+    stubPro()
+    const { router } = renderApp(`${chosen()}&step=2`)
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    const returnTo = query(router).get('returnTo')
+    const back = new URL(returnTo ?? '', 'http://localhost')
+    expect(back.pathname).toBe(BOOK)
+    expect(back.searchParams.get('step')).toBe('2')
+    expect(parseBookState(back.searchParams)).toEqual({
+      service: TAP,
+      duration: null,
+      date: tomorrow,
+      start: NINE,
+    })
+  })
+
+  it('shows a price the pro raised meanwhile and books it once agreed', async () => {
     customer()
     stubPro()
     const sent = reviseOnce({
@@ -259,32 +384,23 @@ describe('booking a pro', () => {
       agreedPrice: 800,
       estimate: false,
     })
-    const { user, router } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    await user.type(screen.getByLabelText('Note for Ravi'), 'Under the sink')
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    const { user, router } = await review()
+    await user.click(button('Send request'))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Ravi changed this service')
-    expect(alert).toHaveTextContent(/Price:\s*₹499 → , now ₹800/)
-    expect(screen.getByTestId('summary-total')).toHaveTextContent('₹800')
-    expect(alert).toHaveTextContent('Your time, address and note are kept.')
-    // Everything entered is still there.
-    expect(screen.getByRole('radio', { name: '9:00 am' })).toBeChecked()
-    expect(screen.getByLabelText('Note for Ravi')).toHaveValue('Under the sink')
+    expect(alert).toHaveTextContent('This service’s price changed.')
+    await waitFor(() => expect(alert).toHaveFocus())
+    expect(screen.getByText('₹800')).toBeInTheDocument()
+    expect(screen.getByText('₹499')).toHaveTextContent('was ₹499')
+    expect(query(router).get('step')).toBe('3')
 
-    await user.click(within(alert).getByRole('button', { name: 'Book at ₹800' }))
+    await user.click(button('Agree and send'))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
     expect(sent).toHaveLength(2)
     expect(sent[0]).toMatchObject({ expectedPrice: 499 })
     expect(sent[1]).toMatchObject({
       start: NINE,
       ...ADDRESS,
-      note: 'Under the sink',
       expectedTerms: { pricingType: 'FIXED', price: 800, durationMinutes: 60 },
       expectedPrice: 800,
     })
@@ -304,24 +420,17 @@ describe('booking a pro', () => {
       agreedPrice: 1400,
       estimate: true,
     })
-    const { user, router } = renderApp(
-      `${BOOK}?service=${CLEAN}&duration=150&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    expect(screen.getByTestId('summary-total')).toHaveTextContent('₹875')
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    const { user, router } = await review(HOURLY)
+    await user.click(button('Send request'))
 
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(/Shortest booking:\s*2 hours → , now 4 hours/)
-    expect(alert).toHaveTextContent(/Your booking:\s*2 hr 30 min → , now 4 hours/)
-    expect(alert).toHaveTextContent(/Estimated total:\s*₹875 → , now ₹1,400/)
-    expect(screen.getByRole('combobox', { name: 'Length' })).toHaveValue('240')
-    expect(new URLSearchParams(router.state.location.search).get('duration')).toBe('240')
-    expect(await screen.findByRole('radio', { name: '9:00 am' })).toBeChecked()
+    expect(await screen.findByRole('alert')).toHaveTextContent('price and length changed')
+    expect(screen.getByText('Now 4 hours, was 2 hr 30 min.')).toBeInTheDocument()
+    expect(screen.getByText('The shortest booking is now 4 hours.')).toBeInTheDocument()
+    expect(screen.getByText('₹1,400')).toBeInTheDocument()
+    expect(query(router).get('duration')).toBe('240')
 
-    await user.click(within(alert).getByRole('button', { name: 'Book at ₹1,400 (estimate)' }))
+    await waitFor(() => expect(button('Agree and send')).toBeEnabled())
+    await user.click(button('Agree and send'))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
     expect(sent[1]).toMatchObject({
       start: NINE,
@@ -345,31 +454,24 @@ describe('booking a pro', () => {
       agreedPrice: 499,
       estimate: false,
     })
-    const { user } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    const { user } = await review()
+    await user.click(button('Send request'))
 
-    const alert = await screen.findByText('Ravi changed this service')
-    expect(alert.closest('[role="alert"]')).toHaveTextContent(
-      /Length:\s*1 hour → , now 1 hr 30 min/
+    await stepHeading(1)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This service changed and your time no longer fits.'
     )
-    // 9:00 doesn't fit 90 minutes: the time step says so, and booking asks for a new time.
-    const card = alert.closest('[role="alert"]') as HTMLElement
-    await waitFor(() => expect(card).toHaveTextContent('Choose another time, then book.'))
-    expect(card).not.toHaveTextContent('Your time, address and note are kept')
-    expect(
-      screen.getByText('The times below are up to date.', { exact: false })
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Book at ₹499' }))
-    expect(screen.getByRole('heading', { name: /When should they come/ })).toHaveFocus()
+    await user.click(button('Continue'))
+    expect(screen.getByText('Choose a start time')).toBeInTheDocument()
     expect(sent).toHaveLength(1)
 
     await user.click(screen.getByRole('radio', { name: '9:30 am' }))
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await user.click(button('Continue'))
+
+    // Straight back to the review, which still says what changed.
+    await stepHeading(3)
+    expect(screen.getByText('Now 1 hr 30 min, was 1 hour.')).toBeInTheDocument()
+    await user.click(button('Agree and send'))
     await waitFor(() => expect(sent).toHaveLength(2))
     expect(sent[1]).toMatchObject({
       start: NINE_THIRTY,
@@ -378,7 +480,7 @@ describe('booking a pro', () => {
     })
   })
 
-  it('drops the changed-terms alert, and its price, once a choice changes', async () => {
+  it('drops the changed terms, and their price, once the length is changed', async () => {
     customer()
     stubPro()
     reviseOnce({
@@ -392,20 +494,20 @@ describe('booking a pro', () => {
       agreedPrice: 1000,
       estimate: true,
     })
-    const { user } = renderApp(
-      `${BOOK}?service=${CLEAN}&duration=150&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
-    await screen.findByRole('button', { name: 'Book at ₹1,000 (estimate)' })
+    const { user } = await review(HOURLY)
+    await user.click(button('Send request'))
+    await screen.findByRole('button', { name: 'Agree and send' })
+    expect(screen.getByText('Now ₹400 an hour, was ₹350 an hour.')).toBeInTheDocument()
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Length' }), '180')
+    await user.click(button('Edit service'))
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Length' }), '180')
+    await user.click(await screen.findByRole('radio', { name: '9:00 am' }))
+    await user.click(button('Continue'))
 
-    expect(screen.getByTestId('summary-total')).toHaveTextContent('₹1,200')
-    expect(screen.queryByRole('button', { name: /^Book at/ })).toBeNull()
-    expect(screen.queryByText('Ravi changed this service')).toBeNull()
+    await stepHeading(3)
+    expect(screen.getByText('₹1,200')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Agree and send' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('agrees with the server’s own figure, again after a request that fails', async () => {
@@ -439,15 +541,10 @@ describe('booking a pro', () => {
         return HttpResponse.json(booking(body), { status: 201 })
       })
     )
-    const { user, router } = renderApp(
-      `${BOOK}?service=${CLEAN}&duration=150&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    const { user, router } = await review(HOURLY)
+    await user.click(button('Send request'))
 
-    const agree = { name: 'Book at ₹833.33 (estimate)' }
+    const agree = { name: 'Agree and send' }
     await user.click(await screen.findByRole('button', agree))
     expect(await screen.findByText(NETWORK_ERROR)).toBeInTheDocument()
     await user.click(screen.getByRole('button', agree))
@@ -457,6 +554,32 @@ describe('booking a pro', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
     expect(sent.map((body) => body.expectedPrice)).toEqual([875, 833.32, 833.32, 833.32])
+  })
+
+  it('sends one request however often the button is pressed', async () => {
+    customer()
+    stubPro()
+    let attempts = 0
+    let answer: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    server.use(
+      http.post('*/api/v1/bookings', async ({ request }) => {
+        attempts += 1
+        await held
+        return HttpResponse.json(booking((await request.json()) as CreateBookingRequest), {
+          status: 201,
+        })
+      })
+    )
+    const { user, router } = await review()
+    await user.dblClick(button('Send request'))
+    await user.click(button('Sending your request…'))
+    answer()
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
+    expect(attempts).toBe(1)
   })
 
   it('fails a request at once when offline, and never sends it later', async () => {
@@ -469,18 +592,13 @@ describe('booking a pro', () => {
         return HttpResponse.error()
       })
     )
-    const { user } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
+    const { user } = await review()
     onlineManager.setOnline(false)
     try {
-      await user.click(screen.getByRole('button', { name: 'Send request' }))
+      await user.click(button('Send request'))
 
       expect(await screen.findByText(NETWORK_ERROR)).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled()
+      expect(button('Send request')).toBeEnabled()
     } finally {
       await act(async () => onlineManager.setOnline(true))
     }
@@ -520,18 +638,13 @@ describe('booking a pro', () => {
         return HttpResponse.json(booking(body), { status: 201 })
       })
     )
-    const { user, router } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
-    await user.click(await screen.findByRole('button', { name: 'Book at ₹800' }))
+    const { user, router } = await review()
+    await user.click(button('Send request'))
+    await user.click(await screen.findByRole('button', { name: 'Agree and send' }))
 
-    const again = await screen.findByRole('button', { name: 'Book at ₹900' })
-    expect(screen.getByRole('alert')).toHaveTextContent(/Price:\s*₹800 → , now ₹900/)
-    await user.click(again)
+    expect(await screen.findByText('₹900')).toBeInTheDocument()
+    expect(screen.getByText('₹800')).toHaveTextContent('was ₹800')
+    await user.click(await screen.findByRole('button', { name: 'Agree and send' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
     expect(sent.map((body) => body.expectedPrice)).toEqual([499, 800, 900])
@@ -546,23 +659,19 @@ describe('booking a pro', () => {
         HttpResponse.json(publicProvider({ offerings: offerings.filter((o) => o.id === CLEAN) }))
       )
     )
-    renderApp(`${BOOK}?service=${TAP}`)
+    renderApp(`${chosen()}&step=3`)
 
-    const services = await screen.findByRole('group', { name: 'Service' })
-    expect(within(services).getByRole('alert')).toHaveTextContent(
-      'Ravi no longer offers that service. Choose another.'
+    await stepHeading(1)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That service is no longer offered. Choose another one.'
     )
-    expect(within(services).getByRole('radio', { name: /kitchen/ })).not.toBeChecked()
-    expect(screen.getByTestId('summary-total')).toHaveTextContent('–')
+    expect(screen.getByRole('radio', { name: /kitchen/ })).not.toBeChecked()
   })
 
   it('doesn’t keep checking a time once its service has gone', async () => {
     customer()
     stubPro()
-    const { queryClient } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-    expect(await screen.findByRole('radio', { name: '9:00 am' })).toBeChecked()
+    const { queryClient } = await review()
 
     const { offerings } = publicProvider()
     server.use(
@@ -572,11 +681,11 @@ describe('booking a pro', () => {
     )
     await act(() => queryClient.invalidateQueries())
 
-    expect(await screen.findByText(/no longer offers that service/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled()
+    expect(await screen.findByText(/no longer offered/)).toBeInTheDocument()
+    expect(button('Continue')).toBeEnabled()
   })
 
-  it('leaves nothing chosen when the service is paused while booking it', async () => {
+  it('goes back to the services when the service is paused while booking it', async () => {
     customer()
     stubPro()
     const all = publicProvider().offerings
@@ -592,20 +701,51 @@ describe('booking a pro', () => {
         return problem(409, 'Paused.', { offeringId: 'Paused.' })
       })
     )
-    const { user } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    const { user } = await review()
+    await user.click(button('Send request'))
 
-    const services = screen.getByRole('group', { name: 'Service' })
-    expect(await within(services).findByRole('alert')).toHaveTextContent(
-      'Ravi no longer offers that service. Choose another.'
+    await stepHeading(1)
+    expect(screen.getByRole('alert')).toHaveTextContent('That service is no longer offered.')
+    expect(screen.queryByRole('radio', { name: /leaking tap/ })).toBeNull()
+    expect(screen.getByRole('radio', { name: /kitchen/ })).not.toBeChecked()
+  })
+
+  it('says the pro isn’t listed when they are suspended while booking', async () => {
+    customer()
+    stubPro()
+    server.use(
+      http.post('*/api/v1/bookings', () => {
+        server.use(http.get('*/api/v1/providers/:id', () => problem(404, 'There is no such pro')))
+        return problem(404, 'There is no such pro')
+      })
     )
-    expect(within(services).queryByRole('radio', { name: /leaking tap/ })).toBeNull()
-    expect(within(services).getByRole('radio', { name: /kitchen/ })).not.toBeChecked()
+    const { user } = await review()
+    await user.click(button('Send request'))
+
+    expect(
+      await screen.findByRole('heading', { name: 'This pro isn’t listed' })
+    ).toBeInTheDocument()
+  })
+
+  it('says so when the pro stops taking bookings while booking', async () => {
+    customer()
+    stubPro()
+    server.use(
+      http.post('*/api/v1/bookings', () => {
+        server.use(
+          http.get('*/api/v1/providers/:id', () =>
+            HttpResponse.json(publicProvider({ bookable: false }))
+          )
+        )
+        return problem(409, 'This pro is not taking bookings right now')
+      })
+    )
+    const { user } = await review()
+    await user.click(button('Send request'))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Not taking bookings right now' })
+    ).toBeInTheDocument()
   })
 
   it('doesn’t prefill an address from a city the pro doesn’t serve', async () => {
@@ -616,17 +756,32 @@ describe('booking a pro', () => {
         HttpResponse.json({ line1: '4 MG Road', city: 'Bengaluru', postalCode: '560001' })
       )
     )
-    renderApp(BOOK)
+    renderApp(`${chosen()}&step=2`)
 
     expect(await screen.findByText(/Your saved address is in Bengaluru/)).toBeInTheDocument()
     expect(screen.getByLabelText('House or flat, and street')).toHaveValue('')
     expect(screen.getByLabelText('PIN code')).toHaveValue('')
     await waitFor(() =>
-      expect(screen.getByRole('checkbox', { name: /saved address/ })).not.toBeChecked()
+      expect(screen.getByRole('checkbox', { name: 'Save as my address' })).not.toBeChecked()
     )
   })
 
-  it('keeps what was typed while the saved address was still loading', async () => {
+  it('keeps no address the customer didn’t type', async () => {
+    customer()
+    stubPro()
+    server.use(
+      http.get('*/api/v1/me/address', () =>
+        HttpResponse.json({ line1: '4 MG Road', city: 'Bengaluru', postalCode: '560001' })
+      )
+    )
+    renderApp(`${chosen()}&step=2`)
+
+    await screen.findByLabelText('House or flat, and street')
+    // An empty form is no draft: it would stand in the way of a saved address later.
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('never shows an empty form that the saved address would then replace', async () => {
     customer()
     stubPro()
     let answer: () => void = () => undefined
@@ -639,15 +794,13 @@ describe('booking a pro', () => {
         return HttpResponse.json({ line1: '12 Marine Drive', city: 'Kochi', postalCode: '682001' })
       })
     )
-    const { user, queryClient } = renderApp(BOOK)
+    renderApp(`${chosen()}&step=2`)
 
-    const line1 = await screen.findByLabelText('House or flat, and street')
-    await user.type(line1, '4 Beach Road')
+    expect(await screen.findByText('Loading your address')).toBeInTheDocument()
+    expect(screen.queryByLabelText('House or flat, and street')).toBeNull()
+    expect(button('Continue')).toBeDisabled()
     answer()
-    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
-    // The hint about replacing the saved address shows the response has reached the page.
-    await screen.findByText('Make this my saved address for next time.', { exact: false })
-    expect(line1).toHaveValue('4 Beach Road')
+    expect(await screen.findByText('12 Marine Drive')).toBeInTheDocument()
   })
 
   it('clears the chosen time when another day is picked', async () => {
@@ -667,17 +820,18 @@ describe('booking a pro', () => {
         })
       )
     )
-    const { user, router } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
+    const { user, router } = renderApp(`${chosen()}&step=1`)
     expect(await screen.findByRole('radio', { name: '9:00 am' })).toBeChecked()
 
     await user.click(screen.getAllByRole('radio', { name: /1 free time/ })[1] as HTMLElement)
 
-    expect(new URLSearchParams(router.state.location.search).get('start')).toBeNull()
+    await waitFor(() => expect(query(router).get('start')).toBeNull())
     expect(screen.getByRole('radio', { name: '9:00 am' })).not.toBeChecked()
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
-    expect(screen.getByRole('heading', { name: /When should they come/ })).toHaveFocus()
+    await user.click(button('Continue'))
+    expect(screen.getByRole('radio', { name: '9:00 am' })).toHaveFocus()
+    expect(screen.getByRole('group', { name: /^Start time/ })).toHaveAccessibleDescription(
+      'Choose a start time'
+    )
   })
 
   it('doesn’t vouch for the time until the new length’s free times arrive', async () => {
@@ -710,60 +864,73 @@ describe('booking a pro', () => {
       agreedPrice: 499,
       estimate: false,
     })
-    const { user } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    const { user } = await review()
+    await user.click(button('Send request'))
 
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Checking that your time still works')
-    expect(alert).not.toHaveTextContent('Your time, address and note are kept')
-    expect(screen.getByRole('button', { name: 'Book at ₹499' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Checking your time…' })).toBeDisabled()
-    expect(screen.getByRole('radio', { name: '9:00 am' })).toBeChecked()
+    expect(await screen.findByRole('button', { name: 'Checking your time…' })).toBeDisabled()
 
     answer()
-    await waitFor(() => expect(alert).toHaveTextContent('Your time, address and note are kept'))
-    expect(screen.getByRole('radio', { name: '9:00 am' })).toBeChecked()
-    expect(screen.getByRole('button', { name: 'Send request' })).toBeEnabled()
+    await waitFor(() => expect(button('Agree and send')).toBeEnabled())
+    expect(screen.getByText('9:00 am – 10:30 am')).toBeInTheDocument()
     expect(sent).toHaveLength(1)
   })
 
   it('starts the form afresh when another account signs in', async () => {
     customer()
     stubPro()
-    const { user } = renderApp(BOOK)
-    await user.type(await screen.findByLabelText('Note for Ravi'), 'Gate code 4411')
+    const { user } = renderApp(`${chosen()}&step=2`)
+    await user.type(await screen.findByLabelText('Note (optional)'), 'Gate code 4411')
 
     act(() => startSession(authResponse({ id: 'someone-else' })))
 
-    expect(await screen.findByLabelText('Note for Ravi')).toHaveValue('')
+    await waitFor(() => expect(screen.getByLabelText('Note (optional)')).toHaveValue(''))
   })
 
-  it('reports every missing step at once and focuses the first', async () => {
+  it('asks for what the first step is missing, and focuses it', async () => {
     customer()
     stubPro()
-    server.use(http.get('*/api/v1/me/address', () => HttpResponse.json({})))
     const { user } = renderApp(BOOK)
 
     await screen.findByRole('radio', { name: /Fix a leaking tap/ })
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await user.click(button('Continue'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a service')
+    expect(screen.getByRole('radio', { name: /Fix a leaking tap/ })).toHaveFocus()
 
-    const services = await screen.findByRole('group', { name: 'Service' })
-    expect(within(services).getByRole('alert')).toHaveTextContent('Choose a service')
-    expect(screen.getByText('Enter the house or flat and street')).toBeInTheDocument()
-    expect(screen.getByText('Enter a 6-digit PIN code')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /What do you need/ })).toHaveFocus()
-
-    // With the service and time chosen, focus goes to the first address problem.
     await user.click(screen.getByRole('radio', { name: /Fix a leaking tap/ }))
-    await user.click(await screen.findByRole('radio', { name: '9:00 am' }))
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
-    await waitFor(() => expect(screen.getByLabelText('House or flat, and street')).toHaveFocus())
-    expect(within(services).queryByRole('alert')).toBeNull()
+    await screen.findByRole('radio', { name: '9:00 am' })
+    expect(screen.queryByText('Choose a service')).toBeNull()
+    await user.click(button('Continue'))
+    expect(screen.getByText('Choose a start time')).toBeInTheDocument()
+  })
+
+  it('checks the address before going on', async () => {
+    customer()
+    stubPro()
+    server.use(http.get('*/api/v1/me/address', () => HttpResponse.json({})))
+    const { user } = renderApp(`${chosen()}&step=2`)
+
+    await user.type(await screen.findByLabelText('PIN code'), '12')
+    await user.click(button('Continue'))
+
+    expect(await screen.findByText('Enter the house or flat and street')).toBeInTheDocument()
+    expect(screen.getByText('Enter a 6-digit PIN code')).toBeInTheDocument()
+    expect(screen.getByLabelText('House or flat, and street')).toHaveFocus()
+  })
+
+  it('goes back to the address when the API refuses part of it', async () => {
+    customer()
+    stubPro()
+    server.use(
+      http.post('*/api/v1/bookings', () =>
+        problem(400, 'Request validation failed', { citySlug: 'Choose a city this pro serves' })
+      )
+    )
+    const { user } = await review()
+    await user.click(button('Send request'))
+
+    await stepHeading(2)
+    expect(await screen.findByText('Choose a city this pro serves')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('City')).toHaveFocus())
   })
 
   it('doesn’t replace the saved address with a different one unless asked', async () => {
@@ -776,28 +943,25 @@ describe('booking a pro', () => {
         return HttpResponse.json(booking(sent), { status: 201 })
       })
     )
-    const { user, router } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
+    const { user, router } = renderApp(`${chosen()}&step=2`)
 
-    const line1 = await screen.findByLabelText('House or flat, and street')
-    await waitFor(() => expect(line1).toHaveValue('12 Marine Drive'))
-    const save = screen.getByRole('checkbox', { name: /saved address/ })
-    // The tick follows the prefill by an effect, so a slow machine can see it a moment late.
+    await user.click(await screen.findByRole('button', { name: 'Use another address' }))
+    const line1 = screen.getByLabelText('House or flat, and street')
+    await waitFor(() => expect(line1).toHaveFocus())
+    const save = screen.getByRole('checkbox', { name: 'Save as my address' })
+    await waitFor(() => expect(save).not.toBeChecked())
+    // Typing the saved address back in ticks it again; a choice the person makes stands.
+    await user.type(line1, '12 Marine Drive')
+    await user.type(screen.getByLabelText('PIN code'), '682001')
     await waitFor(() => expect(save).toBeChecked())
     await user.clear(line1)
     await user.type(line1, '4 Beach Road')
-    expect(save).not.toBeChecked()
-    // Going back to the saved address ticks it again; a choice the person makes stands.
-    await user.clear(line1)
-    await user.type(line1, '12 Marine Drive')
-    expect(save).toBeChecked()
-    await user.clear(line1)
-    await user.type(line1, '4 Beach Road')
+    await waitFor(() => expect(save).not.toBeChecked())
     await user.click(save)
-    expect(save).toBeChecked()
 
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await user.click(button('Continue'))
+    await stepHeading(3)
+    await user.click(button('Send request'))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/bookings/${BOOKING_ID}`))
     expect(sent).toMatchObject({ addressLine1: '4 Beach Road', saveAddress: true })
   })
@@ -808,14 +972,8 @@ describe('booking a pro', () => {
     const detail =
       'You already have 2 requests waiting for this pro. Wait for an answer before asking for another time.'
     server.use(http.post('*/api/v1/bookings', () => problem(409, detail)))
-    const { user } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
-
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    const { user } = await review()
+    await user.click(button('Send request'))
 
     const alert = await screen.findByText(/already have 2 requests waiting/)
     expect(alert.closest('[role="alert"]')).toBeInTheDocument()
@@ -823,10 +981,9 @@ describe('booking a pro', () => {
       'href',
       '/bookings'
     )
-    expect(screen.getByRole('radio', { name: '9:00 am' })).toBeChecked()
   })
 
-  it('announces a length the API refuses', async () => {
+  it('announces a length the API refuses, on the step that has it', async () => {
     customer()
     stubPro()
     server.use(
@@ -836,18 +993,11 @@ describe('booking a pro', () => {
         })
       )
     )
-    const { user } = renderApp(
-      `${BOOK}?service=${CLEAN}&duration=120&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
+    const { user } = await review(HOURLY)
+    await user.click(button('Send request'))
 
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Book at least 2 hours for this service'
-    )
+    await stepHeading(1)
+    expect(screen.getByRole('alert')).toHaveTextContent('Book at least 2 hours for this service')
   })
 
   it('asks for another time, with fresh slots, when the chosen one was just taken', async () => {
@@ -860,40 +1010,36 @@ describe('booking a pro', () => {
         })
       )
     )
-    const { user, router } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
+    const { user, router } = await review()
+    await user.click(button('Send request'))
 
-    expect(await screen.findByRole('radio', { name: '9:00 am' })).toBeChecked()
-    await waitFor(() =>
-      expect(screen.getByLabelText('House or flat, and street')).toHaveValue('12 Marine Drive')
-    )
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
-
-    const alert = await screen.findByText(/Someone else just booked this time/)
-    expect(alert.closest('[role="alert"]')).toBeInTheDocument()
+    const heading = await stepHeading(1)
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(screen.getByRole('alert')).toHaveTextContent('Someone else just booked this time')
     await waitFor(() => expect(slotCalls.length).toBeGreaterThan(1))
     await waitFor(() => expect(screen.queryByRole('radio', { name: '9:00 am' })).toBeNull())
     expect(screen.getByRole('radio', { name: '9:30 am' })).not.toBeChecked()
-    expect(router.state.location.pathname).toBe(BOOK)
-    expect(new URLSearchParams(router.state.location.search).get('start')).toBeNull()
-    expect(screen.getByRole('heading', { name: /When should they come/ })).toHaveFocus()
+    expect(query(router).get('start')).toBeNull()
+
+    await user.click(screen.getByRole('radio', { name: '9:30 am' }))
+    await user.click(button('Continue'))
+    await stepHeading(3)
   })
 
-  it('checks the address before sending', async () => {
+  it('keeps what was typed through a failed refetch, and drops it once the pro is gone', async () => {
     customer()
     stubPro()
-    server.use(http.get('*/api/v1/me/address', () => HttpResponse.json({})))
-    const { user } = renderApp(
-      `${BOOK}?service=${TAP}&date=${tomorrow}&start=${encodeURIComponent(NINE)}`
-    )
+    const { user, queryClient } = renderApp(`${chosen()}&step=2`)
+    await user.type(await screen.findByLabelText('Note (optional)'), 'Use the side gate')
 
-    await user.type(await screen.findByLabelText('PIN code'), '12')
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    server.use(http.get('*/api/v1/providers/:id', () => problem(400, 'Something is off')))
+    await act(() => queryClient.invalidateQueries())
+    expect(screen.getByLabelText('Note (optional)')).toHaveValue('Use the side gate')
 
-    expect(await screen.findByText('Enter the house or flat and street')).toBeInTheDocument()
-    expect(screen.getByText('Enter a 6-digit PIN code')).toBeInTheDocument()
-    expect(screen.getByLabelText('House or flat, and street')).toHaveFocus()
+    server.use(http.get('*/api/v1/providers/:id', () => problem(404, 'There is no such pro')))
+    await act(() => queryClient.invalidateQueries())
+    expect(await screen.findByText('This pro isn’t listed')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Note (optional)')).not.toBeInTheDocument()
   })
 
   it('tells pros that booking is for customers', async () => {
