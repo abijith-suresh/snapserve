@@ -1,7 +1,7 @@
 import { CalendarClock, Check, Droplets, MapPin } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Badge } from '@/components/ui/badge'
 import { Perforation } from '@/components/ui/perforation'
+import { StatusText } from '@/features/booking/status-text'
 import { cn } from '@/lib/utils'
 
 type Stage = 'requested' | 'confirmed'
@@ -42,19 +42,7 @@ export function RequestTicket({ className }: { className?: string }) {
                 <p className="font-semibold text-lg leading-tight">Fix a leaking kitchen tap</p>
               </div>
             </div>
-            <Badge
-              variant={confirmed ? 'success' : 'signal'}
-              className="mt-1 transition-colors duration-500"
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'size-1.5 rounded-full',
-                  confirmed ? 'bg-success' : 'animate-pulse bg-signal'
-                )}
-              />
-              {confirmed ? 'Confirmed' : 'Requested'}
-            </Badge>
+            <StatusText status={confirmed ? 'CONFIRMED' : 'REQUESTED'} className="mt-1 shrink-0" />
           </div>
 
           <dl className="mt-6 grid gap-3 text-sm">

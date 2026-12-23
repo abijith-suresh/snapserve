@@ -2,6 +2,7 @@ import { LogOut, Menu, Settings } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router'
 import { navFor, useViewerRole } from '@/app/navigation'
+import { onIntent, usePrefetchPage } from '@/app/prefetch'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -24,7 +25,10 @@ export function SiteHeader() {
   const session = useSession()
   const role = useViewerRole()
   const proSetup = useProSetupState()
-  const items = navFor(role, { proSetup })
+  // Until the session check settles nobody knows whose links these are, so none show.
+  const checking = session.status === 'loading'
+  const items = checking ? [] : navFor(role, { proSetup })
+  const prefetch = usePrefetchPage()
   const [menuOpen, setMenuOpen] = useState(false)
   const onLogout = useLogout()
   const account = session.status === 'authenticated' ? session.account : null
@@ -40,6 +44,7 @@ export function SiteHeader() {
               <li key={item.to}>
                 <NavLink
                   to={item.to}
+                  {...onIntent(() => prefetch(item.to))}
                   className={({ isActive }) =>
                     cn(
                       'rounded-lg px-3 py-2 font-medium text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
@@ -58,8 +63,9 @@ export function SiteHeader() {
           <ThemeToggle />
           <NotificationBell />
           {account ? <AccountMenu account={account} /> : null}
-          {session.status === 'anonymous' ? (
-            <div className="hidden items-center gap-2 md:flex">
+          {/* Held, unseen, while checking, so a guest's header doesn't shift when they appear. */}
+          {session.status === 'anonymous' || checking ? (
+            <div className={cn('hidden items-center gap-2 md:flex', checking && 'invisible')}>
               <Button asChild variant="ghost">
                 <Link to="/login">Log in</Link>
               </Button>
@@ -86,6 +92,7 @@ export function SiteHeader() {
                     <li key={item.to}>
                       <NavLink
                         to={item.to}
+                        {...onIntent(() => prefetch(item.to))}
                         onClick={() => setMenuOpen(false)}
                         className={({ isActive }) =>
                           cn(

@@ -4,6 +4,30 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
+ * Stand-in while the typeface downloads: Arial resized to Bricolage Grotesque's widths and line
+ * height, so a late swap moves nothing. Bold runs wider, hence two faces.
+ */
+@font-face {
+  font-family: "Bricolage Fallback";
+  src: local("Arial"), local("Liberation Sans");
+  font-weight: 100 500;
+  size-adjust: 105.5%;
+  ascent-override: 88.2%;
+  descent-override: 25.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Bricolage Fallback";
+  src: local("Arial Bold"), local("Liberation Sans Bold");
+  font-weight: 501 900;
+  size-adjust: 109%;
+  ascent-override: 85.3%;
+  descent-override: 24.8%;
+  line-gap-override: 0%;
+}
+
+/*
  * SnapServe design tokens.
  *
  * Palette: warm paper neutrals, one confident accent (indigo), and a marigold
@@ -50,6 +74,7 @@
   --ring: #3a3fb0;
 
   --radius: 0.75rem;
+  --placeholder-delay: 0.25s;
 
   --shadow-color: 32 24 12;
   --shadow-xs: 0 1px 2px rgb(var(--shadow-color) / 0.06);
@@ -112,7 +137,8 @@
 }
 
 @theme inline {
-  --font-sans: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans:
+    "Bricolage Grotesque Variable", "Bricolage Fallback", ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -206,6 +232,44 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Placeholders wait before they show, so loading that is quick shows nothing at all. They hold
+ * their space meanwhile. The delay is not motion, so reduced motion keeps it.
+ */
+[data-slot="placeholder"],
+[role="status"]:has([data-slot="skeleton"]) {
+  animation: appear-late 0.2s ease-out var(--placeholder-delay) backwards;
+}
+
+[data-slot="skeleton"] {
+  animation:
+    appear-late 0.2s ease-out var(--placeholder-delay) backwards,
+    placeholder-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) calc(var(--placeholder-delay) + 0.2s) infinite;
+}
+
+/* Results kept on screen while new ones load: they dim only if that takes a while. */
+[data-stale="true"] {
+  animation: dim 0.2s ease-out 1s forwards;
+}
+
+@keyframes appear-late {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes placeholder-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes dim {
+  to {
+    opacity: 0.6;
   }
 }
 

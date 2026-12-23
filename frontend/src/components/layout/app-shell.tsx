@@ -27,7 +27,12 @@ export function AppShell() {
         Skip to content
       </a>
       <SiteHeader />
-      <main id="main" tabIndex={-1} className="flex flex-1 flex-col outline-none">
+      {/* At least a screenful: the footer starts below the fold, so it can't jump as data lands. */}
+      <main
+        id="main"
+        tabIndex={-1}
+        className="flex min-h-[calc(100dvh-4rem)] flex-1 flex-col outline-none"
+      >
         <Outlet />
       </main>
       <SiteFooter />
