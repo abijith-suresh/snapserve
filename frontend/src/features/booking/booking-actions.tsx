@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import { type FormEvent, type RefObject, useId, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -25,7 +25,14 @@ export interface Ask {
   booking: Booking
   viewer: BookingViewer
   focusAfter: RefObject<HTMLElement | null>
+  onChanged?: OnChanged
 }
+
+/**
+ * Told the status an action was taken on, once it has succeeded, by a page that has to wait for the
+ * new one to be on screen before it moves focus. Without it, focus goes to `focusAfter` at once.
+ */
+type OnChanged = (from: BookingStatus) => void
 
 /** What a page lends the buttons of its bookings; see `useBookingControls`. */
 export interface BookingControls {
@@ -43,10 +50,13 @@ interface ActionsProps {
   controls: BookingControls
   /** Where focus goes after a change, since the pressed button usually disappears. */
   focusAfter: RefObject<HTMLElement | null>
+  onChanged?: OnChanged
   /** Ids of text naming the booking, so buttons repeated down a list can be told apart. */
   describedBy?: string
   /** In a list row: compact, and without cancelling, which is left to the booking's page. */
   inRow?: boolean
+  /** One more thing to do about it, shown with the buttons. */
+  extra?: ReactNode
   className?: string
 }
 
@@ -66,8 +76,10 @@ export function BookingActions({
   viewer,
   controls,
   focusAfter,
+  onChanged,
   describedBy,
   inRow = false,
+  extra,
   className,
 }: ActionsProps) {
   const change = useChangeBooking(booking.id)
@@ -78,9 +90,10 @@ export function BookingActions({
     (change.isSuccess && sentOn === booking.status) ||
     controls.blockedId === booking.id
   const actions = inRow ? booking.actions.filter((action) => action !== 'CANCEL') : booking.actions
-  if (actions.length === 0) return null
+  if (actions.length === 0 && !extra) return null
 
-  const ask = (kind: Ask['kind']) => controls.onAsk({ kind, booking, viewer, focusAfter })
+  const ask = (kind: Ask['kind']) =>
+    controls.onAsk({ kind, booking, viewer, focusAfter, onChanged })
 
   async function run(action: 'ACCEPT' | 'COMPLETE') {
     setSentOn(booking.status)
@@ -92,7 +105,8 @@ export function BookingActions({
           ? `Accepted. ${name} is booked for ${bookingDay(booking.scheduledStart, booking.timeZone)}.`
           : 'Marked completed. Nice work.'
       )
-      focusAfter.current?.focus()
+      if (onChanged) onChanged(booking.status)
+      else focusAfter.current?.focus()
     } catch (error) {
       if (isStale(error)) controls.onStale(failureMessage(error), booking.id)
       else toast.error(failureMessage(error))
@@ -140,6 +154,7 @@ export function BookingActions({
           {running === 'COMPLETE' ? 'Saving…' : 'Mark completed'}
         </Button>
       ) : null}
+      {extra}
       {actions.includes('CANCEL') ? (
         // Quiet, and lined up with the text above it.
         <Button
@@ -180,7 +195,10 @@ function wording(
   const withdrawing = viewer === 'CUSTOMER' && on === 'REQUESTED'
   return {
     title: withdrawing ? 'Withdraw this request?' : 'Cancel this booking?',
-    description: `${other} will see that it’s off, and the time opens up again. This can’t be undone.`,
+    description:
+      Date.parse(booking.scheduledStart) > Date.now()
+        ? `${other} will see that it’s off, and the time opens up again. This can’t be undone.`
+        : `${other} will see that it’s off. This can’t be undone.`,
     label: viewer === 'PROVIDER' ? `Reason for ${other}` : `Reason for ${other} (optional)`,
     required: viewer === 'PROVIDER',
     keep: withdrawing ? 'Keep request' : 'Keep booking',
@@ -192,7 +210,7 @@ function wording(
 
 /** Confirms a decline or a cancellation, taking the note or reason that goes with it. */
 export function ReasonDialog({
-  ask: { booking, viewer, kind, focusAfter },
+  ask: { booking, viewer, kind, focusAfter, onChanged },
   onClose,
   onStale,
 }: {
@@ -206,6 +224,7 @@ export function ReasonDialog({
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const changed = useRef(false)
+  const succeeded = useRef(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const opener = useRef(document.activeElement as HTMLElement | null)
   const fieldId = useId()
@@ -226,6 +245,7 @@ export function ReasonDialog({
           : { action: 'CANCEL', reason: text, expectedStatus: openedOn }
       )
       changed.current = true
+      succeeded.current = true
       toast.success(words.done)
       onClose()
     } catch (failure) {
@@ -254,7 +274,8 @@ export function ReasonDialog({
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           // A refresh may have moved the card, and its button with it, while this was open.
-          if (!changed.current && opener.current?.isConnected) opener.current.focus()
+          if (succeeded.current && onChanged) onChanged(openedOn)
+          else if (!changed.current && opener.current?.isConnected) opener.current.focus()
           else focusAfter.current?.focus()
         }}
       >

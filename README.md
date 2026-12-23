@@ -232,6 +232,10 @@ Only the customer can create a request. Only the selected professional can confi
 Cancellation rules and who may cancel at each state are encoded in the booking application service,
 not inferred by controllers.
 
+While a booking is `CONFIRMED`, and until 7 days after its scheduled end, `GET /bookings/{id}`
+gives its customer the pro's phone number and its pro the customer's, if they saved one, read from
+the account. Lists, every other status and later reads leave it out.
+
 ## Quick start
 
 ```bash

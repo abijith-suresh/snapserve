@@ -6,8 +6,9 @@ import { ReviewBody } from './review-body'
 import { ReviewForm } from './review-form'
 
 /**
- * The review part of a completed booking: the form for a customer who hasn't reviewed it, else the
- * review and reply, if there is one, with the reply form for its pro.
+ * The review part of a completed booking, the last step of its progress: the form for a customer
+ * who hasn't reviewed it, else the review and reply, if there is one, with the reply form for its
+ * pro.
  */
 export function BookingReviewSection({
   booking,
@@ -39,15 +40,15 @@ export function BookingReviewSection({
   }
   if (!review) return null
   return (
-    <section aria-labelledby={headingId} className="border-t pt-6">
-      <h2
+    <section aria-labelledby={headingId}>
+      <h3
         ref={heading}
         id={headingId}
         tabIndex={-1}
-        className="rounded-sm font-semibold text-title outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="rounded-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         {isPro ? `${firstName(booking.customer.displayName)}’s review` : 'Your review'}
-      </h2>
+      </h3>
       <ReviewBody
         review={review}
         timeZone={booking.timeZone}

@@ -6,6 +6,7 @@ import static com.snapserve.support.TestMarketplace.PLUMBING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -24,6 +25,7 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -35,6 +37,8 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -493,12 +497,17 @@ class BookingManagementIntegrationTest {
     var cancelled = booking("CANCELLED", at(16));
 
     for (var account : List.of(customer, pro)) {
+      assertThat(group(account, "OPEN"))
+          .containsExactly(
+              toComplete.toString(),
+              requestSooner.toString(),
+              requestLater.toString(),
+              upcoming.toString());
       assertThat(group(account, "REQUESTED"))
           .containsExactly(requestSooner.toString(), requestLater.toString());
       assertThat(group(account, "UPCOMING")).containsExactly(upcoming.toString());
       assertThat(group(account, "TO_COMPLETE")).containsExactly(toComplete.toString());
-      assertThat(group(account, "PAST"))
-          .containsExactly(cancelled.toString(), toComplete.toString());
+      assertThat(group(account, "PAST")).containsExactly(cancelled.toString());
     }
     assertThat(group(TestAccounts.customer(mockMvc), "REQUESTED")).isEmpty();
     assertProblem(
@@ -507,7 +516,190 @@ class BookingManagementIntegrationTest {
         400);
   }
 
+  @Test
+  void openBookingsArePagedInOneDateOrderWithTheIdBreakingTies() throws Exception {
+    var other = market.pro("Meena Das", "Licensed plumber", KOCHI);
+    var service = market.fixed(other, PLUMBING, "Unblock a drain", 300, 60);
+    var first = booking("CONFIRMED", Instant.now().minus(2, ChronoUnit.DAYS));
+    var tiedOne = booking("REQUESTED", at(10));
+    var tiedTwo =
+        market.booking(
+            customer.id(), other.id(), service, "CONFIRMED", at(10), at(10).plusSeconds(3600));
+    var third = booking("CONFIRMED", at(12));
+    var fourth = booking("REQUESTED", at(14));
+    for (var over : List.of("DECLINED", "CANCELLED", "EXPIRED", "COMPLETED")) {
+      booking(over, at(11));
+    }
+    // Postgres orders uuids by their bytes, which is the order of their text.
+    var tied = java.util.stream.Stream.of(tiedOne, tiedTwo).map(UUID::toString).sorted().toList();
+    var expected =
+        List.of(first.toString(), tied.get(0), tied.get(1), third.toString(), fourth.toString());
+
+    var seen = new ArrayList<String>();
+    for (int page = 0; page < 3; page++) {
+      var body =
+          body(
+              mockMvc
+                  .perform(
+                      get(BOOKINGS + "?group=OPEN&size=2&page=" + page)
+                          .header(HttpHeaders.AUTHORIZATION, customer.bearer()))
+                  .andExpect(status().isOk())
+                  .andExpect(jsonPath("$.totalItems").value(5))
+                  .andExpect(jsonPath("$.totalPages").value(3)));
+      seen.addAll(JsonPath.read(body, "$.items[*].id"));
+    }
+
+    assertThat(seen).isEqualTo(expected);
+    // The pro sees only their own side of it.
+    assertThat(group(other, "OPEN")).containsExactly(tiedTwo.toString());
+  }
+
+  // --- phone numbers --------------------------------------------------------------------------
+
+  @ParameterizedTest
+  @EnumSource(BookingStatus.class)
+  void eachSideSeesTheOthersNumberOnlyWhileTheBookingIsConfirmed(BookingStatus status)
+      throws Exception {
+    savePhone(customer, "Asha Rao", "+91 90000 11111");
+    var id = booking(status.name(), at(10));
+
+    var forCustomer = body(customer, id);
+    var forPro = body(pro, id);
+
+    if (status == BookingStatus.CONFIRMED) {
+      assertThat(JsonPath.<String>read(forCustomer, "$.pro.phone")).isEqualTo("+91 98765 43210");
+      assertThat(JsonPath.<String>read(forPro, "$.customer.phone")).isEqualTo("+91 90000 11111");
+      // Only the other side's number, never one's own.
+      assertNoPhone(forCustomer, "$.customer");
+      assertNoPhone(forPro, "$.pro");
+    } else {
+      for (var body : List.of(forCustomer, forPro)) {
+        assertNoPhone(body, "$.pro");
+        assertNoPhone(body, "$.customer");
+        assertThat(body).doesNotContain("90000 11111").doesNotContain("98765 43210");
+      }
+    }
+  }
+
+  @Test
+  void aPassedJobThatIsStillConfirmedKeepsTheNumbers() throws Exception {
+    var id = booking("CONFIRMED", Instant.now().minus(3, ChronoUnit.HOURS));
+
+    assertThat(JsonPath.<String>read(body(customer, id), "$.pro.phone"))
+        .isEqualTo("+91 98765 43210");
+  }
+
+  @Test
+  void anUnfinishedJobStopsSharingNumbersAWeekAfterItsEnd() throws Exception {
+    savePhone(customer, "Asha Rao", "+91 90000 11111");
+    // Ends a week ago to the second, so the moved clock stays close to the real one.
+    var end = Instant.now().truncatedTo(ChronoUnit.SECONDS).minus(7, ChronoUnit.DAYS);
+    var id = booking("CONFIRMED", end.minus(1, ChronoUnit.HOURS));
+    var lastDay = end.plus(7, ChronoUnit.DAYS);
+
+    ThreadClock.NOW.set(lastDay.minusSeconds(1));
+    assertThat(JsonPath.<String>read(body(customer, id), "$.pro.phone"))
+        .isEqualTo("+91 98765 43210");
+    assertThat(JsonPath.<String>read(body(pro, id), "$.customer.phone"))
+        .isEqualTo("+91 90000 11111");
+
+    ThreadClock.NOW.set(lastDay.plusSeconds(1));
+    var forCustomer = body(customer, id);
+    var forPro = body(pro, id);
+    assertNoPhone(forCustomer, "$.pro");
+    assertNoPhone(forPro, "$.customer");
+    // Nothing completes it on its own.
+    assertThat(JsonPath.<String>read(forPro, "$.status")).isEqualTo("CONFIRMED");
+  }
+
+  @Test
+  void numbersAreReadLiveAndACustomerWithoutOneShowsNone() throws Exception {
+    var id = booking("CONFIRMED", at(10));
+
+    assertNoPhone(body(pro, id), "$.customer");
+
+    savePhone(customer, "Asha Rao", "+91 90000 22222");
+    savePhone(pro, "Ravi Kumar", "+91 90000 33333");
+
+    assertThat(JsonPath.<String>read(body(pro, id), "$.customer.phone"))
+        .isEqualTo("+91 90000 22222");
+    assertThat(JsonPath.<String>read(body(customer, id), "$.pro.phone"))
+        .isEqualTo("+91 90000 33333");
+  }
+
+  @Test
+  void acceptingAnswersWithTheCustomersNumberAndCompletingTakesItAway() throws Exception {
+    savePhone(customer, "Asha Rao", "+91 90000 11111");
+    var id = booking("REQUESTED", at(10));
+
+    act(pro, id, "accept")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.customer.phone").value("+91 90000 11111"));
+
+    ThreadClock.NOW.set(at(12));
+    var completed = body(act(pro, id, "complete").andExpect(status().isOk()));
+    assertNoPhone(completed, "$.customer");
+    assertNoPhone(completed, "$.pro");
+  }
+
+  @Test
+  void listsNeverCarryANumber() throws Exception {
+    savePhone(customer, "Asha Rao", "+91 90000 11111");
+    booking("CONFIRMED", at(10));
+    booking("CONFIRMED", Instant.now().minus(3, ChronoUnit.HOURS));
+    booking("REQUESTED", at(12));
+
+    for (var account : List.of(customer, pro)) {
+      for (var query :
+          List.of("", "?group=OPEN", "?group=UPCOMING", "?group=TO_COMPLETE", "?group=REQUESTED")) {
+        var body =
+            body(
+                mockMvc
+                    .perform(
+                        get(BOOKINGS + query).header(HttpHeaders.AUTHORIZATION, account.bearer()))
+                    .andExpect(status().isOk()));
+        assertThat(JsonPath.<List<String>>read(body, "$.items[*].id")).isNotEmpty();
+        assertThat(body).doesNotContain("\"phone\"");
+      }
+    }
+  }
+
+  @Test
+  void nobodyElseGetsTheBookingOrItsNumbers() throws Exception {
+    savePhone(customer, "Asha Rao", "+91 90000 11111");
+    var id = booking("CONFIRMED", at(10));
+    var strangers =
+        List.of(
+            TestAccounts.customer(mockMvc),
+            market.pro("Meena Das", "Licensed plumber", KOCHI),
+            TestAccounts.admin(mockMvc));
+
+    for (var stranger : strangers) {
+      var refused =
+          mockMvc.perform(
+              get(BOOKINGS + "/" + id).header(HttpHeaders.AUTHORIZATION, stranger.bearer()));
+      assertNotFound(refused);
+      assertThat(body(refused)).doesNotContain("90000 11111").doesNotContain("98765 43210");
+    }
+    mockMvc.perform(get(BOOKINGS + "/" + id)).andExpect(status().isUnauthorized());
+  }
+
   // --- helpers --------------------------------------------------------------------------------
+
+  private void savePhone(SignedIn account, String name, String phone) throws Exception {
+    mockMvc
+        .perform(
+            put("/api/v1/me")
+                .header(HttpHeaders.AUTHORIZATION, account.bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"displayName\": \"%s\", \"phone\": \"%s\"}".formatted(name, phone)))
+        .andExpect(status().isOk());
+  }
+
+  /** The key is not there at all: an unset value would still say a number could be. */
+  private static void assertNoPhone(String body, String person) {
+    assertThat(JsonPath.<Map<String, Object>>read(body, person)).doesNotContainKey("phone");
+  }
 
   /** A one-hour booking between this test's customer and pro, straight into the table. */
   private UUID booking(String status, Instant start) {

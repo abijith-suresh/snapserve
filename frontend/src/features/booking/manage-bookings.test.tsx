@@ -17,14 +17,15 @@ import {
 import type { Booking, BookingGroup, BookingStatus } from './api'
 
 const ID = '40000000-0000-4000-8000-000000000001'
-const AT = '2026-12-28T04:30:00Z'
+// Far enough ahead that a request stays unanswered and a confirmed job stays to come.
+const AT = '2099-01-05T04:30:00Z'
 
 function booking(overrides: Partial<Booking> = {}): Booking {
   return {
     id: ID,
     status: 'REQUESTED',
     scheduledStart: AT,
-    scheduledEnd: '2026-12-28T05:30:00Z',
+    scheduledEnd: '2099-01-05T05:30:00Z',
     durationMinutes: 60,
     timeZone: 'Asia/Kolkata',
     service: {
@@ -71,12 +72,11 @@ const customer = () => startSession(authResponse())
 function store(initial: Booking) {
   const state = { current: initial, calls: [] as { action: string; body: unknown }[] }
   const inGroup = (group: string | null) => {
-    const { status } = state.current
-    const groups: Partial<Record<BookingStatus, BookingGroup>> = {
-      REQUESTED: 'REQUESTED',
-      CONFIRMED: 'UPCOMING',
+    const groups: Partial<Record<BookingStatus, BookingGroup[]>> = {
+      REQUESTED: ['OPEN', 'REQUESTED'],
+      CONFIRMED: ['OPEN', 'UPCOMING'],
     }
-    return (groups[status] ?? 'PAST') === group
+    return (groups[state.current.status] ?? ['PAST']).includes(group as BookingGroup)
   }
   server.use(
     http.get('*/api/v1/bookings', ({ request }) => {
@@ -120,22 +120,20 @@ describe('the pro dashboard', () => {
 
     const needs = await screen.findByRole('region', { name: 'Needs you' })
     const row = within(needs).getByRole('article', { name: 'Fix a leaking tap' })
-    expect(within(row).getByText('Mon 28 Dec, 10:00 am')).toBeInTheDocument()
-    expect(within(row).getByText('₹499')).toBeInTheDocument()
-    for (const detail of [/Marine Drive/, /under the sink/, /Requested/, /Details/]) {
+    expect(within(row).getByRole('link')).toHaveAccessibleDescription(
+      'Monday 5 January 2099, Asha Rao, 10:00 am Waiting for you ₹499'
+    )
+    for (const detail of [/Marine Drive/, /under the sink/, /Details/]) {
       expect(within(row).queryByText(detail)).not.toBeInTheDocument()
     }
     expect(screen.queryByRole('button', { name: /Cancel/ })).not.toBeInTheDocument()
 
     await user.click(within(row).getByRole('button', { name: 'Accept' }))
 
-    const coming = await screen.findByRole('region', { name: 'Coming up' })
-    const job = await within(coming).findByRole('article', { name: 'Fix a leaking tap' })
-    expect(within(coming).getByRole('heading', { level: 3 })).toHaveTextContent(
-      'Monday 28 December'
-    )
-    expect(within(job).getByText('10:00 am')).toBeInTheDocument()
-    expect(within(job).getByText('Asha Rao, Kochi')).toBeInTheDocument()
+    const next = await screen.findByRole('region', { name: 'Next jobs' })
+    const job = await within(next).findByRole('article', { name: 'Fix a leaking tap' })
+    expect(within(job).getByText('Confirmed')).toBeInTheDocument()
+    expect(within(job).queryByRole('button')).not.toBeInTheDocument()
     expect(within(needs).getByText('Nothing needs you right now.')).toBeInTheDocument()
     expect(screen.getByText(/Accepted\. Asha is booked/)).toBeInTheDocument()
     expect(within(needs).getByRole('heading', { name: 'Needs you' })).toHaveFocus()
@@ -147,7 +145,9 @@ describe('the pro dashboard', () => {
 
     const link = await screen.findByRole('link', { name: 'Fix a leaking tap' })
     expect(within(link).queryByRole('button')).not.toBeInTheDocument()
-    expect(link).toHaveAccessibleDescription('Mon 28 Dec, 10:00 am')
+    // The link is stretched over the whole row, so the buttons have to sit above it.
+    const accept = screen.getByRole('button', { name: 'Accept' })
+    expect(accept.closest('.relative')).toHaveClass('z-10')
     link.focus()
     await user.keyboard('{Enter}')
 
@@ -157,7 +157,7 @@ describe('the pro dashboard', () => {
     ).toBeInTheDocument()
   })
 
-  it('lists requests by start time, then passed jobs, and groups what’s coming by day', async () => {
+  it('lists requests, then passed jobs, then only the next few jobs and a way to all', async () => {
     const job = (id: string, title: string, start: string, overrides: Partial<Booking> = {}) =>
       booking({
         id: `40000000-0000-4000-8000-00000000000${id}`,
@@ -166,6 +166,7 @@ describe('the pro dashboard', () => {
         service: { ...booking().service, title },
         ...overrides,
       })
+    const confirmed = { status: 'CONFIRMED' as const, actions: ['CANCEL' as const] }
     const groups: Record<string, Booking[]> = {
       REQUESTED: [
         job('1', 'Sooner request', '2099-01-05T04:30:00Z'),
@@ -174,19 +175,22 @@ describe('the pro dashboard', () => {
       TO_COMPLETE: [
         job('3', 'Passed job', '2020-01-06T04:30:00Z', {
           status: 'CONFIRMED',
-          actions: ['COMPLETE'],
+          actions: ['COMPLETE', 'CANCEL'],
         }),
       ],
       UPCOMING: [
-        job('4', 'First job', '2099-01-05T04:30:00Z', { status: 'CONFIRMED' }),
-        job('5', 'Second job', '2099-01-05T08:30:00Z', { status: 'CONFIRMED' }),
-        job('6', 'Next day’s job', '2099-01-06T04:30:00Z', { status: 'CONFIRMED' }),
+        job('4', 'First job', '2099-01-05T04:30:00Z', confirmed),
+        job('5', 'Second job', '2099-01-05T08:30:00Z', confirmed),
       ],
     }
+    const sizes: Record<string, string | null> = {}
     server.use(
-      http.get('*/api/v1/bookings', ({ request }) =>
-        HttpResponse.json(page(groups[new URL(request.url).searchParams.get('group') ?? ''] ?? []))
-      ),
+      http.get('*/api/v1/bookings', ({ request }) => {
+        const query = new URL(request.url).searchParams
+        const group = query.get('group') ?? ''
+        sizes[group] = query.get('size')
+        return HttpResponse.json(page(groups[group] ?? []))
+      }),
       http.get('*/api/v1/providers/me/reviews', () =>
         HttpResponse.json(page([], { totalItems: 1 }))
       )
@@ -201,24 +205,23 @@ describe('the pro dashboard', () => {
       expect.stringContaining('Passed job'),
       '1 review is waiting for your reply',
     ])
-    expect(within(items[2] as HTMLElement).getByText(/^Was /)).toHaveTextContent(
-      'Was Mon, 6 Jan 2020, 10:00 am'
-    )
-    expect(within(items[2] as HTMLElement).queryByText('₹499')).not.toBeInTheDocument()
+    const passed = items[2] as HTMLElement
+    expect(within(passed).getByText('Not marked done')).toBeInTheDocument()
+    expect(within(passed).getByText('Jan')).toBeInTheDocument()
+    expect(within(passed).getByRole('button', { name: 'Mark completed' })).toBeInTheDocument()
 
-    const coming = screen.getByRole('region', { name: 'Coming up' })
+    const next = screen.getByRole('region', { name: 'Next jobs' })
     expect(
-      within(coming)
-        .getAllByRole('heading')
-        .slice(1)
+      within(next)
+        .getAllByRole('heading', { level: 3 })
         .map((heading) => heading.textContent)
-    ).toEqual([
-      'Monday 5 January',
-      'First job',
-      'Second job',
-      'Tuesday 6 January',
-      'Next day’s job',
-    ])
+    ).toEqual(['First job', 'Second job'])
+    expect(within(next).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(next).getByRole('link', { name: 'All bookings' })).toHaveAttribute(
+      'href',
+      '/pro/bookings'
+    )
+    expect(sizes.UPCOMING).toBe('3')
   })
 
   it('has one calm line for a pro with nothing at all', async () => {
@@ -226,7 +229,7 @@ describe('the pro dashboard', () => {
     renderApp('/pro/dashboard')
 
     expect(await screen.findByText('No requests or jobs right now.')).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Coming up' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Next jobs' })).not.toBeInTheDocument()
   })
 
   it('shows one problem that stops bookings, hours before paused services', async () => {
@@ -324,15 +327,13 @@ describe('a booking’s page', () => {
     await user.type(reason, 'Van broke down')
     await user.click(within(dialog).getByRole('button', { name: 'Cancel booking' }))
 
-    expect(await screen.findByText('Cancelled by you')).toBeInTheDocument()
+    const headline = await screen.findByRole('heading', { name: 'You cancelled this booking' })
     expect(screen.getByText('Van broke down')).toBeInTheDocument()
     expect(state.calls).toEqual([
       { action: 'cancel', body: { reason: 'Van broke down', expectedStatus: 'CONFIRMED' } },
     ])
     expect(screen.queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument()
-    await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1, name: 'Fix a leaking tap' })).toHaveFocus()
-    )
+    await waitFor(() => expect(headline).toHaveFocus())
   })
 
   it('lets the customer withdraw a request without giving a reason', async () => {
@@ -345,7 +346,9 @@ describe('a booking’s page', () => {
     const dialog = screen.getByRole('dialog', { name: 'Withdraw this request?' })
     await user.click(within(dialog).getByRole('button', { name: 'Withdraw request' }))
 
-    expect(await screen.findByText('Cancelled by you')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'You withdrew this request' })
+    ).toBeInTheDocument()
     expect(state.calls).toEqual([{ action: 'cancel', body: { expectedStatus: 'REQUESTED' } }])
   })
 
@@ -364,16 +367,16 @@ describe('a booking’s page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(detail)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Cancel booking' })).toBeInTheDocument()
-    expect(screen.getByText('Confirmed')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Ravi is booked' })).toBeInTheDocument()
   })
 
-  it('says the status once, with the reason given, and no booking id', async () => {
+  it('says where it stands once, with the reason given, and no booking id', async () => {
     customer()
     store(moved('DECLINED', { declineNote: 'Fully booked that week' }))
     renderApp(`/bookings/${ID}`)
 
     expect(await screen.findByText('Fully booked that week')).toBeInTheDocument()
-    expect(screen.getAllByText('Declined')).toHaveLength(1)
+    expect(screen.getAllByRole('heading', { name: 'Ravi declined this request' })).toHaveLength(1)
     expect(document.body).not.toHaveTextContent(ID.slice(0, 8))
     expect(document.title).not.toContain(ID.slice(0, 8))
     expect(document.body).not.toHaveTextContent(/India time|IST/)
@@ -381,26 +384,107 @@ describe('a booking’s page', () => {
     expect(
       screen.queryByRole('button', { name: /Accept|Decline|Cancel|Withdraw/ })
     ).not.toBeInTheDocument()
+    const steps = within(screen.getByRole('list', { name: 'Progress' })).getAllByRole('listitem')
+    expect(steps.map((step) => step.textContent)).toEqual([
+      'Requested, done20 Dec',
+      'Declined, ended here21 Dec',
+    ])
   })
 
-  it('reads what, when, who, where, note, price, then what can be done', async () => {
+  it('leads with where it stands, then the action, the progress and the facts', async () => {
     pro()
     store(booking())
     renderApp(`/pro/bookings/${ID}`)
 
-    const accept = await screen.findByRole('button', { name: 'Accept' })
-    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
-      'When',
-      'Customer',
-      'Where',
-      'Note',
-      'Price',
-    ])
-    const price = screen.getByText('₹499')
-    expect(price.compareDocumentPosition(accept)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    const headline = await screen.findByRole('heading', {
+      name: 'Asha is waiting for your answer',
+    })
+    const accept = screen.getByRole('button', { name: 'Accept' })
+    const progress = screen.getByRole('list', { name: 'Progress' })
+    const facts = screen.getByRole('complementary', { name: 'Appointment' })
+    const note = screen.getByRole('region', { name: 'Asha’s note' })
+    const inOrder = [headline, accept, progress, facts, note]
+    for (const [index, element] of inOrder.slice(1).entries()) {
+      expect(inOrder[index]?.compareDocumentPosition(element)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    }
+    expect(within(facts).getByText('Monday 5 January 2099')).toBeInTheDocument()
+    expect(within(facts).getByText('₹499')).toBeInTheDocument()
+    expect(within(progress).getByText('Waiting for you')).toBeInTheDocument()
+    expect(within(progress).getAllByRole('listitem')[1]).toHaveAttribute('aria-current', 'step')
   })
 
-  it('calls a passed, accepted job awaiting completion', async () => {
+  it.each([
+    [
+      'Accept',
+      booking(),
+      'accept',
+      'CONFIRMED',
+      'Asha is waiting for your answer',
+      'You’re booked with Asha',
+    ],
+    [
+      'Decline',
+      booking(),
+      'decline',
+      'DECLINED',
+      'Asha is waiting for your answer',
+      'You declined this request',
+    ],
+    [
+      'Mark completed',
+      booking({
+        status: 'CONFIRMED',
+        actions: ['COMPLETE'],
+        scheduledStart: '2020-01-06T04:30:00Z',
+        scheduledEnd: '2020-01-06T05:30:00Z',
+      }),
+      'complete',
+      'COMPLETED',
+      'Is this job done?',
+      'Job completed',
+    ],
+  ] as const)(
+    'moves focus after %s only once the heading says what came of it',
+    async (button, initial, action, status, was, then) => {
+      pro()
+      const state = store(initial)
+      answer(state, action, () => moved(status))
+      const { user } = renderApp(`/pro/bookings/${ID}`)
+      const press = await screen.findByRole('button', { name: button })
+      const headline = screen.getByRole('heading', { name: was })
+      const read: (string | null)[] = []
+      headline.addEventListener('focus', () => read.push(headline.textContent))
+
+      await user.click(press)
+      if (action === 'decline') {
+        await user.click(screen.getByRole('button', { name: 'Decline request' }))
+      }
+
+      await waitFor(() => expect(headline).toHaveFocus())
+      expect(read).toEqual([then])
+    }
+  )
+
+  it('doesn’t offer a passed job’s time back when the pro cancels it', async () => {
+    pro()
+    store(
+      booking({
+        status: 'CONFIRMED',
+        actions: ['CANCEL', 'COMPLETE'],
+        scheduledStart: '2020-01-06T04:30:00Z',
+        scheduledEnd: '2020-01-06T05:30:00Z',
+      })
+    )
+    const { user } = renderApp(`/pro/bookings/${ID}`)
+
+    await user.click(await screen.findByRole('button', { name: 'Cancel booking' }))
+
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('opens up again')
+  })
+
+  it('says who has to act on a passed, accepted job', async () => {
     customer()
     store(
       booking({
@@ -412,24 +496,135 @@ describe('a booking’s page', () => {
     )
     renderApp(`/bookings/${ID}`)
 
-    expect(await screen.findByText('Awaiting completion')).toBeInTheDocument()
-    expect(screen.queryByText('Confirmed')).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Ravi hasn’t marked this done yet' })
+    ).toBeInTheDocument()
+    expect(screen.getByText('You can review it once they do.')).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/Awaiting completion|Confirmed/)
+  })
+
+  it('gives the customer the pro’s number to call, when the server sends one', async () => {
+    customer()
+    const state = store(
+      booking({
+        status: 'CONFIRMED',
+        actions: ['CANCEL'],
+        pro: { id: 'p1', displayName: 'Ravi Kumar', phone: '+91 98765 43210' },
+      })
+    )
+    const { queryClient } = renderApp(`/bookings/${ID}`)
+
+    const call = await screen.findByRole('link', { name: /^Call Ravi/ })
+    expect(call).toHaveAttribute('href', 'tel:+919876543210')
+    expect(call).toHaveTextContent('+91 98765 43210')
+
+    state.current = moved('COMPLETED')
+    await act(() => queryClient.refetchQueries())
+
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: /^Call/ })).not.toBeInTheDocument()
+    )
+    expect(document.body).not.toHaveTextContent('98765')
+  })
+
+  it('offers the pro the customer’s number beside marking the job completed', async () => {
+    pro()
+    store(
+      booking({
+        status: 'CONFIRMED',
+        actions: ['CANCEL', 'COMPLETE'],
+        scheduledStart: '2020-01-06T04:30:00Z',
+        scheduledEnd: '2020-01-06T05:30:00Z',
+        customer: { id: 'c1', displayName: 'Asha Rao', phone: '+91 90000 11111' },
+      })
+    )
+    renderApp(`/pro/bookings/${ID}`)
+
+    const done = await screen.findByRole('button', { name: 'Mark completed' })
+    const call = screen.getByRole('link', { name: /^Call Asha/ })
+    expect(done.compareDocumentPosition(call)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(
+      call.compareDocumentPosition(screen.getByRole('button', { name: 'Cancel booking' }))
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('shows no call button when the customer gave no number', async () => {
+    pro()
+    store(booking({ status: 'CONFIRMED', actions: ['CANCEL'] }))
+    renderApp(`/pro/bookings/${ID}`)
+
+    await screen.findByRole('heading', { name: 'You’re booked with Asha' })
+    expect(screen.queryByRole('link', { name: /^Call/ })).not.toBeInTheDocument()
+  })
+
+  it('puts the review form in the last step, then the review there once posted', async () => {
+    customer()
+    const state = store(moved('COMPLETED', { canReview: true }))
+    server.use(
+      http.post('*/api/v1/bookings/:id/review', () => {
+        const review = { id: 'r1', rating: 5, createdAt: '2026-12-22T10:00:00Z', hidden: false }
+        state.current = moved('COMPLETED', { review })
+        return HttpResponse.json(review, { status: 201 })
+      })
+    )
+    const { user } = renderApp(`/bookings/${ID}`)
+
+    const progress = await screen.findByRole('list', { name: 'Progress' })
+    const last = () => within(progress).getAllByRole('listitem').at(-1) as HTMLElement
+    const form = within(last()).getByRole('region', { name: 'How did Ravi do?' })
+    await user.click(within(form).getByRole('radio', { name: /^5 stars/ }))
+    await user.click(within(form).getByRole('button', { name: 'Post review' }))
+
+    expect(await screen.findByRole('heading', { name: 'All done' })).toBeInTheDocument()
+    const review = within(last()).getByRole('region', { name: 'Your review' })
+    expect(within(review).getByText('Rated 5 out of 5')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(review).getByRole('heading', { name: 'Your review' })).toHaveFocus()
+    )
   })
 })
 
 describe('the bookings pages', () => {
-  it('lists open bookings without the status their heading gives', async () => {
+  it('keeps everything open in one list, in the server’s order, each row saying its status', async () => {
     customer()
-    store(booking({ actions: ['CANCEL'] }))
+    const job = (id: string, title: string, overrides: Partial<Booking> = {}) =>
+      booking({
+        id: `40000000-0000-4000-8000-00000000000${id}`,
+        service: { ...booking().service, title },
+        actions: ['CANCEL'],
+        ...overrides,
+      })
+    const groups: string[] = []
+    server.use(
+      http.get('*/api/v1/bookings', ({ request }) => {
+        const group = new URL(request.url).searchParams.get('group') ?? ''
+        groups.push(group)
+        return HttpResponse.json(
+          page([
+            job('1', 'Deep clean', { status: 'CONFIRMED' }),
+            job('2', 'Fan installation'),
+            job('3', 'Tap repair', { status: 'CONFIRMED' }),
+          ])
+        )
+      })
+    )
     renderApp('/bookings')
 
-    const waiting = await screen.findByRole('region', { name: 'Waiting for an answer' })
-    const row = within(waiting).getByRole('article', { name: 'Fix a leaking tap' })
-    expect(within(row).getByText('with Ravi Kumar')).toBeInTheDocument()
-    expect(within(row).getByRole('link')).toHaveAttribute('href', `/bookings/${ID}`)
-    expect(within(row).queryByText('Requested')).not.toBeInTheDocument()
-    expect(within(row).queryByRole('button')).not.toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Coming up' })).not.toBeInTheDocument()
+    const list = await screen.findByRole('region', { name: 'Upcoming bookings' })
+    const rows = within(list).getAllByRole('article')
+    expect(rows.map((row) => within(row).getByRole('heading').textContent)).toEqual([
+      'Deep clean',
+      'Fan installation',
+      'Tap repair',
+    ])
+    expect(within(rows[0] as HTMLElement).getByText('Confirmed')).toBeInTheDocument()
+    expect(within(rows[1] as HTMLElement).getByText('Waiting for Ravi')).toBeInTheDocument()
+    expect(within(list).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(rows[0] as HTMLElement).getByRole('link')).toHaveAttribute(
+      'href',
+      '/bookings/40000000-0000-4000-8000-000000000001'
+    )
+    expect(new Set(groups)).toEqual(new Set(['OPEN']))
     expect(document.body).not.toHaveTextContent(ID.slice(0, 8))
   })
 
@@ -464,23 +659,30 @@ describe('the bookings pages', () => {
     expect(router.state.location.search).toBe('?tab=past')
     expect(screen.getByRole('link', { name: 'Past' })).toHaveAttribute('aria-current', 'page')
     const past = await screen.findByRole('region', { name: 'Past bookings' })
-    expect(await within(past).findByText('Expired')).toBeInTheDocument()
+    expect(await within(past).findByText('Not answered')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Show more past bookings' }))
-    expect(await within(past).findByText('Cancelled')).toBeInTheDocument()
+    expect(await within(past).findByText('Cancelled by you')).toBeInTheDocument()
 
     await user.click(screen.getByRole('link', { name: 'Upcoming' }))
     expect(router.state.location.search).toBe('')
   })
 
-  it('shows the pro’s requests with the same rows and buttons', async () => {
+  it('gives the pro the same rows with their buttons, and focus stays in the list', async () => {
     pro()
-    store(booking())
-    renderApp('/pro/bookings')
+    const state = store(booking())
+    answer(state, 'decline', () => moved('DECLINED'))
+    const { user } = renderApp('/pro/bookings')
 
-    const needs = await screen.findByRole('region', { name: 'Needs you' })
-    expect(within(needs).getByRole('button', { name: 'Accept' })).toBeInTheDocument()
+    const list = await screen.findByRole('region', { name: 'Upcoming bookings' })
+    expect(within(list).getByRole('article', { name: 'Fix a leaking tap' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Past' })).toBeInTheDocument()
+
+    await user.click(within(list).getByRole('button', { name: 'Decline' }))
+    await user.click(screen.getByRole('button', { name: 'Decline request' }))
+
+    expect(await screen.findByText('No requests or jobs right now.')).toBeInTheDocument()
+    await waitFor(() => expect(list).toHaveFocus())
   })
 })
 
@@ -492,6 +694,25 @@ describe('screens left open', () => {
   afterEach(() => {
     vi.useRealTimers()
     focusManager.setFocused(undefined)
+  })
+
+  it('notices the job starting and ending while the page is left open', async () => {
+    vi.setSystemTime(new Date('2099-01-05T04:29:45Z'))
+    customer()
+    // The server sends the same thing every time; only the clock moves.
+    store(booking({ status: 'CONFIRMED', actions: [] }))
+    renderApp(`/bookings/${ID}`)
+    expect(await screen.findByRole('heading', { name: 'Ravi is booked' })).toBeInTheDocument()
+
+    await nextRefresh()
+    expect(
+      await screen.findByRole('heading', { name: 'It’s time for Ravi’s visit' })
+    ).toBeInTheDocument()
+
+    await act(() => vi.advanceTimersByTimeAsync(60 * 60_000))
+    expect(
+      await screen.findByRole('heading', { name: 'Ravi hasn’t marked this done yet' })
+    ).toBeInTheDocument()
   })
 
   it('brings in a new request and its count without a reload', async () => {
@@ -517,7 +738,9 @@ describe('screens left open', () => {
       })
     )
     renderApp(`/bookings/${ID}`)
-    expect(await screen.findByText('Requested')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Waiting for Ravi to answer' })
+    ).toBeInTheDocument()
 
     focusManager.setFocused(false)
     state.current = moved('CONFIRMED', { actions: ['CANCEL'] })
@@ -526,11 +749,11 @@ describe('screens left open', () => {
 
     focusManager.setFocused(true)
     await nextRefresh()
-    expect(await screen.findByText('Confirmed')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Ravi is booked' })).toBeInTheDocument()
 
     state.current = moved('COMPLETED')
     await nextRefresh()
-    expect(await screen.findByText('Completed')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'The job is done' })).toBeInTheDocument()
     const last = reads
     await nextRefresh()
     await nextRefresh()
@@ -553,7 +776,8 @@ describe('screens left open', () => {
 
     state.current = moved('CANCELLED')
     await nextRefresh()
-    expect(await screen.findByText('Cancelled')).toBeInTheDocument()
+    // By its text: the open dialog hides the page's headings from the accessibility tree.
+    expect(await screen.findByText('Asha withdrew this request')).toBeInTheDocument()
 
     const dialog = screen.getByRole('dialog', { name: 'Cancel this booking?' })
     expect(within(dialog).getByLabelText('Reason for Asha')).toHaveValue('Van broke down')
@@ -698,7 +922,7 @@ describe('after an action', () => {
 
     await user.dblClick(await screen.findByRole('button', { name: 'Accept' }))
 
-    await screen.findByRole('region', { name: 'Coming up' })
+    await screen.findByRole('region', { name: 'Next jobs' })
     expect(state.calls).toHaveLength(1)
   })
 })

@@ -8,6 +8,7 @@ import com.snapserve.provider.BookingTermsService;
 import com.snapserve.shared.Paging;
 import com.snapserve.shared.exception.ApiException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -48,6 +49,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class BookingService {
+
+  /** How long after a confirmed job's end each side still gets the other's phone number. */
+  static final Duration PHONES_SHARED_AFTER_END = Duration.ofDays(7);
 
   static final String NO_PRO = "There is no such pro";
   static final String NO_SERVICE = "This pro doesn’t offer that service";
@@ -233,7 +237,7 @@ public class BookingService {
     events.publishEvent(
         new BookingRequested(
             snapshot.id(), customerId, snapshot.providerId(), snapshot.scheduledStart()));
-    return view(customerId, List.of(snapshot)).getFirst();
+    return single(customerId, snapshot);
   }
 
   /**
@@ -402,7 +406,7 @@ public class BookingService {
     var event = change.apply(booking, by, now);
     bookings.flush();
     events.publishEvent(event);
-    return view(accountId, List.of(booking.snapshot())).getFirst();
+    return single(accountId, booking.snapshot());
   }
 
   /** A refusal that also says where the booking stands now, for a caller holding a stale copy. */
@@ -431,12 +435,13 @@ public class BookingService {
             .map(Booking::snapshot)
             .filter(b -> b.customerId().equals(accountId) || b.providerId().equals(accountId))
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, NOT_FOUND));
-    return view(accountId, List.of(booking)).getFirst();
+    return single(accountId, booking);
   }
 
   /**
    * The account's bookings, as customer or pro. Without a group: all of them, latest start first.
-   * PAST comes latest first, the others soonest first; see {@link BookingGroup}.
+   * PAST comes latest first, the others soonest first; see {@link BookingGroup}. Lists never carry
+   * a phone number.
    */
   @Transactional(readOnly = true)
   public Paging.Page<BookingView> list(UUID accountId, BookingGroup group, Paging paging) {
@@ -447,6 +452,7 @@ public class BookingService {
         group == null
             ? bookings.findForParty(accountId, pageOf(paging, latest))
             : switch (group) {
+              case OPEN -> bookings.findOpenForParty(accountId, pageOf(paging, soonest));
               case REQUESTED ->
                   bookings.findForPartyInStatus(
                       accountId, BookingStatus.REQUESTED, pageOf(paging, soonest));
@@ -454,10 +460,10 @@ public class BookingService {
                   bookings.findUpcomingForParty(accountId, now, pageOf(paging, soonest));
               case TO_COMPLETE ->
                   bookings.findToCompleteForParty(accountId, now, pageOf(paging, soonest));
-              case PAST -> bookings.findPastForParty(accountId, now, pageOf(paging, latest));
+              case PAST -> bookings.findPastForParty(accountId, pageOf(paging, latest));
             };
     return paging.page(
-        view(accountId, page.getContent().stream().map(Booking::snapshot).toList()),
+        view(accountId, page.getContent().stream().map(Booking::snapshot).toList(), false),
         page.getTotalElements());
   }
 
@@ -474,7 +480,16 @@ public class BookingService {
     return PageRequest.of(paging.page(), paging.size(), sort);
   }
 
-  private List<BookingView> view(UUID viewerId, List<Snapshot> snapshots) {
+  /** One booking on its own, which is where the two people on it may see each other's number. */
+  private BookingView single(UUID viewerId, Snapshot snapshot) {
+    return view(viewerId, List.of(snapshot), true).getFirst();
+  }
+
+  /**
+   * @param sharePhones whether the other person's number goes with a CONFIRMED booking, up to
+   *     {@link #PHONES_SHARED_AFTER_END} past its end
+   */
+  private List<BookingView> view(UUID viewerId, List<Snapshot> snapshots, boolean sharePhones) {
     var now = clock.instant();
     var ids = new ArrayList<UUID>();
     snapshots.forEach(b -> {
@@ -493,10 +508,20 @@ public class BookingService {
         .map(b -> {
           var by = b.customerId().equals(viewerId) ? BookingParty.CUSTOMER : BookingParty.PROVIDER;
           var review = reviewed.get(b.id());
+          // Read from the account as it is now, and only while the job is on or just over: a
+          // pro may never mark it completed.
+          var shared =
+              sharePhones
+                  && b.status() == BookingStatus.CONFIRMED
+                  && now.isBefore(b.scheduledEnd().plus(PHONES_SHARED_AFTER_END));
+          var provider = contacts.get(b.providerId());
+          var customer = contacts.get(b.customerId());
           return new BookingView(
               b,
-              contacts.get(b.providerId()),
-              contacts.get(b.customerId()).displayName(),
+              provider,
+              customer.displayName(),
+              shared && by == BookingParty.CUSTOMER ? provider.phone() : null,
+              shared && by == BookingParty.PROVIDER ? customer.phone() : null,
               BookingLifecycle.allowed(b.status(), b.scheduledStart(), b.scheduledEnd(), by, now),
               review,
               by == BookingParty.CUSTOMER
@@ -591,6 +616,9 @@ public class BookingService {
   /**
    * A booking with the names of the people on it, as they are now.
    *
+   * @param providerPhone the pro's number, only for the customer of a single CONFIRMED booking
+   * @param customerPhone the customer's number, only for the pro of a single CONFIRMED booking; may
+   *     be unset there too, since customers needn't give one
    * @param actions what the account that asked may do to it right now
    * @param review the customer's review, or null
    * @param canReview the account that asked is the customer and may review it now
@@ -600,6 +628,8 @@ public class BookingService {
       Snapshot booking,
       Contact provider,
       String customerName,
+      String providerPhone,
+      String customerPhone,
       List<BookingAction> actions,
       BookingReview review,
       boolean canReview,

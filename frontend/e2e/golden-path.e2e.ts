@@ -112,8 +112,17 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
     const needs = pro.getByRole('region', { name: 'Needs you' })
     await needs.getByRole('button', { name: 'Accept' }).click()
 
-    const coming = pro.getByRole('region', { name: 'Coming up' })
-    await expect(coming.getByRole('article').filter({ hasText: customerName })).toBeVisible()
+    const next = pro.getByRole('region', { name: 'Next jobs' })
+    await expect(next.getByRole('article').filter({ hasText: customerName })).toBeVisible()
+  })
+
+  await test.step('the customer sees it confirmed and gets the pro’s number', async () => {
+    await customer.reload()
+    await expect(customer.getByRole('heading', { name: 'Asha is booked' })).toBeVisible()
+    await expect(customer.getByRole('link', { name: /^Call Asha/ })).toHaveAttribute(
+      'href',
+      'tel:+919876543210'
+    )
   })
 
   await test.step('the job time passes and the pro completes it', async () => {

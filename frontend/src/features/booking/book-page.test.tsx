@@ -1251,13 +1251,14 @@ describe('my bookings', () => {
     server.use(
       http.get('*/api/v1/bookings', ({ request: sent }) => {
         const group = new URL(sent.url).searchParams.get('group')
-        return HttpResponse.json(page(group === 'REQUESTED' ? [request] : []))
+        return HttpResponse.json(page(group === 'OPEN' ? [request] : []))
       })
     )
     renderApp('/bookings')
 
     const row = await screen.findByRole('article', { name: 'Fix a leaking tap' })
-    expect(within(row).getByText(/with Ravi Kumar/)).toBeInTheDocument()
+    expect(within(row).getByText(/Ravi Kumar,/)).toBeInTheDocument()
+    expect(within(row).getByText('Waiting for Ravi')).toBeInTheDocument()
     expect(within(row).getByRole('link')).toHaveAttribute('href', `/bookings/${BOOKING_ID}`)
   })
 })
