@@ -49,26 +49,31 @@ interface BookingRepository extends JpaRepository<Booking, UUID> {
   Page<Booking> findUpcomingForParty(
       @Param("accountId") UUID accountId, @Param("now") Instant now, Pageable pageable);
 
-  /**
-   * The party's bookings that are over: closed ones, and confirmed ones whose end has passed and
-   * that wait for the pro to mark them completed.
-   */
+  /** The party's bookings that aren't over: requests and confirmed jobs, passed ones included. */
   @Query(
       value =
           "select b from Booking b where (b.customerId = :accountId or b.providerId = :accountId)"
-              + " and (b.status not in (com.snapserve.booking.BookingStatus.REQUESTED,"
-              + " com.snapserve.booking.BookingStatus.CONFIRMED)"
-              + " or (b.status = com.snapserve.booking.BookingStatus.CONFIRMED"
-              + " and b.scheduledEnd <= :now))",
+              + " and b.status in (com.snapserve.booking.BookingStatus.REQUESTED,"
+              + " com.snapserve.booking.BookingStatus.CONFIRMED)",
       countQuery =
           "select count(b) from Booking b"
               + " where (b.customerId = :accountId or b.providerId = :accountId)"
-              + " and (b.status not in (com.snapserve.booking.BookingStatus.REQUESTED,"
-              + " com.snapserve.booking.BookingStatus.CONFIRMED)"
-              + " or (b.status = com.snapserve.booking.BookingStatus.CONFIRMED"
-              + " and b.scheduledEnd <= :now))")
-  Page<Booking> findPastForParty(
-      @Param("accountId") UUID accountId, @Param("now") Instant now, Pageable pageable);
+              + " and b.status in (com.snapserve.booking.BookingStatus.REQUESTED,"
+              + " com.snapserve.booking.BookingStatus.CONFIRMED)")
+  Page<Booking> findOpenForParty(@Param("accountId") UUID accountId, Pageable pageable);
+
+  /** The party's bookings that are over: declined, cancelled, expired or completed. */
+  @Query(
+      value =
+          "select b from Booking b where (b.customerId = :accountId or b.providerId = :accountId)"
+              + " and b.status not in (com.snapserve.booking.BookingStatus.REQUESTED,"
+              + " com.snapserve.booking.BookingStatus.CONFIRMED)",
+      countQuery =
+          "select count(b) from Booking b"
+              + " where (b.customerId = :accountId or b.providerId = :accountId)"
+              + " and b.status not in (com.snapserve.booking.BookingStatus.REQUESTED,"
+              + " com.snapserve.booking.BookingStatus.CONFIRMED)")
+  Page<Booking> findPastForParty(@Param("accountId") UUID accountId, Pageable pageable);
 
   /** The party's confirmed bookings that have ended but aren't marked completed. */
   @Query(

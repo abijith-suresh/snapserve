@@ -128,9 +128,10 @@ class BookingController {
       summary = "The signed-in account's bookings",
       description =
           "A customer's own requests, or a pro's bookings. Without a group, all of them, latest"
-              + " start first. PAST lists latest first and includes confirmed jobs that have ended"
-              + " but aren't marked completed yet; TO_COMPLETE lists only those. The other groups"
-              + " list soonest first.",
+              + " start first. OPEN lists everything not over: requests and confirmed jobs,"
+              + " including ended ones not yet marked completed (TO_COMPLETE lists only those)."
+              + " PAST lists declined, cancelled, expired and completed bookings, latest first. The"
+              + " other groups list soonest first. No list carries a phone number.",
       security = @SecurityRequirement(name = OpenApiConfig.BEARER))
   @ApiResponse(responseCode = "200", description = "One page of bookings")
   @ApiResponse(

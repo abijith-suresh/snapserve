@@ -1,5 +1,6 @@
 package com.snapserve.booking.web;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.snapserve.booking.BookingAction;
 import com.snapserve.booking.BookingParty;
 import com.snapserve.booking.BookingService.BookingView;
@@ -91,8 +92,9 @@ public record BookingResponse(
         new BookingPro(
             b.providerId(),
             view.provider().displayName(),
-            MediaService.urlFor(view.provider().photoMediaId())),
-        new BookingCustomer(b.customerId(), view.customerName()),
+            MediaService.urlFor(view.provider().photoMediaId()),
+            view.providerPhone()),
+        new BookingCustomer(b.customerId(), view.customerName(), view.customerPhone()),
         b.createdAt(),
         timeline(b),
         b.outcome().declineNote(),
@@ -180,10 +182,24 @@ public record BookingResponse(
       @Schema(requiredMode = RequiredMode.REQUIRED) UUID id,
       @Schema(requiredMode = RequiredMode.REQUIRED) String displayName,
       @Schema(description = "Where the photo loads from; unset means show initials")
-          String photoUrl) {}
+          String photoUrl,
+      @Schema(
+              description =
+                  "Only for the customer, on a single CONFIRMED booking; absent otherwise and from"
+                      + " every list",
+              example = "+91 98765 43210")
+          @JsonInclude(JsonInclude.Include.NON_NULL)
+          String phone) {}
 
   @Schema(name = "BookingCustomer")
   public record BookingCustomer(
       @Schema(requiredMode = RequiredMode.REQUIRED) UUID id,
-      @Schema(requiredMode = RequiredMode.REQUIRED) String displayName) {}
+      @Schema(requiredMode = RequiredMode.REQUIRED) String displayName,
+      @Schema(
+              description =
+                  "Only for the pro, on a single CONFIRMED booking, and only if the customer gave"
+                      + " one; absent otherwise and from every list",
+              example = "+91 98765 43210")
+          @JsonInclude(JsonInclude.Include.NON_NULL)
+          String phone) {}
 }
