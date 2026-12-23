@@ -5,7 +5,6 @@ import {
   type Browser,
   test as base,
   expect,
-  type Locator,
   type Page,
 } from '@playwright/test'
 
@@ -47,15 +46,6 @@ export async function logIn(page: Page, email: string) {
   await page.getByLabel('Password', { exact: true }).fill(DEMO.password)
   await page.getByRole('button', { name: 'Log in' }).click()
   await expect(page).not.toHaveURL(/\/login/)
-}
-
-/** Lists are paged, and a database that has been used a while may push a booking off page one. */
-export async function reveal(list: Locator, item: Locator) {
-  const more = list.getByRole('button', { name: /^Show more/ })
-  await expect(async () => {
-    if (!(await item.isVisible()) && (await more.isVisible())) await more.click()
-    await expect(item).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: 30_000 })
 }
 
 /** Waits for an email to `to` that mentions `text`, through Mailpit's API. */

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { DEMO, expectEmail, logIn, moveIntoThePast, reveal, test } from './support'
+import { DEMO, expectEmail, logIn, moveIntoThePast, test } from './support'
 
 test('from sign-up to a moderated review', async ({ customer, pro, admin, request }) => {
   // Unique per run, so it can run again on the same database.
@@ -52,7 +52,7 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
     await expectEmail(request, proEmail, 'approved')
 
     await pro.reload()
-    await expect(pro.getByText('Listed', { exact: true })).toBeVisible()
+    await expect(pro.getByText('No requests or jobs right now.')).toBeVisible()
     await expect(pro.getByText('Your profile is under review.')).toHaveCount(0)
   })
 
@@ -96,31 +96,31 @@ test('from sign-up to a moderated review', async ({ customer, pro, admin, reques
     await expectEmail(request, proEmail, bookingId)
   })
 
-  const card = pro.getByRole('article').filter({ hasText: customerName })
+  // The only booking this new pro has.
+  const row = pro.getByRole('article', { name: 'Switchboard repair' })
 
   await test.step('the pro sees the request and accepts', async () => {
     await pro.reload()
-    const requests = pro.getByRole('region', { name: /^New requests/ })
-    await reveal(requests, requests.getByRole('article').filter({ hasText: customerName }))
-    await card.getByRole('button', { name: 'Accept' }).click()
+    const needs = pro.getByRole('region', { name: 'Needs you' })
+    await needs.getByRole('button', { name: 'Accept' }).click()
 
-    const upcoming = pro.getByRole('region', { name: /^Upcoming jobs/ })
-    await reveal(upcoming, upcoming.getByRole('article').filter({ hasText: customerName }))
+    const coming = pro.getByRole('region', { name: 'Coming up' })
+    await expect(coming.getByRole('article').filter({ hasText: customerName })).toBeVisible()
   })
 
   await test.step('the job time passes and the pro completes it', async () => {
     moveIntoThePast(bookingId)
     await pro.reload()
-    const toWrapUp = pro.getByRole('region', { name: /^To wrap up/ })
-    await reveal(toWrapUp, toWrapUp.getByRole('article').filter({ hasText: customerName }))
-    await card.getByRole('button', { name: 'Mark completed' }).click()
+    const needs = pro.getByRole('region', { name: 'Needs you' })
+    await needs.getByRole('button', { name: 'Mark completed' }).click()
     // A completed job leaves the dashboard.
-    await expect(card).toHaveCount(0)
+    await expect(row).toHaveCount(0)
   })
 
   await test.step('the customer sees it completed and leaves a review', async () => {
     await customer.goto('/bookings')
-    const past = customer.getByRole('region', { name: /^Past/ })
+    await customer.getByRole('link', { name: 'Past', exact: true }).click()
+    const past = customer.getByRole('region', { name: 'Past bookings' })
     await past.getByRole('link', { name: /Switchboard repair/ }).click()
     await expect(customer).toHaveURL(new RegExp(`/bookings/${bookingId}$`))
 
