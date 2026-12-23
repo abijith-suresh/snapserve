@@ -12,32 +12,73 @@ interface BasicsFieldsProps {
   errors: Partial<Record<keyof BasicsValues, string | undefined>>
   /** Onboarding asks for the phone here; settings keep it with the account's details. */
   withPhone?: boolean
+  /** Where there is room, put the bio beside the short fields. Not with the phone. */
+  split?: boolean
 }
 
 /** Name, headline, bio, experience and, in onboarding, the phone. */
-export function BasicsFields({ idPrefix, field, errors, withPhone = false }: BasicsFieldsProps) {
+export function BasicsFields({
+  idPrefix,
+  field,
+  errors,
+  withPhone = false,
+  split = false,
+}: BasicsFieldsProps) {
+  const name = (
+    <TextField
+      id={`${idPrefix}-name`}
+      label="Your name"
+      autoComplete="name"
+      error={errors.displayName}
+      {...field('displayName')}
+    />
+  )
+  const headline = (
+    <TextField
+      id={`${idPrefix}-headline`}
+      label="Headline"
+      error={errors.headline}
+      {...field('headline')}
+    />
+  )
+  const bio = (
+    <TextAreaField
+      id={`${idPrefix}-bio`}
+      label="About your work"
+      rows={5}
+      boxClassName={split ? '@2xl:h-54' : undefined}
+      error={errors.bio}
+      {...field('bio')}
+    />
+  )
+  const years = (
+    <TextField
+      id={`${idPrefix}-years`}
+      label="Years of experience (optional)"
+      inputMode="numeric"
+      className="sm:max-w-60"
+      error={errors.yearsExperience}
+      {...field('yearsExperience')}
+    />
+  )
+
+  if (split) {
+    return (
+      <div className="grid @2xl:grid-cols-2 gap-x-6 gap-y-5">
+        <div className="grid content-start gap-5">
+          {name}
+          {headline}
+          {years}
+        </div>
+        {bio}
+      </div>
+    )
+  }
   return (
     <>
-      <TextField
-        id={`${idPrefix}-name`}
-        label="Your name"
-        autoComplete="name"
-        error={errors.displayName}
-        {...field('displayName')}
-      />
-      <TextField
-        id={`${idPrefix}-headline`}
-        label="Headline"
-        error={errors.headline}
-        {...field('headline')}
-      />
-      <TextAreaField
-        id={`${idPrefix}-bio`}
-        label="About your work"
-        rows={5}
-        error={errors.bio}
-        {...field('bio')}
-      />
+      {name}
+      {headline}
+      {bio}
       {withPhone ? (
         <TextField
           id={`${idPrefix}-phone`}
@@ -50,15 +91,7 @@ export function BasicsFields({ idPrefix, field, errors, withPhone = false }: Bas
           {...field('phone')}
         />
       ) : null}
-      <div className="sm:max-w-60">
-        <TextField
-          id={`${idPrefix}-years`}
-          label="Years of experience (optional)"
-          inputMode="numeric"
-          error={errors.yearsExperience}
-          {...field('yearsExperience')}
-        />
-      </div>
+      {years}
     </>
   )
 }
@@ -112,10 +145,10 @@ export function CityPicker({
   }
 
   return (
-    <fieldset id={id} aria-describedby={errorId} tabIndex={-1} className="outline-none">
-      <legend className="mb-3 font-medium text-sm">Choose every city you work in</legend>
+    <fieldset id={id} aria-describedby={errorId} tabIndex={-1} className="@container outline-none">
+      <legend className="mb-2 font-medium text-sm">Choose every city you work in</legend>
       {cities ? (
-        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <ul className="grid @2xl:grid-cols-4 @lg:grid-cols-3 grid-cols-2 gap-2.5">
           {cities.map((city) => (
             <li key={city.id}>
               <ChoiceTile
@@ -134,7 +167,7 @@ export function CityPicker({
           ))}
         </ul>
       ) : (
-        <div role="status" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <div role="status" className="grid @2xl:grid-cols-4 @lg:grid-cols-3 grid-cols-2 gap-2.5">
           <span className="sr-only">Loading cities</span>
           {['a', 'b', 'c', 'd', 'e', 'f'].map((key) => (
             <Skeleton key={key} className="h-12 rounded-lg" />

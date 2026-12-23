@@ -34,7 +34,7 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-1 px-2 sm:gap-6 sm:px-8 min-[360px]:px-5">
+      <div className="mx-auto flex h-16 max-w-page items-center gap-1 px-gutter max-[359px]:px-2 sm:gap-6">
         <Wordmark />
 
         <nav aria-label="Main" className="hidden md:block">

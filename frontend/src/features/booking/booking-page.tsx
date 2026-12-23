@@ -1,6 +1,7 @@
 import { ArrowLeft, FileQuestion } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Page } from '@/components/layout/page'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -203,7 +204,7 @@ function Detail({ term, children }: { term: string; children: ReactNode }) {
 }
 
 function Shell({ children }: { children: ReactNode }) {
-  return <div className="mx-auto w-full max-w-3xl px-5 pt-8 pb-16 sm:px-8 lg:pt-12">{children}</div>
+  return <Page>{children}</Page>
 }
 
 function NotFound() {

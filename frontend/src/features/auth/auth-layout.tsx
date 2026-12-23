@@ -1,10 +1,11 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router'
+import { Page } from '@/components/layout/page'
 import { cn } from '@/lib/utils'
 
 /** The narrow column the sign-in pages start from, centred, its text left-aligned. */
 export function AuthLayout({ children }: { children: ReactNode }) {
-  return <div className="mx-auto w-full max-w-lg px-5 py-12 sm:px-8 lg:py-20">{children}</div>
+  return <Page width="narrow">{children}</Page>
 }
 
 /** A text link in the running copy of the sign-in pages. */

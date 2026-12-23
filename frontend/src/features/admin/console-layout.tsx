@@ -6,7 +6,8 @@ import { CONSOLE_GROUPS } from './sections'
 export function ConsoleLayout() {
   return (
     <SectionLayout name="Admin console" root="/admin" groups={CONSOLE_GROUPS}>
-      <div className="w-full max-w-3xl">
+      {/* Lists lay their rows out by how much room this column has. */}
+      <div className="@container">
         <Outlet />
       </div>
     </SectionLayout>

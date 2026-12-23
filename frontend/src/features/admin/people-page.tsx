@@ -13,9 +13,9 @@ import { day } from './format'
 import {
   type Confirmation,
   ConfirmDialog,
+  ConsoleHeading,
   FilterLinks,
   ListState,
-  PageHeading,
   useFilterHref,
   usePageNumber,
 } from './parts'
@@ -76,9 +76,9 @@ export function PeoplePage() {
 
   return (
     <>
-      <PageHeading title="People" />
+      <ConsoleHeading title="People" />
       <SearchForm key={filters.q ?? ''} initial={filters.q ?? ''} />
-      <div className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
+      <div className="mt-5 flex flex-wrap justify-between gap-x-8 gap-y-3">
         <FilterLinks
           label="Role"
           options={ROLES.map((item) => ({
@@ -179,7 +179,7 @@ function SearchForm({ initial }: { initial: string }) {
   }
 
   return (
-    <form role="search" aria-label="Accounts" onSubmit={onSubmit} className="mt-6 flex gap-2">
+    <form role="search" aria-label="Accounts" onSubmit={onSubmit} className="mt-8 flex gap-2">
       <Input
         type="search"
         aria-label="Search by name or email"
@@ -187,7 +187,7 @@ function SearchForm({ initial }: { initial: string }) {
         maxLength={100}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        className="h-11 sm:max-w-sm"
+        className="h-11 @2xl:max-w-md"
       />
       <Button type="submit" className="h-11">
         <Search aria-hidden="true" />
@@ -212,20 +212,27 @@ function AccountRow({
   return (
     <div className="flex items-center gap-4 py-3">
       <UserAvatar name={account.displayName} photoUrl={account.photoUrl} />
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold">{account.displayName}</p>
-        <p className="break-words text-muted-foreground text-sm">{account.email}</p>
-        <p className="text-muted-foreground text-sm">
-          {showRole ? `${ROLE_LABEL[account.role]}, joined` : 'Joined'} {day(account.createdAt)}
-        </p>
-        {account.suspendedAt ? (
-          <Status tone="danger">Suspended {day(account.suspendedAt)}</Status>
-        ) : null}
+      <div className="@2xl:grid min-w-0 flex-1 @2xl:grid-cols-[minmax(0,1fr)_14rem] @2xl:items-center @2xl:gap-4">
+        <div className="min-w-0">
+          <p className="break-words font-semibold">{account.displayName}</p>
+          <p className="break-words text-muted-foreground text-sm">{account.email}</p>
+        </div>
+        <div className="min-w-0">
+          <p className="text-muted-foreground text-sm">
+            {showRole ? `${ROLE_LABEL[account.role]}, joined` : 'Joined'} {day(account.createdAt)}
+          </p>
+          {account.suspendedAt ? (
+            <Status tone="danger">Suspended {day(account.suspendedAt)}</Status>
+          ) : null}
+        </div>
       </div>
-      {account.role === 'ADMIN' ? null : account.suspendedAt ? (
+      {/* The column stays for admins, who can't be suspended, so the others line up. */}
+      {account.role === 'ADMIN' ? (
+        <span aria-hidden="true" className="hidden w-18 shrink-0 @2xl:block" />
+      ) : account.suspendedAt ? (
         <Button
           variant="link"
-          className="h-11 px-0 text-muted-foreground"
+          className="h-11 @2xl:w-18 shrink-0 justify-end px-0 text-muted-foreground"
           aria-label={`Reinstate ${account.displayName}`}
           onClick={onReinstate}
         >
@@ -234,7 +241,7 @@ function AccountRow({
       ) : (
         <Button
           variant="link"
-          className="h-11 px-0 text-muted-foreground"
+          className="h-11 @2xl:w-18 shrink-0 justify-end px-0 text-muted-foreground"
           aria-label={`Suspend ${account.displayName}`}
           onClick={onSuspend}
         >

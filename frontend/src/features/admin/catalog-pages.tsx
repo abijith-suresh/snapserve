@@ -20,7 +20,7 @@ import {
   useAdminCategories,
   useAdminCities,
 } from './api'
-import { ActionButton, type Confirmation, ConfirmDialog, ListState, PageHeading } from './parts'
+import { ActionButton, type Confirmation, ConfirmDialog, ConsoleHeading, ListState } from './parts'
 
 /** A category or a city, reduced to what managing one needs. */
 interface Entry {
@@ -142,7 +142,7 @@ function CatalogPage({
 
   return (
     <>
-      <PageHeading
+      <ConsoleHeading
         title={kind.title}
         action={
           <Button onClick={() => setEditing('new')}>
@@ -274,13 +274,14 @@ function EntryList({
               {arrow(entry, index, 'up')}
               {arrow(entry, index, 'down')}
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold">{entry.name}</p>
-              {entry.detail ? (
-                <p className="text-muted-foreground text-sm">{entry.detail}</p>
-              ) : null}
+            <div className="@2xl:grid min-w-0 flex-1 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_10rem] @2xl:items-center @2xl:gap-4">
+              <div className="min-w-0">
+                <p className="break-words font-semibold">{entry.name}</p>
+                {entry.active ? null : <Status tone="muted">Deactivated</Status>}
+              </div>
+              {/* Held even when empty, so the columns stay in line. */}
+              <p className="min-w-0 break-words text-muted-foreground text-sm">{entry.detail}</p>
               <p className="text-muted-foreground text-sm">{entry.usage}</p>
-              {entry.active ? null : <Status tone="muted">Deactivated</Status>}
             </div>
             <Button
               id={editId(entry.id)}
@@ -346,7 +347,7 @@ function EntryDialog({
       >
         <DialogTitle>{entry ? `Edit ${entry.name}` : `Add a ${kind.noun}`}</DialogTitle>
         {entry ? <DialogDescription>Past bookings keep the old name.</DialogDescription> : null}
-        <form noValidate onSubmit={(event) => void onSubmit(event)} className="mt-5 grid gap-4">
+        <form noValidate onSubmit={(event) => void onSubmit(event)} className="mt-5 grid gap-5">
           {save.isError && !nameError && !detailError ? (
             <FormAlert>{failureMessage(save.error)}</FormAlert>
           ) : null}

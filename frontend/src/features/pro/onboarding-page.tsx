@@ -4,6 +4,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { type Path, useForm } from 'react-hook-form'
 import { Navigate, useNavigate } from 'react-router'
+import { Page, PageHeading } from '@/components/layout/page'
 import { PageLoading } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { FormAlert } from '@/features/auth/form-fields'
@@ -65,7 +66,7 @@ export function OnboardingPage() {
   const profile = useMyProfile()
 
   return (
-    <QueryState query={profile} title="Set up your profile">
+    <QueryState query={profile} title="Set up your profile" width="narrow">
       {(data) =>
         data.onboarding.complete ? (
           // Saving the first service completes the profile, so this can get there first.
@@ -100,7 +101,7 @@ function ResumeFlow({ profile }: { profile: ProviderProfile }) {
   if (hasHours.current === null && (hours.data !== undefined || hours.isError)) {
     hasHours.current = (hours.data?.intervals.length ?? 0) > 0
   }
-  if (hasHours.current === null) return <PageLoading label="Loading set-up" />
+  if (hasHours.current === null) return <PageLoading label="Loading set-up" width="narrow" />
   return <OnboardingFlow profile={profile} hasHours={hasHours.current} />
 }
 
@@ -131,16 +132,12 @@ function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHo
   const { name, heading } = STEPS[step] ?? STEPS[0]!
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-5 py-10 sm:px-8 lg:py-14">
+    <Page width="narrow">
       <title>{`${name}: set up | SnapServe`}</title>
       <SetupProgress steps={STEPS.length} current={step} />
-      <h1
-        ref={headingRef}
-        tabIndex={-1}
-        className="mt-8 font-bold text-headline outline-none sm:mt-10"
-      >
-        {heading}
-      </h1>
+      <div className="mt-8">
+        <PageHeading title={heading} ref={headingRef} tabIndex={-1} />
+      </div>
 
       <div className="mt-8">
         {step === 0 ? (
@@ -205,7 +202,7 @@ function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHo
           />
         ) : null}
       </div>
-    </div>
+    </Page>
   )
 }
 
@@ -340,7 +337,7 @@ function CitiesStep({
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid gap-6">
+    <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid gap-5">
       {formError ? <FormAlert>{formError}</FormAlert> : null}
       {citiesFailed ? (
         <FormAlert>The list of cities couldn’t be loaded. Reload the page to try again.</FormAlert>

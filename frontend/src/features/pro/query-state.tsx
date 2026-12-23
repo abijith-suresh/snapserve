@@ -1,5 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import { Page } from '@/components/layout/page'
 import { ErrorState, PageLoading } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 
@@ -9,6 +10,8 @@ interface QueryStateProps<T> {
   title: string
   /** What couldn't be loaded, e.g. "Your services couldn’t be loaded". */
   errorTitle?: string
+  /** The width of the page the data is for. */
+  width?: 'full' | 'narrow'
   children: (data: T) => ReactNode
 }
 
@@ -17,12 +20,13 @@ export function QueryState<T>({
   query,
   title,
   errorTitle = 'Your profile couldn’t be loaded',
+  width,
   children,
 }: QueryStateProps<T>) {
   if (query.data !== undefined) return children(query.data)
   if (query.isError) {
     return (
-      <div className="mx-auto w-full max-w-2xl px-5 py-16 sm:px-8">
+      <Page width={width}>
         <title>{`${title} | SnapServe`}</title>
         <ErrorState
           titleAs="h1"
@@ -34,8 +38,8 @@ export function QueryState<T>({
             </Button>
           }
         />
-      </div>
+      </Page>
     )
   }
-  return <PageLoading label={`Loading ${title.toLowerCase()}`} />
+  return <PageLoading label={`Loading ${title.toLowerCase()}`} width={width} />
 }

@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { onIntent } from '@/app/prefetch'
+import { Page, PageHeading } from '@/components/layout/page'
 import { EmptyState, ErrorState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -82,10 +83,10 @@ export function SearchPage() {
       : `${total.toLocaleString('en-IN')} ${total === 1 ? 'pro' : 'pros'}`
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-5 pt-10 pb-16 sm:px-8 lg:pt-14 lg:pb-24">
+    <Page>
       <title>{`${heading} | SnapServe`}</title>
 
-      <h1 className="font-bold text-headline">Find a pro</h1>
+      <PageHeading title="Find a pro" />
 
       <SearchBar
         key={state.q}
@@ -153,7 +154,7 @@ export function SearchPage() {
           <NoMatches state={shown} category={shownCategory} city={shownCity} />
         )}
       </section>
-    </div>
+    </Page>
   )
 }
 

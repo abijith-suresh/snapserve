@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
+import { PageHeading } from '@/components/layout/page'
 import { SectionLayout, SectionNav, useWide } from '@/components/layout/section-layout'
 import { useProSetupState } from '@/features/pro/api'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
@@ -25,7 +26,9 @@ export function SettingsLayout() {
       {atIndex ? (
         <>
           <title>Settings | SnapServe</title>
-          <h1 className="mb-6 font-bold text-headline">Settings</h1>
+          <div className="mb-6">
+            <PageHeading title="Settings" />
+          </div>
           <SectionNav name="Settings" root="/settings" groups={groups} holding={holding} list />
         </>
       ) : (

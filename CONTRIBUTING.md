@@ -73,6 +73,8 @@ is `FIXED` or `HOURLY`. A **booking** is the appointment request and its state.
 
 - Booking transitions belong in the booking application service, never in controllers.
 - Stay on Spring MVC: never WebFlux, `Mono`, or `Flux`.
+- A page's width and side padding come from `<Page>` (`frontend/src/components/layout/page.tsx`),
+  never from its own `mx-auto max-w-*`; a test fails if one does.
 - Stay a modular monolith. A new domain module is a package under `com.snapserve`, not a Gradle
   subproject, and cross-module calls go through application services, never another module's
   repositories or entities. The one writer outside this rule is the `demo` profile's seeder, which

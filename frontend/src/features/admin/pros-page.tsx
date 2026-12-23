@@ -5,8 +5,8 @@ import { toast } from 'sonner'
 import { EmptyState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
 import { UserAvatar } from '@/components/user-avatar'
+import { TextAreaField } from '@/features/auth/form-fields'
 import { joined } from '@/features/discovery/format'
 import { Pagination } from '@/features/discovery/pagination'
 import { RatingLine } from '@/features/discovery/stars'
@@ -23,9 +23,9 @@ import {
 } from './api'
 import {
   ActionButton,
+  ConsoleHeading,
   HEADING_ID,
   ListState,
-  PageHeading,
   useFilterHref,
   usePageNumber,
 } from './parts'
@@ -38,7 +38,7 @@ export function ProsPage() {
 
   return (
     <>
-      <PageHeading title="Pros to approve" />
+      <ConsoleHeading title="Pros to approve" />
       <div className="mt-6">
         <ListState query={pros} label="pros">
           {(data) =>
@@ -50,7 +50,7 @@ export function ProsPage() {
               )
             ) : (
               <>
-                <ul className="divide-y border-y">
+                <ul className="grid gap-3">
                   {data.items.map((pro) => (
                     <li key={pro.id}>
                       <ProRow pro={pro} onSendBack={() => setSendingBack(pro)} />
@@ -101,62 +101,72 @@ function ProRow({ pro, onSendBack }: { pro: AdminPro; onSendBack: () => void }) 
   ].filter(Boolean)
 
   return (
-    <article className="py-4" aria-labelledby={`${id}-name`}>
-      <div className="flex items-center gap-4">
+    <article className="rounded-xl border bg-card" aria-labelledby={`${id}-name`}>
+      {/* The button stretches over the row, so anywhere on it opens the profile. */}
+      <div className="relative flex items-center gap-4 rounded-xl p-4 transition-colors has-active:bg-muted has-hover:bg-muted/60 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50">
         <UserAvatar name={pro.displayName} photoUrl={pro.photoUrl} size="lg" />
         <div className="min-w-0 flex-1">
-          <h2 id={`${id}-name`} className="font-semibold leading-tight">
+          <h2 id={`${id}-name`} className="break-words font-semibold leading-tight">
             {pro.displayName}
           </h2>
           <p className="break-words text-muted-foreground text-sm">{pro.headline}</p>
         </div>
-        <Button
-          variant="outline"
-          className="h-11"
+        <button
+          type="button"
+          className="inline-flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-sm outline-none after:absolute after:inset-0 after:rounded-xl"
           aria-expanded={open}
           aria-controls={`${id}-profile`}
           aria-label={`Review ${pro.displayName}`}
           onClick={() => setOpen(!open)}
         >
           Review
-          <ChevronDown aria-hidden="true" className={cn(open && 'rotate-180')} />
-        </Button>
+          <ChevronDown aria-hidden="true" className={cn('size-5', open && 'rotate-180')} />
+        </button>
       </div>
-      <div id={`${id}-profile`} hidden={!open} className="pt-4">
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-sm">
-          {facts.map((fact) => (
-            <li key={fact}>{fact}</li>
-          ))}
-          {pro.reviewCount > 0 ? (
-            <li>
-              <RatingLine average={pro.rating} count={pro.reviewCount} />
-            </li>
-          ) : null}
-        </ul>
-        <p className="mt-3 whitespace-pre-line break-words leading-relaxed">{pro.bio}</p>
-        {pro.services.length > 0 ? (
-          <ul aria-label={`${pro.displayName}’s services`} className="mt-4 divide-y border-y">
-            {pro.services.map((service) => (
-              <li
-                key={service.title}
-                className="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
-              >
-                <span>
-                  <span className="font-medium">{service.title}</span>
-                  <span className="ml-2 text-muted-foreground text-sm">{service.categoryName}</span>
-                </span>
-                <span className="text-sm tabular-nums">
-                  {service.pricingType === 'HOURLY'
-                    ? `${formatInr(service.price)} per hour, at least ${formatDuration(service.minimumDurationMinutes ?? 0)}`
-                    : `${formatInr(service.price)}, ${formatDuration(service.durationMinutes ?? 0)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-4 text-muted-foreground text-sm">No active services right now.</p>
-        )}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+      <div id={`${id}-profile`} hidden={!open} className="border-t p-4">
+        <div className="grid @2xl:grid-cols-2 gap-x-10 gap-y-4">
+          <div className="min-w-0">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-sm">
+              {facts.map((fact) => (
+                <li key={fact}>{fact}</li>
+              ))}
+              {pro.reviewCount > 0 ? (
+                <li>
+                  <RatingLine average={pro.rating} count={pro.reviewCount} />
+                </li>
+              ) : null}
+            </ul>
+            <p className="mt-3 whitespace-pre-line break-words leading-relaxed">{pro.bio}</p>
+          </div>
+          {pro.services.length > 0 ? (
+            <ul
+              aria-label={`${pro.displayName}’s services`}
+              className="min-w-0 divide-y self-start border-y"
+            >
+              {pro.services.map((service) => (
+                <li
+                  key={service.title}
+                  className="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
+                >
+                  <span>
+                    <span className="font-medium">{service.title}</span>
+                    <span className="ml-2 text-muted-foreground text-sm">
+                      {service.categoryName}
+                    </span>
+                  </span>
+                  <span className="text-sm tabular-nums">
+                    {service.pricingType === 'HOURLY'
+                      ? `${formatInr(service.price)} per hour, at least ${formatDuration(service.minimumDurationMinutes ?? 0)}`
+                      : `${formatInr(service.price)}, ${formatDuration(service.durationMinutes ?? 0)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground text-sm">No active services right now.</p>
+          )}
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
           <ActionButton
             action={() => approve(pro.id)}
             done={`${pro.displayName} is approved.`}
@@ -188,8 +198,6 @@ function SendBackDialog({ pro, onClose }: { pro: AdminPro; onClose: () => void }
   const opener = useRef(document.activeElement as HTMLElement | null)
   const field = useRef<HTMLTextAreaElement>(null)
   const id = useId()
-  const hintId = `${id}-hint`
-  const errorId = `${id}-error`
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -227,32 +235,23 @@ function SendBackDialog({ pro, onClose }: { pro: AdminPro; onClose: () => void }
       >
         <DialogTitle>Send {pro.displayName} back?</DialogTitle>
         <DialogDescription>They’ll see what you write.</DialogDescription>
-        <form noValidate onSubmit={(event) => void submit(event)} className="mt-4">
-          <Label htmlFor={id}>What should they change?</Label>
-          <textarea
+        <form noValidate onSubmit={(event) => void submit(event)} className="mt-5">
+          <TextAreaField
             ref={field}
             id={id}
+            label="What should they change?"
             rows={4}
             maxLength={MAX_REASON}
+            counter={{ length: reason.length, max: MAX_REASON }}
             value={reason}
             onChange={(event) => {
               setReason(event.target.value)
               setError(null)
             }}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${errorId} ${hintId}` : hintId}
-            className="mt-2 w-full resize-y rounded-lg border border-input bg-card px-3 py-2 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive sm:text-sm"
+            error={error ?? undefined}
+            announceError
           />
-          <p id={hintId} className="mt-1 text-right text-muted-foreground text-xs tabular-nums">
-            {reason.length} / {MAX_REASON}
-            <span className="sr-only"> characters used</span>
-          </p>
-          {error ? (
-            <p id={errorId} role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          ) : null}
-          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={onClose} disabled={change.isPending}>
               Cancel
             </Button>

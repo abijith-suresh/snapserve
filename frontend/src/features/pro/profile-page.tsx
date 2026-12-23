@@ -102,11 +102,12 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
       }
     >
       {unsaved.dialog}
-      <div className="grid max-w-xl gap-6">
+      <div className="grid gap-10">
         <PhotoField account={account} />
         <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid gap-5">
           {formError ? <FormAlert>{formError}</FormAlert> : null}
           <BasicsFields
+            split
             idPrefix="profile"
             field={(name) => register(name as keyof ProfileValues)}
             errors={{

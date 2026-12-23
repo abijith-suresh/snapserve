@@ -1,9 +1,10 @@
-import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router'
+import { NavLink, useLocation } from 'react-router'
 import { onIntent, usePrefetchPage } from '@/app/prefetch'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import { BackLink, Page } from './page'
 
 /** Matches Tailwind's md breakpoint, where the sidebar appears. */
 const WIDE = '(min-width: 48rem)'
@@ -54,27 +55,20 @@ export function SectionLayout({
   const atSection = path !== root && path.slice(0, path.lastIndexOf('/')) === root
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8 md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-10 lg:gap-16 lg:py-12">
+    <Page className="md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-10 lg:gap-16">
       {wide ? (
         <div>
-          <div className="sticky top-24">
+          {/* The links' words line up with the logo; their highlight reaches into the gutter. */}
+          <div className="sticky top-24 -ml-3">
             <SectionNav name={name} root={root} groups={groups} holding={holding} />
           </div>
         </div>
       ) : null}
       <div className="min-w-0">
-        {!wide && atSection ? (
-          <Link
-            to={root}
-            className="-mt-3 mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            {name}
-          </Link>
-        ) : null}
+        {!wide && atSection ? <BackLink to={root}>{name}</BackLink> : null}
         {children}
       </div>
-    </div>
+    </Page>
   )
 }
 

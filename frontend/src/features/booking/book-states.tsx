@@ -1,17 +1,18 @@
 import { CalendarOff, UserRound, UserX } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { Page } from '@/components/layout/page'
 import { EmptyState } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 
-/** The booking flow's single column, and its page title. */
+/** The booking flow's page and its title. */
 export function Shell({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-xl px-5 pt-4 pb-16 sm:box-content sm:px-8 lg:pt-8 lg:pb-24">
+    <Page>
       <title>{title}</title>
       {children}
-    </div>
+    </Page>
   )
 }
 

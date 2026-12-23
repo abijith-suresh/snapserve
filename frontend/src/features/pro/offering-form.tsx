@@ -94,104 +94,121 @@ export function OfferingForm({
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid min-w-0 gap-6">
-      {unsaved.dialog}
-      {formError ? <FormAlert>{formError}</FormAlert> : null}
+    // As wide as it is given: a column in set-up, two beside each other in settings.
+    <div className="@container">
+      <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid min-w-0 gap-5">
+        {unsaved.dialog}
+        {formError ? <FormAlert>{formError}</FormAlert> : null}
 
-      <CategoryChoice
-        idPrefix={idPrefix}
-        categories={choices}
-        retiredId={retired?.id}
-        failed={categories.isError && !categories.data}
-        selected={values.categoryId}
-        error={errors.categoryId?.message}
-        field={register('categoryId')}
-      />
-
-      <TextField
-        id={`${idPrefix}-title`}
-        label="Service title"
-        error={errors.title?.message}
-        {...register('title')}
-      />
-      <TextAreaField
-        id={`${idPrefix}-description`}
-        label="Description (optional)"
-        rows={3}
-        error={errors.description?.message}
-        {...register('description')}
-      />
-
-      <fieldset aria-describedby={errors.pricingType ? `${idPrefix}-pricing-error` : undefined}>
-        <legend className="mb-3 font-medium text-sm">How do you charge?</legend>
-        <div className="grid grid-cols-2 gap-3">
-          <ChoiceTile type="radio" value="FIXED" checked={fixed} {...register('pricingType')}>
-            Fixed price
-          </ChoiceTile>
-          <ChoiceTile type="radio" value="HOURLY" checked={!fixed} {...register('pricingType')}>
-            By the hour
-          </ChoiceTile>
-        </div>
-        {errors.pricingType?.message ? (
-          <div className="mt-2">
-            <FieldError id={`${idPrefix}-pricing-error`}>{errors.pricingType.message}</FieldError>
-          </div>
-        ) : null}
-      </fieldset>
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        <TextField
-          id={`${idPrefix}-price`}
-          label={fixed ? 'Price' : 'Hourly rate'}
-          prefix="₹"
-          inputMode="decimal"
-          autoComplete="off"
-          error={errors.price?.message}
-          {...register('price')}
+        <CategoryChoice
+          idPrefix={idPrefix}
+          categories={choices}
+          retiredId={retired?.id}
+          failed={categories.isError && !categories.data}
+          selected={values.categoryId}
+          error={errors.categoryId?.message}
+          field={register('categoryId')}
         />
-        {fixed ? (
-          <SelectField
-            key="duration"
-            id={`${idPrefix}-duration`}
-            label="How long it takes"
-            error={errors.durationMinutes?.message}
-            {...register('durationMinutes')}
-          >
-            <DurationOptions />
-          </SelectField>
-        ) : (
-          <SelectField
-            key="minimum"
-            id={`${idPrefix}-minimum`}
-            label="Shortest booking"
-            error={errors.minimumDurationMinutes?.message}
-            {...register('minimumDurationMinutes')}
-          >
-            <DurationOptions />
-          </SelectField>
-        )}
-      </div>
 
-      {/* The editor saves then offers to cancel; a step of set-up goes back, then on. */}
-      <div
-        className={cn(
-          'flex gap-3 sm:flex-row sm:items-center',
-          guarded ? 'flex-col' : 'flex-col-reverse'
-        )}
-      >
-        {guarded ? null : secondaryAction}
-        <Button
-          type="submit"
-          size={guarded ? 'default' : 'lg'}
-          disabled={isSubmitting}
-          className={cn(!guarded && 'sm:ml-auto')}
+        <div className="grid @2xl:grid-cols-2 gap-x-6 gap-y-5">
+          <div className="grid content-start gap-5">
+            <TextField
+              id={`${idPrefix}-title`}
+              label="Service title"
+              error={errors.title?.message}
+              {...register('title')}
+            />
+
+            <fieldset
+              aria-describedby={errors.pricingType ? `${idPrefix}-pricing-error` : undefined}
+            >
+              <legend className="mb-2 font-medium text-sm">How do you charge?</legend>
+              <div className="grid grid-cols-2 gap-3">
+                <ChoiceTile type="radio" value="FIXED" checked={fixed} {...register('pricingType')}>
+                  Fixed price
+                </ChoiceTile>
+                <ChoiceTile
+                  type="radio"
+                  value="HOURLY"
+                  checked={!fixed}
+                  {...register('pricingType')}
+                >
+                  By the hour
+                </ChoiceTile>
+              </div>
+              {errors.pricingType?.message ? (
+                <div className="mt-2">
+                  <FieldError id={`${idPrefix}-pricing-error`}>
+                    {errors.pricingType.message}
+                  </FieldError>
+                </div>
+              ) : null}
+            </fieldset>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <TextField
+                id={`${idPrefix}-price`}
+                label={fixed ? 'Price' : 'Hourly rate'}
+                prefix="₹"
+                inputMode="decimal"
+                autoComplete="off"
+                error={errors.price?.message}
+                {...register('price')}
+              />
+              {fixed ? (
+                <SelectField
+                  key="duration"
+                  id={`${idPrefix}-duration`}
+                  label="How long it takes"
+                  error={errors.durationMinutes?.message}
+                  {...register('durationMinutes')}
+                >
+                  <DurationOptions />
+                </SelectField>
+              ) : (
+                <SelectField
+                  key="minimum"
+                  id={`${idPrefix}-minimum`}
+                  label="Shortest booking"
+                  error={errors.minimumDurationMinutes?.message}
+                  {...register('minimumDurationMinutes')}
+                >
+                  <DurationOptions />
+                </SelectField>
+              )}
+            </div>
+          </div>
+          <TextAreaField
+            id={`${idPrefix}-description`}
+            label="Description (optional)"
+            rows={3}
+            boxClassName="@2xl:h-55"
+            error={errors.description?.message}
+            {...register('description')}
+          />
+        </div>
+
+        {/* The editor saves then offers to cancel; a step of set-up goes back, then on. */}
+        <div
+          className={cn(
+            'flex gap-3 sm:flex-row sm:items-center',
+            guarded ? 'flex-col' : 'flex-col-reverse'
+          )}
         >
-          {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-          {isSubmitting ? submittingLabel : submitLabel}
-        </Button>
-        {guarded ? secondaryAction : null}
-      </div>
-    </form>
+          {guarded ? null : secondaryAction}
+          <Button
+            type="submit"
+            size={guarded ? 'default' : 'lg'}
+            disabled={isSubmitting}
+            className={cn(!guarded && 'sm:ml-auto')}
+          >
+            {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+            {isSubmitting ? submittingLabel : submitLabel}
+          </Button>
+          {guarded ? secondaryAction : null}
+        </div>
+      </form>
+    </div>
   )
 }
 
@@ -234,9 +251,9 @@ function CategoryChoice({
   const errorId = error ? `${idPrefix}-category-error` : undefined
   return (
     <fieldset aria-describedby={errorId}>
-      <legend className="mb-3 font-medium text-sm">Category</legend>
+      <legend className="mb-2 font-medium text-sm">Category</legend>
       {categories ? (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid @2xl:grid-cols-4 @lg:grid-cols-3 grid-cols-2 gap-2.5">
           {categories.map((category) => (
             <ChoiceTile
               key={category.id}
@@ -257,7 +274,7 @@ function CategoryChoice({
       ) : failed ? (
         <FieldError>Categories couldn’t be loaded. Reload the page to try again.</FieldError>
       ) : (
-        <div role="status" className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div role="status" className="grid @2xl:grid-cols-4 @lg:grid-cols-3 grid-cols-2 gap-2.5">
           <span className="sr-only">Loading categories</span>
           {['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((key) => (
             <Skeleton key={key} className="h-12 rounded-lg" />

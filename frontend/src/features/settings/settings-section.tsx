@@ -1,24 +1,22 @@
 import type { ReactNode } from 'react'
-import { cn } from '@/lib/utils'
+import { PageHeading } from '@/components/layout/page'
 
 interface SettingsSectionProps {
   title: string
   /** The section's one main action, beside its heading. */
   action?: ReactNode
-  /** For content that needs the whole column, such as a week of hours. */
-  wide?: boolean
   children: ReactNode
 }
 
-/** A section's heading and content, the same shape for every one. */
-export function SettingsSection({ title, action, wide, children }: SettingsSectionProps) {
+/**
+ * A section's heading and content, the same shape for every one. Content fills the column and lays
+ * itself out by the column's width, so related fields sit side by side where they fit.
+ */
+export function SettingsSection({ title, action, children }: SettingsSectionProps) {
   return (
-    <div className={cn('w-full', wide ? 'max-w-4xl' : 'max-w-3xl')}>
+    <div className="@container">
       <title>{`${title} | SnapServe`}</title>
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <h1 className="font-bold text-headline">{title}</h1>
-        {action}
-      </div>
+      <PageHeading title={title} action={action} />
       <div className="mt-8">{children}</div>
     </div>
   )

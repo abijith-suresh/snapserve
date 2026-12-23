@@ -182,6 +182,40 @@
 }
 
 /*
+ * Page layout, used by Page, the header and the footer. The side padding and the space above and
+ * below grow with the screen.
+ */
+:root {
+  --page-gutter: 1.25rem;
+  --page-top: 2rem;
+  --page-bottom: 4rem;
+}
+
+@media (min-width: 40rem) {
+  :root {
+    --page-gutter: 2rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --page-top: 3rem;
+    --page-bottom: 6rem;
+  }
+}
+
+@theme inline {
+  --spacing-gutter: var(--page-gutter);
+  --spacing-page-top: var(--page-top);
+  --spacing-page-bottom: var(--page-bottom);
+}
+
+@theme {
+  --container-page: 72rem;
+  --container-narrow: 36rem;
+}
+
+/*
  * Type scale: a 1.25 (major third) ratio from a 16px base. Display sizes are
  * fluid so the hero reads well from 360px phones to wide desktops.
  */

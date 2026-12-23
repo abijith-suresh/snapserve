@@ -111,7 +111,7 @@ function ServiceRow({ offering }: { offering: Offering }) {
 
   return (
     <li aria-labelledby={titleId} className="flex items-center gap-3 py-3 sm:gap-5">
-      <div className="min-w-0 flex-1">
+      <div className="@xl:grid min-w-0 flex-1 @xl:grid-cols-[minmax(0,1fr)_14rem] @xl:items-center @xl:gap-6">
         <h2
           id={titleId}
           className={cn(
@@ -121,7 +121,7 @@ function ServiceRow({ offering }: { offering: Offering }) {
         >
           {offering.title}
         </h2>
-        <p className="mt-0.5 text-muted-foreground text-sm">
+        <p className="@xl:mt-0 mt-0.5 text-muted-foreground text-sm">
           <span className="tabular-nums">{price.amount}</span> {price.unit}
         </p>
       </div>

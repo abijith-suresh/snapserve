@@ -94,7 +94,8 @@ export function HoursEditor({
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid gap-5">
+    // Its days lay out by the room they have: set-up is narrower than settings.
+    <form noValidate onSubmit={handleSubmit(onSubmit)} className="@container grid gap-5">
       {unsaved.dialog}
       {formError ? <FormAlert>{formError}</FormAlert> : null}
 
@@ -166,7 +167,7 @@ function DayCard({
   return (
     <li
       aria-labelledby={headingId}
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 py-2 lg:grid-cols-[10.5rem_max-content_1fr] lg:gap-x-5"
+      className="grid @xl:grid-cols-[9.5rem_minmax(0,1fr)_auto] grid-cols-[minmax(0,1fr)_auto] items-start @xl:gap-x-3 gap-x-2 gap-y-2 py-2"
     >
       <button
         type="button"
@@ -195,7 +196,7 @@ function DayCard({
       </button>
 
       {enabled ? (
-        <div className="order-last col-span-2 flex flex-wrap gap-x-3 gap-y-2 lg:order-none lg:col-span-1 lg:flex-col">
+        <div className="@xl:order-none order-last @xl:col-span-1 col-span-2 flex flex-wrap gap-x-4 gap-y-2">
           {fields.map((field, rangeIndex) => {
             const name = `days.${index}.ranges.${rangeIndex}` as const
             const label = `${day.name}, range ${rangeIndex + 1}`
@@ -255,13 +256,13 @@ function DayCard({
           })}
         </div>
       ) : (
-        <p className="self-center justify-self-end pr-2 text-muted-foreground text-sm lg:justify-self-start">
+        <p className="self-center @xl:justify-self-start justify-self-end pr-2 text-muted-foreground text-sm">
           Day off
         </p>
       )}
 
       {enabled ? (
-        <div className="flex justify-end lg:justify-start">
+        <div className="flex justify-end">
           <Button
             type="button"
             variant="ghost"
@@ -311,7 +312,7 @@ interface TimeSelectProps extends Omit<ComponentProps<'select'>, 'children'> {
 
 function TimeSelect({ label, times, invalid, describedBy, ref, ...props }: TimeSelectProps) {
   return (
-    <div className="relative min-w-0 flex-1 sm:w-[6.5rem] sm:flex-none">
+    <div className="relative min-w-0 flex-1 sm:w-[6.25rem] sm:flex-none">
       <select
         ref={ref}
         aria-label={label}

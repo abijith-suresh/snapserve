@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, SearchX } from 'lucide-react'
+import { SearchX } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
+import { PageHeading } from '@/components/layout/page'
 import { EmptyState, PageLoading } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
@@ -43,7 +44,7 @@ function EditOffering({ offeringId }: { offeringId: string }) {
   const offering = offerings.data?.find((item) => item.id === offeringId)
   if (!offering) {
     return (
-      <div className="w-full max-w-2xl">
+      <div>
         <title>Service not found | SnapServe</title>
         <EmptyState
           titleAs="h1"
@@ -98,16 +99,9 @@ function CancelLink() {
 
 function EditorLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="w-full max-w-2xl">
+    <div>
       <title>{`${title} | SnapServe`}</title>
-      <Link
-        to="/settings/services"
-        className="-mt-3 mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Services
-      </Link>
-      <h1 className="font-bold text-headline">{title}</h1>
+      <PageHeading title={title} back={{ to: '/settings/services', label: 'Services' }} />
       <div className="mt-8">{children}</div>
     </div>
   )

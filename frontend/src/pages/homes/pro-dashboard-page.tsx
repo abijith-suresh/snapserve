@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { Page } from '@/components/layout/page'
 import { ProOpenJobs } from '@/features/booking/booking-group'
 import {
   type ProviderProfile,
@@ -34,7 +35,7 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
   const loading = offerings.isPending || hours.isPending || reviews.isPending
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-5 py-10 sm:px-8 lg:py-14">
+    <Page>
       <title>Dashboard | SnapServe</title>
       <h1 className="font-bold text-headline">Dashboard</h1>
       {/* One problem at a time, the biggest first: the admin's review, then hours, then services. */}
@@ -64,7 +65,7 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
           ) : null
         }
       />
-    </div>
+    </Page>
   )
 }
 

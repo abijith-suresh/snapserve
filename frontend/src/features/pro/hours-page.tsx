@@ -26,7 +26,7 @@ function HoursForm({ hours }: { hours: WorkingHours }) {
   const queryClient = useQueryClient()
 
   return (
-    <SettingsSection title="Working hours" wide>
+    <SettingsSection title="Working hours">
       <HoursEditor
         idPrefix="hours"
         initial={weekFrom(hours)}
