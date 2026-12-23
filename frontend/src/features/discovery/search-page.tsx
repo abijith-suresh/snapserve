@@ -302,13 +302,8 @@ function CategoryChips({
     void queryClient.prefetchQuery(searchQuery(readSearch(href.searchParams)))
   }
   return (
-    <nav
-      aria-label="Filter by service"
-      // One scrolling row on smaller screens (thin scrollbar for mouse users); wraps from lg up,
-      // where the fade would only hide chips that are already visible.
-      className="-mx-5 mt-6 overflow-x-auto px-5 [mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-2.5rem),transparent)] [scrollbar-width:none] pointer-fine:[scrollbar-width:thin] sm:-mx-8 sm:px-8 lg:mx-0 lg:overflow-visible lg:px-0 lg:[mask-image:none]"
-    >
-      <ul className="flex w-max gap-2 pb-1 lg:w-auto lg:flex-wrap">
+    <nav aria-label="Filter by service" className="mt-6">
+      <ul className="flex flex-wrap gap-2">
         <li>
           <Chip
             to={searchHref(state, { category: null })}
