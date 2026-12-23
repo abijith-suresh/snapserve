@@ -22,7 +22,7 @@ import {
 } from './book-state'
 import { Shell } from './book-states'
 import { bookingMinutes, quote } from './quote'
-import { ReviewStep } from './review-step'
+import { ReviewPrice, ReviewStep } from './review-step'
 import { ADDRESS_FIELDS } from './schemas'
 import { ServiceStep } from './service-step'
 import { describeChanges, type ShownTerms, sameTerms, termsNow } from './terms-changed'
@@ -410,6 +410,8 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
         (serviceGone ? SERVICE_GONE : startGone ? (revised ? CHANGED_AND_GONE : START_GONE) : null))
       : null
   const waiting = isSubmitting || (checkingTime && step !== 2)
+  // Out of the way while a request is out; back if it decides nothing.
+  const shownChanges = revised && !isSubmitting ? changes : []
 
   return (
     <Shell title={`Book ${pro.displayName} | SnapServe`}>
@@ -453,12 +455,12 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
           ) : null}
 
           {/* One box around the step and its button, so the button can stick while the step
-              scrolls, and sit under the price on a wide screen. */}
+              scrolls, and sit beside the details on a wide screen. */}
           <div
             className={cn(
               'mt-6',
               step === 3 &&
-                'grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_auto_auto_1fr] lg:gap-x-10'
+                'grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-x-10'
             )}
           >
             {step === 1 ? (
@@ -506,7 +508,6 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
                 start={start}
                 minutes={minutes}
                 timeZone={pro.timeZone}
-                price={price}
                 address={{
                   line1: address.values.addressLine1,
                   line2: address.values.addressLine2,
@@ -515,8 +516,7 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
                   postalCode: address.values.postalCode,
                 }}
                 note={address.values.note.trim()}
-                // Out of the way while a request is out; back if it decides nothing.
-                changes={revised && !isSubmitting ? changes : []}
+                changes={shownChanges}
                 onEdit={(target) => goTo(target, { state: { edit: true } })}
               />
             ) : null}
@@ -525,10 +525,14 @@ export function BookingFlow({ pro }: { pro: PublicProvider }) {
             <div
               className={cn(
                 'sticky bottom-0 z-10 -mx-5 mt-6 grid gap-3 border-t bg-background px-5 py-3 sm:static sm:mx-0 sm:border-0 sm:p-0',
-                step === 3 && 'lg:col-start-2 lg:row-start-3 lg:mt-0'
+                step === 3 && 'lg:col-start-2 lg:row-start-2 lg:mt-0'
               )}
             >
               {step === 3 ? formError : null}
+              {/* In the bar, so a phone shows what is being sent for; a box above from sm up. */}
+              {step === 3 && offering && start && price ? (
+                <ReviewPrice price={price} changes={shownChanges} className="sm:order-first" />
+              ) : null}
               <Button
                 type="submit"
                 size="lg"
