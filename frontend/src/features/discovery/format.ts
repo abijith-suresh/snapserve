@@ -77,6 +77,15 @@ export function dayLabel(
   return { short, long }
 }
 
+/** "24 Dec" for a slot day. */
+export function dayMonth(date: string): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T12:00:00Z`))
+}
+
 /** "9:00 am" in `timeZone`. */
 export function slotTime(instant: string, timeZone: string): string {
   return new Intl.DateTimeFormat('en-IN', {
@@ -104,13 +113,4 @@ export function shortDate(instant: string, timeZone: string): string {
     year: 'numeric',
     timeZone,
   }).format(new Date(instant))
-}
-
-/** "India time (IST)" for the default zone; other zones by their long name, e.g. "Gulf Standard Time". */
-export function zoneName(timeZone: string): string {
-  if (timeZone === 'Asia/Kolkata') return 'India time (IST)'
-  const part = new Intl.DateTimeFormat('en-IN', { timeZone, timeZoneName: 'long' })
-    .formatToParts(new Date())
-    .find((item) => item.type === 'timeZoneName')
-  return part?.value ?? timeZone
 }

@@ -1,9 +1,8 @@
-import { CalendarOff, RefreshCw, TriangleAlert } from 'lucide-react'
-import { useId } from 'react'
+import { type Ref, useEffect, useId, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { ProviderSlots } from '@/features/discovery/api'
-import { dayLabel, slotTime } from '@/features/discovery/format'
+import { dayLabel, dayMonth, slotTime } from '@/features/discovery/format'
 import { cn } from '@/lib/utils'
 import { sameInstant } from './book-state'
 
@@ -11,7 +10,8 @@ interface TimePickerProps {
   slots: ProviderSlots | undefined
   pending: boolean
   failed: boolean
-  refreshing: boolean
+  /** The times shown are still the previous length's. */
+  stale: boolean
   onRetry: () => void
   timeZone: string
   /** The day being looked at; the first free day when null or no longer free. */
@@ -19,9 +19,9 @@ interface TimePickerProps {
   start: string | null
   onDate: (date: string) => void
   onStart: (start: string, date: string) => void
-  /** Why the time has to be chosen again, e.g. someone else just booked it. */
-  notice: string | null
   error?: string
+  /** The start times, for moving focus there when none is chosen. */
+  startsRef?: Ref<HTMLFieldSetElement>
 }
 
 /**
@@ -33,17 +33,33 @@ export function TimePicker({
   slots,
   pending,
   failed,
-  refreshing,
+  stale,
   onRetry,
   timeZone,
   date,
   start,
   onDate,
   onStart,
-  notice,
   error,
+  startsRef,
 }: TimePickerProps) {
   const ids = useId()
+  const day = slots?.days.find((item) => item.date === date) ?? slots?.days[0]
+
+  // Bring the chosen day into the strip's view. Only the strip moves, never the page.
+  const strip = useRef<HTMLDivElement>(null)
+  const shownDate = pending || failed ? undefined : day?.date
+  useEffect(() => {
+    const row = strip.current
+    const chosen = shownDate && row?.querySelector('input:checked')?.parentElement
+    if (!row || !chosen) return
+    const view = row.getBoundingClientRect()
+    const box = chosen.getBoundingClientRect()
+    // 4px: the strip's padding, which leaves room for a focus ring.
+    if (box.left < view.left + 4 || box.right > view.right - 4) {
+      row.scrollLeft += box.left - view.left - 4
+    }
+  }, [shownDate])
 
   if (pending) {
     return (
@@ -75,52 +91,31 @@ export function TimePicker({
     )
   }
 
-  const day = slots.days.find((item) => item.date === date) ?? slots.days[0]
-
   return (
-    <div aria-busy={refreshing} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      {notice ? (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-xl border border-signal/40 bg-signal-soft px-4 py-3 text-signal-foreground text-sm"
-        >
-          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <p>
-            <span className="font-semibold">{notice}</span>{' '}
-            {refreshing ? (
-              <span className="inline-flex items-center gap-1">
-                <RefreshCw aria-hidden="true" className="size-3.5 animate-spin" />
-                Updating the free times…
-              </span>
-            ) : (
-              'The times below are up to date.'
-            )}
-          </p>
-        </div>
-      ) : null}
-
+    <div
+      data-stale={stale}
+      aria-busy={stale}
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"
+    >
       {!day ? (
-        <div className="flex gap-3 rounded-xl bg-muted p-4 text-sm">
-          <CalendarOff
-            aria-hidden="true"
-            className="mt-0.5 size-5 shrink-0 text-muted-foreground"
-          />
-          <p>
-            <span className="font-semibold">No free times in the next 30 days.</span>{' '}
-            <span className="text-muted-foreground">
-              Try a shorter job, another service, or check back later as times free up.
-            </span>
-          </p>
-        </div>
+        <p className="text-sm">
+          <span className="font-semibold">No free times in the next 30 days.</span>{' '}
+          <span className="text-muted-foreground">Try a shorter job or another service.</span>
+        </p>
       ) : (
         <>
           <fieldset className="min-w-0">
             <legend className="mb-2 font-medium text-sm">Day</legend>
-            <div className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pt-1 pb-2 [scrollbar-width:thin]">
+            {/* The scroll padding keeps snapping from pulling the first day past the text above. */}
+            <div
+              ref={strip}
+              className="-mx-1 flex snap-x scroll-px-1 gap-2 overflow-x-auto px-1 pt-1 pb-2 [scrollbar-width:thin] motion-safe:scroll-smooth"
+            >
               {slots.days.map((item) => {
                 const label = dayLabel(item.date, timeZone)
                 const checked = item.date === day.date
-                const [weekday, ...rest] = label.short.split(' ')
+                // "Today", "Tomorrow" or the weekday, over the date.
+                const name = label.short.split(' ')[0]?.replace(/,$/, '')
                 return (
                   <label
                     key={item.date}
@@ -140,15 +135,14 @@ export function TimePicker({
                       className="sr-only"
                       aria-label={`${label.long}, ${item.starts.length} free ${item.starts.length === 1 ? 'time' : 'times'}`}
                     />
-                    <span className="font-semibold">{weekday?.replace(/,$/, '')}</span>
+                    <span className="font-semibold">{name}</span>
                     <span
                       className={cn(
                         'text-xs tabular-nums',
                         checked ? 'text-primary-foreground/80' : 'text-muted-foreground'
                       )}
                     >
-                      {rest.join(' ') ||
-                        `${item.starts.length} ${item.starts.length === 1 ? 'time' : 'times'}`}
+                      {dayMonth(item.date)}
                     </span>
                   </label>
                 )
@@ -156,16 +150,15 @@ export function TimePicker({
             </div>
           </fieldset>
 
-          <fieldset className="min-w-0" aria-describedby={error ? `${ids}-error` : undefined}>
+          <fieldset
+            ref={startsRef}
+            className="min-w-0"
+            aria-describedby={error ? `${ids}-error` : undefined}
+          >
             <legend className="mb-2 font-medium text-sm">
-              Start time on {dayLabel(day.date, timeZone).long}
+              Start time<span className="sr-only"> on {dayLabel(day.date, timeZone).long}</span>
             </legend>
-            <div
-              className={cn(
-                'grid grid-cols-3 gap-2 sm:grid-cols-4',
-                refreshing && 'opacity-60 transition-opacity'
-              )}
-            >
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {day.starts.map((item) => {
                 const checked = sameInstant(item, start)
                 return (
