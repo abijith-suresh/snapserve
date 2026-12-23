@@ -20,10 +20,8 @@ const NAV_BY_ROLE: Record<ViewerRole, NavItem[]> = {
   ],
   provider: [
     { label: 'Dashboard', to: '/pro/dashboard' },
-    { label: 'Services', to: '/pro/services' },
-    { label: 'Hours', to: '/pro/hours' },
     { label: 'Bookings', to: '/pro/bookings' },
-    { label: 'My profile', to: '/pro/profile' },
+    { label: 'Reviews', to: '/pro/reviews' },
   ],
   // The console has its own section tabs, so one link gets an admin there.
   admin: [{ label: 'Admin console', to: '/admin' }],

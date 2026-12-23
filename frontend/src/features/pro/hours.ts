@@ -206,15 +206,3 @@ function dayList(numbers: number[]): string {
   }
   return numbers.map(shortName).join(', ')
 }
-
-/** "India Standard Time" for "Asia/Kolkata"; falls back to the zone's own name. */
-export function zoneName(timeZone: string): string {
-  try {
-    const part = new Intl.DateTimeFormat('en-IN', { timeZone, timeZoneName: 'long' })
-      .formatToParts(new Date())
-      .find((item) => item.type === 'timeZoneName')
-    return part?.value ?? timeZone
-  } catch {
-    return timeZone
-  }
-}

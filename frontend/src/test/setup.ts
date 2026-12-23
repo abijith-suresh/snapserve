@@ -26,7 +26,10 @@ Element.prototype.hasPointerCapture ??= () => false
 Element.prototype.releasePointerCapture ??= noop
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
-beforeEach(() => resetSession())
+beforeEach(() => {
+  localStorage.clear()
+  resetSession()
+})
 afterEach(() => {
   cleanup()
   server.resetHandlers()

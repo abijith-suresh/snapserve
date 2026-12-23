@@ -31,8 +31,8 @@ export function usePrefetchPage() {
       void queryClient.prefetchQuery(searchQuery(readSearch(new URLSearchParams())))
     }
     if (!accountId) return
-    if (to === '/pro/services') void queryClient.prefetchQuery(offeringsQuery(accountId))
-    if (to === '/pro/hours') void queryClient.prefetchQuery(workingHoursQuery(accountId))
-    if (to === '/pro/profile') void queryClient.prefetchQuery(profileQuery(accountId))
+    if (to === '/settings/services') void queryClient.prefetchQuery(offeringsQuery(accountId))
+    if (to === '/settings/hours') void queryClient.prefetchQuery(workingHoursQuery(accountId))
+    if (to === '/settings/profile') void queryClient.prefetchQuery(profileQuery(accountId))
   }
 }

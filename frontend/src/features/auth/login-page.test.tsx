@@ -116,13 +116,13 @@ describe('LoginPage', () => {
       http.post('*/api/v1/auth/login', () => HttpResponse.json(authResponse({ role: 'PROVIDER' })))
     )
     anonymous()
-    const { user, router } = renderApp('/login?returnTo=%2Fpro%2Fprofile')
+    const { user, router } = renderApp('/login?returnTo=%2Fsettings%2Fprofile')
 
     await user.type(await screen.findByLabelText('Email'), 'asha@example.com')
     await user.type(screen.getByLabelText('Password'), 'correct horse battery')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/pro/profile'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
   })
 
   it('ignores an off-site returnTo', async () => {

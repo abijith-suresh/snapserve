@@ -2,6 +2,8 @@ package com.snapserve.account.web;
 
 import com.snapserve.account.AccountService;
 import com.snapserve.account.AuthService;
+import com.snapserve.account.CustomerAddress;
+import com.snapserve.catalog.CatalogService;
 import com.snapserve.media.MediaService;
 import com.snapserve.shared.exception.ApiException;
 import com.snapserve.shared.web.ApiProblem;
@@ -45,11 +47,14 @@ class MeController {
   private final AccountService accounts;
   private final AuthService auth;
   private final RefreshCookies cookies;
+  private final CatalogService catalog;
 
-  MeController(AccountService accounts, AuthService auth, RefreshCookies cookies) {
+  MeController(
+      AccountService accounts, AuthService auth, RefreshCookies cookies, CatalogService catalog) {
     this.accounts = accounts;
     this.auth = auth;
     this.cookies = cookies;
+    this.catalog = catalog;
   }
 
   @GetMapping
@@ -157,8 +162,8 @@ class MeController {
       operationId = "getMyAddress",
       summary = "The signed-in customer's saved service address",
       description =
-          "Customers only. Saved when they book with saveAddress set; every field is unset until"
-              + " then. Bookings keep their own copy, so changing it never changes a booking.",
+          "Customers only. Saved here or when they book with saveAddress set; every field is unset"
+              + " until then. Bookings keep their own copy, so changing it never changes a booking.",
       security = @SecurityRequirement(name = SECURITY))
   @ApiResponse(responseCode = "200", description = "The saved address")
   @AccountProblems
@@ -169,6 +174,41 @@ class MeController {
         .savedAddress(id)
         .map(a -> new SavedAddressResponse(a.line1(), a.line2(), a.city(), a.postalCode()))
         .orElse(new SavedAddressResponse(null, null, null, null));
+  }
+
+  @PutMapping(path = "/address", consumes = MediaType.APPLICATION_JSON_VALUE)
+  @Operation(
+      operationId = "saveMyAddress",
+      summary = "Replace the signed-in customer's saved service address",
+      description = "Customers only. Bookings already made keep their own copy.",
+      security = @SecurityRequirement(name = SECURITY))
+  @ApiResponse(responseCode = "200", description = "The saved address")
+  @ApiResponse(
+      responseCode = "400",
+      description = "Invalid input, or a city that isn't listed; see fieldErrors",
+      content =
+          @Content(
+              mediaType = ApiProblem.MEDIA_TYPE,
+              schema = @Schema(implementation = ApiProblem.class)))
+  @AccountProblems
+  SavedAddressResponse saveAddress(
+      @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody SaveAddressRequest body) {
+    var id = accountId(jwt);
+    current(id);
+    var city =
+        catalog
+            .activeCityBySlug(body.citySlug().strip())
+            .orElseThrow(() ->
+                new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Request validation failed",
+                    Map.of("citySlug", "Choose from the listed cities")));
+    var line2 = body.line2() == null || body.line2().isBlank() ? null : body.line2().strip();
+    var address =
+        new CustomerAddress(body.line1().strip(), line2, city.name(), body.postalCode().strip());
+    accounts.saveAddress(id, address);
+    return new SavedAddressResponse(
+        address.line1(), address.line2(), address.city(), address.postalCode());
   }
 
   @Schema(name = "SavedAddress", description = "A customer's saved service address")

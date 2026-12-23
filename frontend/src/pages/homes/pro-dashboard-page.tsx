@@ -40,11 +40,11 @@ function Dashboard({ profile }: { profile: ProviderProfile }) {
       {/* One problem at a time, the biggest first: the admin's review, then hours, then services. */}
       <ApprovalNotice profile={profile} />
       {profile.approval !== 'APPROVED' || loading ? null : hours.data?.intervals.length === 0 ? (
-        <Blocker to="/pro/hours" action="Set your hours">
+        <Blocker to="/settings/hours" action="Set your hours">
           You have no working hours, so customers can’t book you.
         </Blocker>
       ) : offerings.data?.every((offering) => !offering.active) ? (
-        <Blocker to="/pro/services" action="Resume a service">
+        <Blocker to="/settings/services" action="Resume a service">
           All your services are paused, so customers can’t find you.
         </Blocker>
       ) : null}

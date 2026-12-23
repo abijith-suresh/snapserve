@@ -136,18 +136,11 @@ function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHo
   }, [step])
 
   const copy = STEP_COPY[step] ?? STEP_COPY[0]
-  const cityNames = namesOf(cities.data, cityIds)
 
   return (
-    <div
-      className={
-        step === 3
-          ? 'mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 lg:py-14'
-          : 'mx-auto w-full max-w-2xl px-5 py-10 sm:px-8 lg:py-14'
-      }
-    >
+    <div className="mx-auto w-full max-w-2xl px-5 py-10 sm:px-8 lg:py-14">
       <title>{`${STEPS[step]}: set up | SnapServe`}</title>
-      <div className="max-w-2xl">
+      <div>
         <SetupProgress steps={STEPS} current={step} />
         <h1
           ref={headingRef}
@@ -214,8 +207,6 @@ function OnboardingFlow({ profile, hasHours }: { profile: ProviderProfile; hasHo
                 Back
               </Button>
             }
-            proName={basics.displayName.trim() || account.displayName}
-            cityNames={cityNames}
           />
         ) : null}
       </div>
@@ -235,7 +226,6 @@ function HoursStep({ onBack, onSaved }: { onBack: () => void; onSaved: () => voi
           idPrefix="onboarding-hours"
           // Suggest a normal week until the pro has saved their own.
           initial={data.intervals.length > 0 ? weekFrom(data) : defaultWeek()}
-          timeZone={data.timeZone}
           save={saveWorkingHours}
           onSaved={(saved) => {
             queryClient.setQueryData(proKeys.hours(account.id), saved)
@@ -285,6 +275,7 @@ function BasicsStep({
     <form noValidate onSubmit={handleSubmit(onContinue)} className="grid gap-5">
       <BasicsFields
         idPrefix="onboarding"
+        withPhone
         field={(name) => register(name)}
         errors={{
           displayName: errors.displayName?.message,
@@ -398,9 +389,4 @@ function basicsErrorsOf(problem: unknown): BasicsErrors {
     if (message) errors[field] = message
   }
   return errors
-}
-
-function namesOf(cities: City[] | undefined, ids: string[]): string[] {
-  const chosen = new Set(ids)
-  return (cities ?? []).filter((city) => chosen.has(city.id)).map((city) => city.name)
 }

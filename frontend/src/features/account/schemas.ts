@@ -60,3 +60,21 @@ export function photoProblem(file: File): string | null {
   if (file.size > PHOTO_MAX_BYTES) return 'The image must be 5 MB or smaller'
   return null
 }
+
+/** Mirrors the API's rules for a saved address. */
+export const savedAddressSchema = z.object({
+  line1: z
+    .string()
+    .trim()
+    .min(1, 'Enter the house or flat and street')
+    .max(200, 'Use at most 200 characters'),
+  line2: z.string().trim().max(200, 'Use at most 200 characters'),
+  citySlug: z.string().min(1, 'Choose a city'),
+  postalCode: z
+    .string()
+    .trim()
+    .regex(/^[1-9][0-9]{5}$/, 'Enter a 6-digit PIN code'),
+})
+
+export type SavedAddressValues = z.infer<typeof savedAddressSchema>
+export const SAVED_ADDRESS_FIELDS = ['line1', 'line2', 'citySlug', 'postalCode'] as const

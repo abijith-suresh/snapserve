@@ -3,7 +3,6 @@ import { Camera, Loader2, Trash2 } from 'lucide-react'
 import { type ChangeEvent, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { UserAvatar } from '@/components/user-avatar'
 import { FieldError } from '@/features/auth/form-fields'
 import { NETWORK_ERROR } from '@/features/auth/server-errors'
@@ -20,7 +19,7 @@ function rejection(error: unknown, status: number): string {
 }
 
 /** The profile photo: upload, replace or remove. Initials show when there is none. */
-export function PhotoCard({ account, bare = false }: { account: Account; bare?: boolean }) {
+export function PhotoField({ account }: { account: Account }) {
   const queryClient = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
   const errorId = useId()
@@ -78,15 +77,12 @@ export function PhotoCard({ account, bare = false }: { account: Account; bare?: 
     }
   }
 
-  const description =
-    account.role === 'PROVIDER'
-      ? 'Customers see it on your page and in search results.'
-      : 'It shows next to your name across SnapServe.'
-  const content = (
-    <div className="grid gap-4">
-      <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+  return (
+    <section className="grid gap-3">
+      <h2 className="sr-only">Photo</h2>
+      <div className="flex items-center gap-4 sm:gap-5">
         <UserAvatar name={account.displayName} photoUrl={account.photoUrl} size="xl" />
-        <div className="grid gap-3">
+        <div className="grid gap-2">
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -135,31 +131,6 @@ export function PhotoCard({ account, bare = false }: { account: Account; bare?: 
       <div role="alert" id={errorId}>
         {error ? <FieldError>{error}</FieldError> : null}
       </div>
-    </div>
-  )
-
-  if (bare) {
-    // On the pro profile the other fields sit directly on the page, not in cards.
-    return (
-      <section className="grid gap-4">
-        <div className="grid gap-1.5">
-          <h2 className="font-semibold text-lg leading-tight tracking-tight">Photo</h2>
-          <p className="text-muted-foreground text-sm">{description}</p>
-        </div>
-        {content}
-      </section>
-    )
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle role="heading" aria-level={2}>
-          Photo
-        </CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent>{content}</CardContent>
-    </Card>
+    </section>
   )
 }

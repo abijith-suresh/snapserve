@@ -6,40 +6,21 @@ import { toast } from 'sonner'
 import { EmptyState, PageLoading } from '@/components/states/states'
 import { Button } from '@/components/ui/button'
 import { useSignedInAccount } from '@/pages/homes/use-signed-in-account'
-import {
-  createOffering,
-  type Offering,
-  type ProviderProfile,
-  updateOffering,
-  useMyOfferings,
-  useMyProfile,
-} from './api'
+import { createOffering, type Offering, updateOffering, useMyOfferings } from './api'
 import { OfferingForm } from './offering-form'
-import { QueryState } from './query-state'
 import { EMPTY_OFFERING, offeringValuesFrom } from './schemas'
 
-/** Add a service (`/pro/services/new`) or edit one (`/pro/services/:offeringId`). */
+/** Add a service (`/settings/services/new`) or edit one (`/settings/services/:offeringId`). */
 export function OfferingEditorPage() {
   const { offeringId } = useParams()
-  const profile = useMyProfile()
 
-  return (
-    <QueryState query={profile} title={offeringId ? 'Edit service' : 'Add a service'}>
-      {(data) =>
-        offeringId ? (
-          <EditOffering profile={data} offeringId={offeringId} />
-        ) : (
-          <NewOffering profile={data} />
-        )
-      }
-    </QueryState>
-  )
+  return offeringId ? <EditOffering offeringId={offeringId} /> : <NewOffering />
 }
 
-function NewOffering({ profile }: { profile: ProviderProfile }) {
+function NewOffering() {
   const done = useDone()
   return (
-    <EditorLayout title="Add a service" lead="Customers see it as soon as you save it.">
+    <EditorLayout title="Add a service">
       <OfferingForm
         idPrefix="new-offering"
         defaultValues={EMPTY_OFFERING}
@@ -48,14 +29,13 @@ function NewOffering({ profile }: { profile: ProviderProfile }) {
         submitLabel="Add service"
         submittingLabel="Adding…"
         secondaryAction={<CancelLink />}
-        proName={profile.displayName}
-        cityNames={profile.cities.map((city) => city.name)}
+        guarded
       />
     </EditorLayout>
   )
 }
 
-function EditOffering({ profile, offeringId }: { profile: ProviderProfile; offeringId: string }) {
+function EditOffering({ offeringId }: { offeringId: string }) {
   const offerings = useMyOfferings()
   const done = useDone()
 
@@ -63,7 +43,7 @@ function EditOffering({ profile, offeringId }: { profile: ProviderProfile; offer
   const offering = offerings.data?.find((item) => item.id === offeringId)
   if (!offering) {
     return (
-      <div className="mx-auto w-full max-w-2xl px-5 py-16 sm:px-8">
+      <div className="w-full max-w-2xl">
         <title>Service not found | SnapServe</title>
         <EmptyState
           titleAs="h1"
@@ -78,7 +58,7 @@ function EditOffering({ profile, offeringId }: { profile: ProviderProfile; offer
           }
           actions={
             <Button asChild>
-              <Link to="/pro/services">Back to services</Link>
+              <Link to="/settings/services">Back to services</Link>
             </Button>
           }
         />
@@ -87,10 +67,7 @@ function EditOffering({ profile, offeringId }: { profile: ProviderProfile; offer
   }
 
   return (
-    <EditorLayout
-      title="Edit service"
-      lead="Changes apply to new bookings only. Bookings already made keep the price and details they were made with."
-    >
+    <EditorLayout title="Edit service">
       <OfferingForm
         idPrefix="edit-offering"
         defaultValues={offeringValuesFrom(offering)}
@@ -100,8 +77,7 @@ function EditOffering({ profile, offeringId }: { profile: ProviderProfile; offer
         submitLabel="Save changes"
         submittingLabel="Saving…"
         secondaryAction={<CancelLink />}
-        proName={profile.displayName}
-        cityNames={profile.cities.map((city) => city.name)}
+        guarded
       />
     </EditorLayout>
   )
@@ -115,39 +91,30 @@ function useDone() {
   return async (message: string) => {
     await queryClient.invalidateQueries({ queryKey: ['pro', account.id] })
     toast.success(message)
-    navigate('/pro/services')
+    navigate('/settings/services')
   }
 }
 
 function CancelLink() {
   return (
-    <Button asChild variant="ghost" size="lg">
-      <Link to="/pro/services">Cancel</Link>
+    <Button asChild variant="ghost">
+      <Link to="/settings/services">Cancel</Link>
     </Button>
   )
 }
 
-function EditorLayout({
-  title,
-  lead,
-  children,
-}: {
-  title: string
-  lead: string
-  children: ReactNode
-}) {
+function EditorLayout({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 lg:py-14">
+    <div className="w-full max-w-2xl">
       <title>{`${title} | SnapServe`}</title>
       <Link
-        to="/pro/services"
-        className="inline-flex items-center gap-1.5 rounded-sm font-medium text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        to="/settings/services"
+        className="-mt-3 mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-sm font-medium text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
         Services
       </Link>
-      <h1 className="mt-4 font-bold text-headline">{title}</h1>
-      <p className="mt-3 max-w-2xl text-lead text-muted-foreground">{lead}</p>
+      <h1 className="font-bold text-headline">{title}</h1>
       <div className="mt-8">{children}</div>
     </div>
   )

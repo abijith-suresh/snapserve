@@ -27,6 +27,29 @@ function set(next: Session) {
   for (const listener of listeners) listener()
 }
 
+/**
+ * Remembers only that someone was signed in here, never a token, so `/` can tell a visitor apart
+ * before the session check answers.
+ */
+const SIGNED_IN_KEY = 'snapserve-signed-in'
+
+export function wasSignedIn(): boolean {
+  try {
+    return window.localStorage.getItem(SIGNED_IN_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+function rememberSignedIn(signedIn: boolean) {
+  try {
+    if (signedIn) window.localStorage.setItem(SIGNED_IN_KEY, '1')
+    else window.localStorage.removeItem(SIGNED_IN_KEY)
+  } catch {
+    // Storage can be blocked; `/` then shows the marketing page while the check runs.
+  }
+}
+
 export function getSession(): Session {
   return session
 }
@@ -37,6 +60,7 @@ export function getAccessToken(): string | null {
 
 export function startSession(auth: AuthResponse) {
   accessToken = auth.accessToken
+  rememberSignedIn(true)
   set({ status: 'authenticated', account: auth.account })
 }
 
@@ -52,6 +76,7 @@ export function updateSessionAccount(
 export function endSession(options: { loggedOut?: boolean } = {}) {
   const wasLive = session.status === 'authenticated'
   accessToken = null
+  rememberSignedIn(false)
   if (options.loggedOut) set({ status: 'anonymous', reason: 'logged-out' })
   else set(wasLive ? { status: 'anonymous', reason: 'expired' } : { status: 'anonymous' })
 }

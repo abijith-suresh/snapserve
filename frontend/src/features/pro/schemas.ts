@@ -43,7 +43,8 @@ export const citiesSchema = z.object({
 
 export type CitiesValues = z.infer<typeof citiesSchema>
 
-export const profileSchema = basicsSchema.extend(citiesSchema.shape)
+/** The profile section edits everything but the phone, which is one of the account's details. */
+export const profileSchema = basicsSchema.omit({ phone: true }).extend(citiesSchema.shape)
 export type ProfileValues = z.infer<typeof profileSchema>
 
 export function basicsFrom(profile: ProviderProfile): BasicsValues {

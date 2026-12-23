@@ -13,7 +13,7 @@ import {
 } from '@/features/auth/form-fields'
 import { applyProblem, NETWORK_ERROR } from '@/features/auth/server-errors'
 import { categoryIcon } from '@/features/catalog/categories'
-import { useMediaQuery } from '@/lib/use-media-query'
+import { useUnsavedChanges } from '@/features/settings/unsaved-changes'
 import { cn } from '@/lib/utils'
 import {
   type Category,
@@ -23,11 +23,7 @@ import {
   useRefreshCatalogOnRejection,
 } from './api'
 import { DURATION_OPTIONS, formatDuration } from './format'
-import { OfferingPreview } from './offering-preview'
 import { OFFERING_FIELDS, type OfferingValues, offeringSchema, toOfferingRequest } from './schemas'
-
-/** Matches Tailwind's lg breakpoint, where the preview moves beside the form. */
-const WIDE = '(min-width: 64rem)'
 
 type SaveResult = { data?: Offering; error?: unknown }
 
@@ -41,8 +37,8 @@ interface OfferingFormProps {
   submittingLabel: string
   /** Shown beside the submit button, such as Back or Cancel. */
   secondaryAction?: ReactNode
-  proName: string
-  cityNames: string[]
+  /** The settings editor asks before unsaved changes are left. */
+  guarded?: boolean
   /**
    * The category the service is in now. Shown even if it has been retired, so the editor doesn't
    * silently lose it; the API asks for a listed one again only when the service is resumed.
@@ -50,7 +46,7 @@ interface OfferingFormProps {
   currentCategory?: Category
 }
 
-/** Create or edit a service, with a live preview of how it will read to customers. */
+/** Create or edit a service. */
 export function OfferingForm({
   idPrefix,
   defaultValues,
@@ -59,8 +55,7 @@ export function OfferingForm({
   submitLabel,
   submittingLabel,
   secondaryAction,
-  proName,
-  cityNames,
+  guarded = false,
   currentCategory,
 }: OfferingFormProps) {
   const categories = useCategories()
@@ -71,7 +66,7 @@ export function OfferingForm({
     handleSubmit,
     setError,
     control,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<OfferingValues>({ resolver: zodResolver(offeringSchema), defaultValues })
   const values = useWatch({ control }) as OfferingValues
   const fixed = values.pricingType === 'FIXED'
@@ -80,15 +75,16 @@ export function OfferingForm({
       ? currentCategory
       : undefined
   const choices = categories.data && retired ? [...categories.data, retired] : categories.data
-  const category = choices?.find((item) => item.id === values.categoryId)
-  const wide = useMediaQuery(WIDE)
+  const unsaved = useUnsavedChanges(guarded && isDirty)
 
   async function onSubmit(form: OfferingValues) {
     setFormError(null)
     try {
       const { data, error } = await save(toOfferingRequest(form))
-      if (data) onSaved(data)
-      else {
+      if (data) {
+        unsaved.allow()
+        onSaved(data)
+      } else {
         refreshCatalog(error)
         setFormError(applyProblem(error, OFFERING_FIELDS, setError))
       }
@@ -97,122 +93,103 @@ export function OfferingForm({
     }
   }
 
-  const preview = (
-    <OfferingPreview values={values} category={category} proName={proName} cityNames={cityNames} />
-  )
-
   return (
-    <form
-      noValidate
-      onSubmit={handleSubmit(onSubmit)}
-      className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-14"
-    >
-      <div className="grid min-w-0 content-start gap-6">
-        {formError ? <FormAlert>{formError}</FormAlert> : null}
+    <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid min-w-0 gap-6">
+      {unsaved.dialog}
+      {formError ? <FormAlert>{formError}</FormAlert> : null}
 
-        <CategoryChoice
-          idPrefix={idPrefix}
-          categories={choices}
-          retiredId={retired?.id}
-          failed={categories.isError && !categories.data}
-          selected={values.categoryId}
-          error={errors.categoryId?.message}
-          field={register('categoryId')}
-        />
+      <CategoryChoice
+        idPrefix={idPrefix}
+        categories={choices}
+        retiredId={retired?.id}
+        failed={categories.isError && !categories.data}
+        selected={values.categoryId}
+        error={errors.categoryId?.message}
+        field={register('categoryId')}
+      />
 
-        <TextField
-          id={`${idPrefix}-title`}
-          label="Service title"
-          hint="Say what the customer gets, in a few words."
-          error={errors.title?.message}
-          {...register('title')}
-        />
-        <TextAreaField
-          id={`${idPrefix}-description`}
-          label="Description"
-          rows={3}
-          hint="Optional. What’s included, and what isn’t."
-          error={errors.description?.message}
-          {...register('description')}
-        />
+      <TextField
+        id={`${idPrefix}-title`}
+        label="Service title"
+        error={errors.title?.message}
+        {...register('title')}
+      />
+      <TextAreaField
+        id={`${idPrefix}-description`}
+        label="Description"
+        rows={3}
+        hint="Optional. What’s included, and what isn’t."
+        error={errors.description?.message}
+        {...register('description')}
+      />
 
-        <fieldset aria-describedby={errors.pricingType ? `${idPrefix}-pricing-error` : undefined}>
-          <legend className="mb-3 font-medium text-sm">How do you charge?</legend>
-          <div className="grid grid-cols-2 gap-3">
-            <PricingChoice
-              icon={IndianRupee}
-              title="Fixed price"
-              body="One price for the whole job"
-              checked={fixed}
-              value="FIXED"
-              field={register('pricingType')}
-            />
-            <PricingChoice
-              icon={Clock}
-              title="Hourly rate"
-              body="Customers book the hours they need"
-              checked={!fixed}
-              value="HOURLY"
-              field={register('pricingType')}
-            />
-          </div>
-          {errors.pricingType?.message ? (
-            <div className="mt-2">
-              <FieldError id={`${idPrefix}-pricing-error`}>{errors.pricingType.message}</FieldError>
-            </div>
-          ) : null}
-        </fieldset>
-
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            id={`${idPrefix}-price`}
-            label={fixed ? 'Price' : 'Hourly rate'}
-            prefix="₹"
-            inputMode="decimal"
-            autoComplete="off"
-            error={errors.price?.message}
-            {...register('price')}
+      <fieldset aria-describedby={errors.pricingType ? `${idPrefix}-pricing-error` : undefined}>
+        <legend className="mb-3 font-medium text-sm">How do you charge?</legend>
+        <div className="grid grid-cols-2 gap-3">
+          <PricingChoice
+            icon={IndianRupee}
+            title="Fixed price"
+            body="One price for the whole job"
+            checked={fixed}
+            value="FIXED"
+            field={register('pricingType')}
           />
-          {fixed ? (
-            <SelectField
-              key="duration"
-              id={`${idPrefix}-duration`}
-              label="How long it takes"
-              error={errors.durationMinutes?.message}
-              {...register('durationMinutes')}
-            >
-              <DurationOptions />
-            </SelectField>
-          ) : (
-            <SelectField
-              key="minimum"
-              id={`${idPrefix}-minimum`}
-              label="Shortest booking"
-              error={errors.minimumDurationMinutes?.message}
-              {...register('minimumDurationMinutes')}
-            >
-              <DurationOptions />
-            </SelectField>
-          )}
+          <PricingChoice
+            icon={Clock}
+            title="Hourly rate"
+            body="Customers book the hours they need"
+            checked={!fixed}
+            value="HOURLY"
+            field={register('pricingType')}
+          />
         </div>
+        {errors.pricingType?.message ? (
+          <div className="mt-2">
+            <FieldError id={`${idPrefix}-pricing-error`}>{errors.pricingType.message}</FieldError>
+          </div>
+        ) : null}
+      </fieldset>
 
-        {/* On small screens the preview sits right after the fields it reflects. */}
-        {wide ? null : preview}
-
-        <div className="mt-2 flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
-          {secondaryAction}
-          <Button type="submit" size="lg" disabled={isSubmitting} className="sm:ml-auto">
-            {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
-            {isSubmitting ? submittingLabel : submitLabel}
-          </Button>
-        </div>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <TextField
+          id={`${idPrefix}-price`}
+          label={fixed ? 'Price' : 'Hourly rate'}
+          prefix="₹"
+          inputMode="decimal"
+          autoComplete="off"
+          error={errors.price?.message}
+          {...register('price')}
+        />
+        {fixed ? (
+          <SelectField
+            key="duration"
+            id={`${idPrefix}-duration`}
+            label="How long it takes"
+            error={errors.durationMinutes?.message}
+            {...register('durationMinutes')}
+          >
+            <DurationOptions />
+          </SelectField>
+        ) : (
+          <SelectField
+            key="minimum"
+            id={`${idPrefix}-minimum`}
+            label="Shortest booking"
+            error={errors.minimumDurationMinutes?.message}
+            {...register('minimumDurationMinutes')}
+          >
+            <DurationOptions />
+          </SelectField>
+        )}
       </div>
 
-      {wide ? (
-        <div>
-          <div className="sticky top-24">{preview}</div>
-        </div>
-      ) : null}
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
+        {secondaryAction}
+        <Button type="submit" size={guarded ? 'default' : 'lg'} disabled={isSubmitting}>
+          {isSubmitting ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
+          {isSubmitting ? submittingLabel : submitLabel}
+        </Button>
+      </div>
     </form>
   )
 }
@@ -258,7 +235,7 @@ function CategoryChoice({
     <fieldset aria-describedby={errorId}>
       <legend className="mb-3 font-medium text-sm">Category</legend>
       {categories ? (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {categories.map((category) => {
             const Icon = categoryIcon(category.slug)
             const checked = selected === category.id

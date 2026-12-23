@@ -99,7 +99,10 @@ describe('route guards', () => {
 
     await user.click(within(banner).getByRole('button', { name: /Account menu/ }))
     expect(await screen.findByText('asha@example.com')).toBeInTheDocument()
-    expect(screen.getByText('Pro')).toBeInTheDocument()
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Settings',
+      'Log out',
+    ])
     await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
 
     await waitFor(() => expect(loggedOut).toBe(true))

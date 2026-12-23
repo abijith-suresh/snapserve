@@ -246,7 +246,7 @@ describe('the pro dashboard', () => {
     const { queryClient } = renderApp('/pro/dashboard')
 
     const link = await screen.findByRole('link', { name: 'Resume a service' })
-    expect(link).toHaveAttribute('href', '/pro/services')
+    expect(link).toHaveAttribute('href', '/settings/services')
     expect(screen.getByText(/All your services are paused/)).toBeInTheDocument()
 
     server.use(
@@ -256,9 +256,9 @@ describe('the pro dashboard', () => {
     )
     await act(() => queryClient.refetchQueries())
 
-    expect(screen.getByRole('link', { name: 'Set your hours' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Set your hours' })).toHaveAttribute(
       'href',
-      '/pro/hours'
+      '/settings/hours'
     )
     expect(screen.queryByText(/services are paused/)).not.toBeInTheDocument()
   })

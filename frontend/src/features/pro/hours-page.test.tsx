@@ -19,16 +19,15 @@ function signedInPro() {
 const NO_HOURS = () => HttpResponse.json(workingHours({ intervals: [], bookable: false }))
 
 describe('working hours page', () => {
-  it('shows the saved week with its time zone, and Save waits for a change', async () => {
+  it('shows the saved week, and Save waits for a change', async () => {
     signedInPro()
-    renderApp('/pro/hours')
+    renderApp('/settings/hours')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Working hours' })).toBeVisible()
-    expect(screen.getByText(/India Standard Time \(Asia\/Kolkata\)/)).toBeVisible()
     expect(screen.getByRole('switch', { name: 'Monday' })).toBeChecked()
     expect(screen.getByRole('switch', { name: 'Sunday' })).not.toBeChecked()
     expect(screen.getByLabelText('Monday, range 1, starts at')).toHaveValue('09:00')
-    expect(screen.getByRole('button', { name: 'Save hours' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
   })
 
   it('edits a day, adds a second range and saves the whole week', async () => {
@@ -45,14 +44,14 @@ describe('working hours page', () => {
       })
     )
     signedInPro()
-    const { user } = renderApp('/pro/hours')
+    const { user } = renderApp('/settings/hours')
 
     await user.selectOptions(await screen.findByLabelText('Monday, range 1, ends at'), '13:00')
     await user.click(screen.getByRole('button', { name: 'Add hours on Monday' }))
     expect(screen.getByLabelText('Monday, range 2, starts at')).toHaveValue('13:00')
     await user.selectOptions(screen.getByLabelText('Monday, range 2, starts at'), '14:00')
     await user.click(screen.getByRole('switch', { name: 'Wednesday' }))
-    await user.click(screen.getByRole('button', { name: 'Save hours' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(await screen.findByText('Working hours saved')).toBeVisible()
     expect(sent).toEqual({
@@ -66,7 +65,7 @@ describe('working hours page', () => {
 
   it('pushes the end along when the start moves past it', async () => {
     signedInPro()
-    const { user } = renderApp('/pro/hours')
+    const { user } = renderApp('/settings/hours')
 
     await user.selectOptions(await screen.findByLabelText('Monday, range 1, starts at'), '19:00')
 
@@ -82,11 +81,11 @@ describe('working hours page', () => {
       })
     )
     signedInPro()
-    const { user } = renderApp('/pro/hours')
+    const { user } = renderApp('/settings/hours')
 
     await user.click(await screen.findByRole('button', { name: 'Add hours on Monday' }))
     await user.selectOptions(screen.getByLabelText('Monday, range 2, starts at'), '17:00')
-    await user.click(screen.getByRole('button', { name: 'Save hours' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     const end = await screen.findByLabelText('Monday, range 2, ends at')
     await waitFor(() =>
@@ -105,10 +104,10 @@ describe('working hours page', () => {
       )
     )
     signedInPro()
-    const { user } = renderApp('/pro/hours')
+    const { user } = renderApp('/settings/hours')
 
     await user.click(await screen.findByRole('switch', { name: 'Sunday' }))
-    await user.click(screen.getByRole('button', { name: 'Save hours' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     // intervals[1] is Tuesday in the request: Mon, Tue, ... Sat, Sun.
     const tuesday = await screen.findByLabelText('Tuesday, range 1, ends at')
@@ -121,7 +120,7 @@ describe('working hours page', () => {
   it('warns when no day is switched on', async () => {
     server.use(http.get('*/api/v1/providers/me/working-hours', NO_HOURS))
     signedInPro()
-    renderApp('/pro/hours')
+    renderApp('/settings/hours')
 
     expect(
       await screen.findByText(/Customers can’t book you until you add some hours/)
@@ -130,7 +129,7 @@ describe('working hours page', () => {
 
   it('removes a second range but never the only one', async () => {
     signedInPro()
-    const { user } = renderApp('/pro/hours')
+    const { user } = renderApp('/settings/hours')
 
     const monday = (await screen.findByRole('switch', { name: 'Monday' })).closest('li')
     if (!monday) throw new Error('no Monday card')
@@ -151,7 +150,7 @@ describe('working hours page', () => {
     expect(await screen.findByText(/You have no working hours/)).toBeVisible()
     expect(screen.getByRole('link', { name: 'Set your hours' })).toHaveAttribute(
       'href',
-      '/pro/hours'
+      '/settings/hours'
     )
   })
 })
