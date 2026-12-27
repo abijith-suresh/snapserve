@@ -47,6 +47,10 @@ commands are bounded by default, so use them as they are:
   take turns through one per-user lock. A second run prints one waiting line and starts when the
   first ends. Ctrl+C releases the lock, and a lock left by a killed run is taken over
   automatically. CI never takes it; `SNAPSERVE_NO_CHECK_LOCK=1` skips it locally.
+- `bun run verify` and `bun run api:spec` use Gradle's local build cache. A fresh worktree
+  can restore backend test results and the generated OpenAPI snapshot when the task inputs
+  match. Run `./gradlew test --rerun-tasks` for a fresh run, for example after changing
+  your container setup. Backend CI still runs Gradle directly.
 - JVMs are capped: the Gradle daemon at 512 MB of heap (it exits after 15 idle minutes), the test
   JVM at 512 MB, and `bootRun` at 1 GB (enough for two large photo decodes at once). A Gradle
   build runs at most four worker processes.

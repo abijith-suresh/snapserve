@@ -20,9 +20,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * Exports the OpenAPI spec the frontend client is generated from. Gradle passes the output path
- * (the committed snapshot under frontend/), so every test run refreshes it and CI can fail when the
- * committed copy is stale.
+ * Exports the OpenAPI spec the frontend client is generated from. Gradle copies the result to the
+ * committed snapshot under frontend/ so CI can fail when the committed copy is stale.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
