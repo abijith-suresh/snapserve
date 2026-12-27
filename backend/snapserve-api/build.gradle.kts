@@ -1,3 +1,5 @@
+import java.nio.file.Files
+
 plugins {
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dep.mgmt)
@@ -32,13 +34,21 @@ dependencies {
     testImplementation(libs.greenmail)
 }
 
-// The committed OpenAPI snapshot the frontend client is generated from. OpenApiSpecExportTest
-// rewrites it on every test run; CI fails when the committed copy differs.
-val openApiSnapshot = rootProject.layout.projectDirectory.file("frontend/src/shared/api/generated/openapi.json")
+// Gradle can only restore outputs it owns. Export under build/ first, then refresh
+// the tracked frontend snapshot even when Gradle restores the test from cache.
+val exportedSpec = layout.buildDirectory.file("openapi/openapi.json").get().asFile
+val refreshOpenApi = tasks.register<Copy>("refreshOpenApi") {
+    from(exportedSpec)
+    into(rootProject.layout.projectDirectory.dir("frontend/src/shared/api/generated"))
+}
 
 tasks.test {
-    systemProperty("snapserve.openapi.output", openApiSnapshot.asFile.absolutePath)
-    outputs.file(openApiSnapshot)
+    // Absolute system properties would give every checkout a different cache key.
+    systemProperty("snapserve.openapi.output", exportedSpec.relativeTo(workingDir).path)
+    outputs.file(exportedSpec)
+    // A filtered test run may exclude OpenApiSpecExportTest.
+    doFirst { Files.deleteIfExists(exportedSpec.toPath()) }
+    finalizedBy(refreshOpenApi)
     // One test JVM with a fixed heap: integration tests share one Postgres container per JVM
     // (PostgresTestConfig) and at most four cached Spring contexts (src/test/resources/spring.properties).
     maxHeapSize = "512m"
