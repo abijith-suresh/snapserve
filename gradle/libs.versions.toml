@@ -3,7 +3,7 @@ spring-boot  = "4.2.0"
 spotless     = "8.12.0"
 springdoc    = "3.3.0"
 twelvemonkeys = "3.15.3"
-greenmail     = "2.1.18"
+greenmail     = "2.1.19"
 
 [libraries]
 spring-boot-starter-web                  = { module = "org.springframework.boot:spring-boot-starter-web" }
